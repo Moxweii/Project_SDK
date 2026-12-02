@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title description">
+  <title id="title">Город-78</title>
+  <desc id="description">Силуэт промышленного города на фоне оранжевого солнца.</desc>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#151b21"/>
+      <stop offset="1" stop-color="#303838"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M36 0H0V36" fill="none" stroke="#9ea8a0" stroke-opacity=".14"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1200v420H0z"/>
+  <path fill="url(#grid)" d="M595 0h605v420H595z"/>
+  <circle cx="934" cy="177" r="118" fill="#e69a62"/>
+  <path d="M800 151h279m-289 21h288m-289 23h288m-284 24h280" stroke="#20252a" stroke-width="2" opacity=".23"/>
+  <path fill="#343a3b" d="M542 342h62v-41h38v-37h45v-29h50v48h42v-62h31v-23h22v18h44v71h35v-45h61v-31h35v64h65v-26h58v-30h70v201H542z"/>
+  <path fill="#171c21" d="M0 373h581v-46h88v-17h92v-28h39v-66h15v66h45v-23h81v-91h20v91h34v42h49v-15h54v-72h32v72h70v134H0z"/>
+  <path d="M771 306h22m70-24h25m12 0h20m73 37h30m106-13h31" stroke="#eeab73" stroke-width="4" opacity=".75"/>
+  <path d="M67 68h67M67 334h68" stroke="#f0a470" stroke-width="3"/>
+  <path d="M67 376h1066" stroke="#69716c" opacity=".6"/>
+  <text x="66" y="112" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="700" letter-spacing="3" fill="#f3ac7a">СИБИРСКИЙ СЕКТОР · 2014</text>
+  <text x="62" y="231" font-family="DejaVu Sans, Arial, sans-serif" font-size="112" font-weight="700" fill="#f4ede1">Город-78</text>
+  <text x="67" y="286" font-family="DejaVu Sans, Arial, sans-serif" font-size="29" fill="#d5d8cf">Ролевой режим для Garry’s Mod</text>
+</svg>
