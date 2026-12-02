@@ -1,0 +1,6 @@
+"project_sdk"
+{
+	"base"        "helix"
+	"title"       "Project SDK"
+	"menusystem"  "1"
+}
