@@ -38,13 +38,13 @@ local function setUpFonts(scale)
 end
 
 local function drawBackground(background, width, height, alpha)
-	local material = background.material
-	if material:IsError() then
+	if not background then
 		surface.SetDrawColor(ink.r, ink.g, ink.b, alpha)
 		surface.DrawRect(0, 0, width, height)
 		return
 	end
 
+	local material = background.material
 	local sourceWidth, sourceHeight = material:Width(), material:Height()
 	local scale = math.max(width / sourceWidth, height / sourceHeight)
 	local drawWidth, drawHeight = sourceWidth * scale, sourceHeight * scale
@@ -85,15 +85,17 @@ function Schema:OnCharacterMenuCreated(menu)
 	local originalMenuPaint = menu.Paint
 	local updateReturnButton = main.UpdateReturnButton
 	local backgroundButtons = {}
-	local selected = backgrounds[1]
+	local selected
 	local previous, changedAt
 	local left, controlsLeft, pickerTop, titleTop, scale, actionHeight
 	local savedBackground = ix.option.Get(option)
 
 	for _, background in ipairs(backgrounds) do
-		background.material = background.material or Material(background.path, "smooth noclamp")
+		if not background.material or background.material:IsError() then
+			background.material = Material(background.path, "smooth noclamp")
+		end
 
-		if savedBackground == background.id then
+		if not background.material:IsError() and (not selected or savedBackground == background.id) then
 			selected = background
 		end
 	end
@@ -127,13 +129,14 @@ function Schema:OnCharacterMenuCreated(menu)
 
 	for index, background in ipairs(backgrounds) do
 		local button = main:Add("DButton")
+		local available = not background.material:IsError()
 		button:SetText("")
-		button:SetTooltip(background.name)
-		button:SetCursor("hand")
+		button:SetTooltip(available and background.name or (background.name .. " · фон недоступен"))
+		button:SetEnabled(available)
 		backgroundButtons[index] = button
 
 		function button:DoClick()
-			if selected == background then return end
+			if not available or selected == background then return end
 
 			previous, selected, changedAt = selected, background, RealTime()
 			ix.option.Set(option, background.id)
@@ -141,9 +144,9 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		function button:Paint(width, height)
 			local active = selected == background
-			paintButton(width, height, active, false, false, self:IsHovered() or self:HasFocus())
+			paintButton(width, height, active, false, not available, available and (self:IsHovered() or self:HasFocus()))
 			draw.SimpleText(background.name, "ProjectSDKMenuLabel", width / 2, height / 2,
-				active and amber or ivory, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				active and amber or (available and ivory or muted), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 		end
 	end
 
@@ -212,8 +215,10 @@ function Schema:OnCharacterMenuCreated(menu)
 		local stripWidth = width / 32
 		for index = 0, 31 do
 			local alpha = 32 + 160 * (1 - index / 32) ^ 3
+			local start = math.floor(index * stripWidth)
+			local finish = math.floor((index + 1) * stripWidth)
 			surface.SetDrawColor(ink.r, ink.g, ink.b, math.Round(alpha))
-			surface.DrawRect(math.floor(index * stripWidth), 0, math.ceil(stripWidth) + 1, height)
+			surface.DrawRect(start, 0, finish - start, height)
 		end
 
 		draw.SimpleText("СИБИРСКИЙ СЕКТОР  /  2014", "ProjectSDKMenuLabel", left, titleTop, amber)
