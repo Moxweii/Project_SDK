@@ -301,11 +301,17 @@ function PANEL:Init()
 	continueButton:SetContentAlignment(6)
 	continueButton:SizeToContents()
 	continueButton.DoClick = function()
-		self:SlideDown(self.animationTime, function()
-			net.Start("ixCharacterChoose")
-				net.WriteUInt(self.character:GetID(), 32)
-			net.SendToServer()
-		end, true)
+		if (!self.character or (self.nextChoose or 0) > RealTime()) then return end
+		local id = self.character:GetID()
+		local current = LocalPlayer():GetCharacter()
+		if (current and current:GetID() == id) then
+			parent:Close(true)
+			return
+		end
+		self.nextChoose = RealTime() + 1
+		net.Start("ixCharacterChoose")
+			net.WriteUInt(id, 32)
+		net.SendToServer()
 	end
 
 	local deleteButton = infoButtons:Add("ixMenuButton")

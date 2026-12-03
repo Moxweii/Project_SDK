@@ -963,6 +963,7 @@ function PANEL:SetActive(bActive)
 end
 
 function PANEL:SetupTabs(tabs)
+	if (hook.Run("SetupDefaultChatTabs", self.tabs, tabs)) then return end
 	if (!tabs or table.IsEmpty(tabs)) then
 		self.tabs:AddTab(L("chat"), {})
 		self.tabs:SetActiveTab(L("chat"))
@@ -1239,7 +1240,7 @@ function PANEL:OnMessageSent()
 		end
 
 		net.Start("ixChatMessage")
-			net.WriteString(text)
+			net.WriteString(hook.Run("FormatChatTabInput", self.tabs:GetActiveTabID(), text) or text)
 		net.SendToServer()
 	end
 
