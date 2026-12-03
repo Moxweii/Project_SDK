@@ -12,6 +12,8 @@ for _, background in ipairs(backgrounds) do
 	end
 end
 
+local pages = ix.util.Include("cl_menu_pages.lua")
+
 if SERVER then return end
 
 local option = "projectSDKMenuBackground"
@@ -19,12 +21,17 @@ ix.option.Add(option, ix.type.string, "factory", {
 	hidden = function() return true end
 })
 
-local ivory = Color(244, 234, 219)
-local muted = Color(196, 194, 205)
-local amber = Color(248, 177, 108)
-local ink = Color(14, 14, 24)
-local primaryFill = Color(55, 37, 32, 240)
-local primaryHover = Color(85, 52, 33, 250)
+local palette = {
+	text = Color(240, 233, 217),
+	muted = Color(185, 195, 205),
+	accent = Color(241, 181, 108),
+	ink = Color(12, 16, 23),
+	panel = Color(16, 22, 30, 245),
+	line = Color(140, 164, 182, 90)
+}
+local primaryFill = Color(55, 44, 31, 246)
+local primaryHover = Color(77, 57, 34, 252)
+local menuSkin = "projectSDKTerminal"
 local transitionTime = 0.28
 local fontScale
 
@@ -35,11 +42,13 @@ local function setUpFonts(scale)
 	surface.CreateFont("ProjectSDKMenuTitle", {font = "Roboto", size = math.Round(55 * scale), weight = 900, extended = true})
 	surface.CreateFont("ProjectSDKMenuAction", {font = "Roboto", size = math.Round(22 * scale), weight = 700, extended = true})
 	surface.CreateFont("ProjectSDKMenuLabel", {font = "Roboto", size = math.max(12, math.Round(16 * scale)), weight = 700, extended = true})
+	surface.CreateFont("ProjectSDKMenuHeading", {font = "Roboto", size = math.max(18, math.Round(30 * scale)), weight = 700, extended = true})
+	surface.CreateFont("ProjectSDKMenuBody", {font = "Roboto", size = math.max(13, math.Round(19 * scale)), weight = 400, extended = true})
 end
 
 local function drawBackground(background, width, height, alpha)
 	if not background then
-		surface.SetDrawColor(ink.r, ink.g, ink.b, alpha)
+		surface.SetDrawColor(palette.ink.r, palette.ink.g, palette.ink.b, alpha)
 		surface.DrawRect(0, 0, width, height)
 		return
 	end
@@ -56,12 +65,12 @@ end
 
 local function paintButton(width, height, active, primary, disabled, hovered)
 	local highlight = active or hovered
-	local border = highlight and amber or muted
+	local border = highlight and palette.accent or palette.muted
 
 	if primary and not disabled then
 		surface.SetDrawColor(highlight and primaryHover or primaryFill)
 	else
-		surface.SetDrawColor(14, 14, 24, highlight and 250 or 220)
+		surface.SetDrawColor(12, 16, 23, highlight and 250 or 220)
 	end
 
 	surface.DrawRect(0, 0, width, height)
@@ -69,10 +78,45 @@ local function paintButton(width, height, active, primary, disabled, hovered)
 	surface.DrawOutlinedRect(0, 0, width, height)
 
 	if active or primary then
-		surface.SetDrawColor(amber)
+		surface.SetDrawColor(palette.accent)
 		surface.DrawRect(0, 0, 3, height)
 	end
 end
+
+local function drawDossierBackdrop(panel, width, height, fraction)
+	drawBackground(panel.projectSDKBackdrop, width, height, math.Round(255 * fraction))
+	surface.SetDrawColor(12, 16, 23, math.Round(221 * fraction))
+	surface.DrawRect(0, 0, width, height)
+end
+
+local skin = {Base = "helix", Colours = table.Copy(derma.GetNamedSkin("helix").Colours)}
+skin.Colours.SegmentedProgress.Bar = palette.accent
+
+function skin:PaintCharacterCreateBackground(panel, width, height)
+	drawDossierBackdrop(panel, width, height, 1)
+end
+
+function skin:PaintCharacterLoadBackground(panel, width, height)
+	drawDossierBackdrop(panel, width, height, panel:GetBackgroundFraction())
+end
+
+function skin:PaintMenuBackground(panel, width, height, fraction)
+	derma.GetNamedSkin("helix").PaintMenuBackground(self, panel, width, height, fraction)
+	surface.SetDrawColor(12, 16, 23, math.Round(175 * (fraction or 1)))
+	surface.DrawRect(0, 0, width, height)
+end
+
+function skin:DrawImportantBackground(x, y, width, height, color)
+	derma.GetNamedSkin("helix").DrawImportantBackground(self, x, y, width, height,
+		Color(palette.accent.r, palette.accent.g, palette.accent.b, color and math.Round(color.a * 0.30) or 80))
+end
+
+derma.DefineSkin(menuSkin, "Панели городского терминала", skin)
+
+hook.Add("CreateMenuButtons", "ProjectSDKSkinInGameMenu", function()
+	local menu = ix.gui.menu
+	if IsValid(menu) then menu:SetSkin(menuSkin) end
+end)
 
 local function refreshMenuSize(menu)
 	if not IsValid(menu) then return end
@@ -121,9 +165,11 @@ function Schema:OnCharacterMenuCreated(menu)
 	local onCharacterDeleted = menu.OnCharacterDeleted
 	local primaryButton
 	local backgroundButtons = {}
+	local navButtons = {}
+	local page = "entry"
 	local selected
 	local previous, changedAt
-	local left, controlsLeft, pickerTop, titleTop, scale, actionHeight
+	local left, titleTop, footerHeight, cardX, cardY, cardWidth, cardHeight, scale, actionHeight
 	local savedBackground = ix.option.Get(option)
 
 	for _, background in ipairs(backgrounds) do
@@ -134,6 +180,18 @@ function Schema:OnCharacterMenuCreated(menu)
 		if not background.material:IsError() and (not selected or savedBackground == background.id) then
 			selected = background
 		end
+	end
+
+	local characterPanels = {menu.newCharacterPanel, menu.loadCharacterPanel}
+	for _, panel in ipairs(characterPanels) do
+		panel:SetSkin(menuSkin)
+		panel.projectSDKBackdrop = selected
+		for _, subpanel in ipairs(panel.subpanels) do
+			if IsValid(subpanel.title) then subpanel.title:SetTextColor(palette.accent) end
+		end
+	end
+	if IsValid(menu.newCharacterPanel.progress) then
+		menu.newCharacterPanel.progress:SetBarColor(palette.accent)
 	end
 
 	-- The stock main panel manually paints its children. Remove the old artwork before styling the actions.
@@ -180,7 +238,7 @@ function Schema:OnCharacterMenuCreated(menu)
 	main:UpdateReturnButton()
 
 	for _, button in ipairs(stockButtons) do
-		button:SetTextColor(ivory)
+		button:SetTextColor(palette.text)
 		button:SetDisabled(button:GetDisabled())
 		button.PaintBackground = function(panel, width, height)
 			local disabled = panel:GetDisabled()
@@ -194,20 +252,58 @@ function Schema:OnCharacterMenuCreated(menu)
 		button:SetText("")
 		button:SetTooltip(available and background.name or (background.name .. " · фон недоступен"))
 		button:SetEnabled(available)
+		button:SetVisible(false)
 		backgroundButtons[index] = button
 
 		function button:DoClick()
-			if not available or selected == background then return end
+			if page ~= "settings" or not available or selected == background then return end
 
 			previous, selected, changedAt = selected, background, RealTime()
 			ix.option.Set(option, background.id)
+			for _, panel in ipairs(characterPanels) do panel.projectSDKBackdrop = selected end
 		end
 
 		function button:Paint(width, height)
+			if page ~= "settings" then return end
+
 			local active = selected == background
 			paintButton(width, height, active, false, not available, available and (self:IsHovered() or self:HasFocus()))
-			draw.SimpleText(background.name, "ProjectSDKMenuLabel", width / 2, height / 2,
-				active and amber or (available and ivory or muted), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+			draw.SimpleText(background.name, "ProjectSDKMenuBody", width / 2, height / 2,
+				active and palette.accent or (available and palette.text or palette.muted), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	end
+
+	local tabs = {
+		{id = "entry", label = "Меню"},
+		{id = "history", label = "История"},
+		{id = "status", label = "Состояние"},
+		{id = "settings", label = "Настройки"}
+	}
+
+	for index, tab in ipairs(tabs) do
+		local button = main:Add("DButton")
+		button:SetText("")
+		button:SetTooltip(tab.label)
+		navButtons[index] = button
+
+		function button:DoClick()
+			page = tab.id
+			for _, backgroundButton in ipairs(backgroundButtons) do
+				backgroundButton:SetVisible(page == "settings")
+			end
+		end
+
+		function button:Paint(width, height)
+			local active = page == tab.id
+			local highlight = active or self:IsHovered() or self:HasFocus()
+			if highlight then
+				surface.SetDrawColor(palette.panel)
+				surface.DrawRect(0, 0, width, height)
+				surface.SetDrawColor(palette.accent)
+				surface.DrawRect(0, height - 2, width, 2)
+			end
+			draw.SimpleText(tab.label, "ProjectSDKMenuLabel", width / 2, height / 2,
+				highlight and palette.accent or palette.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 		end
 	end
 
@@ -216,17 +312,16 @@ function Schema:OnCharacterMenuCreated(menu)
 		setUpFonts(scale)
 
 		left = math.Round(width * 0.065)
-		local bottom = math.Round(height * 0.08)
 		local gap = math.Round(8 * scale)
+		footerHeight = math.max(38, math.Round(60 * scale))
+		titleTop = math.Round(height * 0.115)
 		actionHeight = math.Round(49 * scale)
 		local actionWidth = math.Round(315 * scale)
 		local actionListHeight = #stockButtons * (actionHeight + gap)
-		local controlsTop = height - bottom - actionListHeight
-		titleTop = controlsTop - math.Round(125 * scale)
 
 		actions:Dock(NODOCK)
 		actions:SetSize(actionWidth, actionListHeight)
-		actions:SetPos(left, controlsTop)
+		actions:SetPos(left, height - footerHeight - math.Round(42 * scale) - actionListHeight)
 
 		for _, button in ipairs(stockButtons) do
 			button:SetFont("ProjectSDKMenuAction")
@@ -235,24 +330,23 @@ function Schema:OnCharacterMenuCreated(menu)
 			button:DockMargin(0, 0, 0, gap)
 		end
 
-		local widths = {math.max(62, math.Round(94 * scale)), math.max(122, math.Round(176 * scale)), math.max(52, math.Round(74 * scale))}
-		local pickerWidth = widths[1] + widths[2] + widths[3] + gap * 2
-		local pickerHeight = math.max(28, math.Round(39 * scale))
-		controlsLeft = width - left - pickerWidth
-		pickerTop = height - bottom - pickerHeight
+		cardX = math.Round(width * 0.46)
+		cardY = math.Round(height * 0.27)
+		cardWidth = width - left - cardX
+		cardHeight = math.min(height - cardY - footerHeight - gap * 2, math.max(260, math.Round(440 * scale)))
 
-		if controlsLeft < left + actionWidth + gap then
-			controlsLeft = left
-			controlsTop = pickerTop - math.Round(43 * scale) - actionListHeight
-			titleTop = controlsTop - math.Round(125 * scale)
-			actions:SetPos(left, controlsTop)
+		local inset = math.max(12, math.Round(22 * scale))
+		local choiceHeight = math.max(29, math.Round(44 * scale))
+		for index, button in ipairs(backgroundButtons) do
+			button:SetSize(cardWidth - inset * 2, choiceHeight)
+			button:SetPos(cardX + inset, cardY + math.Round(cardHeight * 0.36) + (index - 1) * (choiceHeight + gap))
 		end
 
-		local x = controlsLeft
-		for index, button in ipairs(backgroundButtons) do
-			button:SetSize(widths[index], pickerHeight)
-			button:SetPos(x, pickerTop)
-			x = x + widths[index] + gap
+		local navWidth = math.min(math.Round((width - left * 2) / #navButtons), math.max(94, math.Round(132 * scale)))
+		local navLeft = width - left - #navButtons * navWidth
+		for index, button in ipairs(navButtons) do
+			button:SetSize(navWidth, footerHeight - 2)
+			button:SetPos(navLeft + (index - 1) * navWidth, height - footerHeight)
 		end
 	end
 
@@ -275,17 +369,26 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		local stripWidth = width / 32
 		for index = 0, 31 do
-			local alpha = 32 + 160 * (1 - index / 32) ^ 3
+			local alpha = 35 + 155 * (1 - index / 32) ^ 3
 			local start = math.floor(index * stripWidth)
 			local finish = math.floor((index + 1) * stripWidth)
-			surface.SetDrawColor(ink.r, ink.g, ink.b, math.Round(alpha))
+			surface.SetDrawColor(palette.ink.r, palette.ink.g, palette.ink.b, math.Round(alpha))
 			surface.DrawRect(start, 0, finish - start, height)
 		end
 
-		draw.SimpleText("АЛТАЙСКИЙ КРАЙ  /  2014", "ProjectSDKMenuLabel", left, titleTop, amber)
-		draw.SimpleText("НИЖНЕЛЕСОГРАВИЙСК", "ProjectSDKMenuTitle", left, titleTop + math.Round(23 * scale), ivory)
-		draw.SimpleText("ФОН МЕНЮ", "ProjectSDKMenuLabel", controlsLeft, pickerTop - math.max(20, math.Round(25 * scale)),
-			ivory)
+		draw.SimpleText("АЛТАЙСКИЙ КРАЙ", "ProjectSDKMenuLabel", left, titleTop, palette.accent)
+		draw.SimpleText("НИЖНЕЛЕСОГРАВИЙСК", "ProjectSDKMenuTitle", left, titleTop + math.max(18, math.Round(26 * scale)),
+			palette.text)
+
+		pages.Paint(self, page, cardX, cardY, cardWidth, cardHeight, scale, palette)
+		surface.SetDrawColor(palette.panel)
+		surface.DrawRect(0, height - footerHeight, width, footerHeight)
+		surface.SetDrawColor(palette.line)
+		surface.DrawRect(0, height - footerHeight, width, 1)
+		if selected then
+			draw.SimpleText(selected.name, "ProjectSDKMenuLabel", left, height - footerHeight / 2, palette.muted,
+				TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
 
 		return originalMainPaint(self, width, height)
 	end
