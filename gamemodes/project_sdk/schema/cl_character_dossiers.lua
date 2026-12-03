@@ -110,6 +110,136 @@ local function styleFormContent(panel, palette)
 	end
 end
 
+local function addSpeciesPage(panel, factionBack, palette, paintButton)
+	-- Let Helix position and route input to this step like the other creation pages.
+	local page = panel:AddSubpanel("species")
+	page:SetTitle("ВЫБЕРИТЕ РАСУ", true, true)
+	page.title:Dock(NODOCK)
+	page.title:SetFont("ProjectSDKMenuHeading")
+	page.title:SetTextColor(palette.accent)
+	page.title:SizeToContents()
+
+	local back = page:Add("ixMenuButton")
+	back:SetText("return")
+	styleAction(back, palette, paintButton)
+	back.DoClick = function()
+		panel:SlideDown()
+		panel:GetParent().mainPanel:Undim()
+	end
+
+	local proceed = page:Add("ixMenuButton")
+	proceed:SetText("proceed")
+	proceed:SetContentAlignment(5)
+	styleAction(proceed, palette, paintButton, true)
+
+	local selected
+	local function showSpecies()
+		panel:SetActiveSubpanel("species", 0)
+		page:MoveToFront()
+		page:SetMouseInputEnabled(true)
+		panel.progress:SetVisible(false)
+		proceed:SetDisabled(selected == nil)
+	end
+
+	proceed.DoClick = function()
+		if panel:GetActiveSubpanel() ~= page or not selected then return end
+		panel:SetPayload("projectSDKSpecies", selected)
+		if panel.sdkSetModelSpecies then panel.sdkSetModelSpecies(selected) end
+		panel.progress:SetVisible(#panel.progress:GetSegments() > 1)
+		panel:SetActiveSubpanel("faction", 0)
+	end
+
+	local cards = {}
+	for index, entry in ipairs(Schema.characterSpecies) do
+		local portrait = Material(entry.portrait, "smooth noclamp")
+		local choice = page:Add("DButton")
+		choice:SetText("")
+		choice:SetTooltip(entry.name)
+		cards[index] = choice
+
+		function choice:DoClick()
+			if panel:GetActiveSubpanel() ~= page then return end
+
+			selected = entry.id
+			proceed:SetDisabled(false)
+			proceed:RequestFocus()
+		end
+
+		function choice:Paint(width, height)
+			local isSelected = selected == entry.id
+			local active = isSelected or self:IsHovered() or self:HasFocus()
+			local inset = math.max(10, math.Round(width * 0.036))
+			local bodyLines = ix.util.WrapText(entry.description, width - inset * 2, "ProjectSDKMenuLabel")
+			local lineHeight = select(2, surface.GetTextSize("А")) + 3
+			local captionHeight = inset * 2 + 25 + #bodyLines * lineHeight
+			local photoHeight = math.max(1, height - captionHeight)
+			surface.SetDrawColor(palette.panel)
+			surface.DrawRect(0, 0, width, height)
+			surface.SetDrawColor(palette.ink)
+			surface.DrawRect(2, 2, width - 4, math.max(0, photoHeight - 2))
+
+			if not portrait:IsError() and photoHeight > inset * 2 then
+				local fit = math.min((width - inset * 2) / portrait:Width(), (photoHeight - inset * 2) / portrait:Height())
+				local imageWidth, imageHeight = portrait:Width() * fit, portrait:Height() * fit
+				surface.SetDrawColor(255, 255, 255, active and 255 or 230)
+				surface.SetMaterial(portrait)
+				surface.DrawTexturedRect((width - imageWidth) / 2, (photoHeight - imageHeight) / 2, imageWidth, imageHeight)
+			end
+
+			surface.SetDrawColor(active and palette.accent or palette.line)
+			surface.DrawOutlinedRect(0, 0, width, height, isSelected and 2 or 1)
+			surface.DrawRect(inset, photoHeight, width - inset * 2, 1)
+			local y = photoHeight + inset
+			draw.SimpleText(entry.name, "ProjectSDKMenuHeading", inset, y, isSelected and palette.accent or palette.text)
+			if isSelected then
+				local x = width - inset
+				surface.DrawLine(x - 15, y + 7, x - 10, y + 12)
+				surface.DrawLine(x - 10, y + 12, x, y + 2)
+			end
+			y = y + 25
+			for _, line in ipairs(bodyLines) do
+				draw.SimpleText(line, "ProjectSDKMenuLabel", inset, y, palette.muted)
+				y = y + lineHeight
+			end
+		end
+	end
+
+	function page:PerformLayout(width, height)
+		local gutter = math.max(10, math.Round(width * 0.016))
+		local cardWidth = math.min(568, math.floor((width - gutter) / #cards))
+		local footerHeight = math.max(back:GetTall(), proceed:GetTall())
+		local titleHeight = self.title:GetTall()
+		local cardHeight = math.min(math.Round(cardWidth * 0.78 + 54), math.max(1, height - titleHeight - footerHeight - gutter * 2))
+		local titleY = math.max(0, math.floor((height - titleHeight - cardHeight - footerHeight - gutter * 2) / 2))
+		local top = titleY + titleHeight + gutter
+		local bottom = top + cardHeight + gutter
+		local left = math.floor((width - #cards * cardWidth - gutter * (#cards - 1)) / 2)
+		self.title:SetPos(left, titleY)
+		for index, choice in ipairs(cards) do
+			choice:SetSize(cardWidth, cardHeight)
+			choice:SetPos(left + (index - 1) * (cardWidth + gutter), top)
+		end
+		back:SetPos(left, bottom)
+		proceed:SetPos(width - left - proceed:GetWide(), bottom)
+	end
+
+	local onSlideUp = panel.OnSlideUp
+	function panel:OnSlideUp()
+		onSlideUp(self)
+		selected = nil
+		showSpecies()
+	end
+
+	if IsValid(factionBack) then
+		factionBack.DoClick = function()
+			panel.progress:SetProgress(1)
+			showSpecies()
+		end
+	end
+
+	page:InvalidateLayout(true)
+end
+
 function dossiers.StyleCreate(panel, palette, paintButton)
 	if not IsValid(panel.descriptionPanel) then return end
 
@@ -138,7 +268,7 @@ function dossiers.StyleCreate(panel, palette, paintButton)
 		styleFormContent(self, palette)
 	end
 
-	-- Species and model are selected inside the native description page.
+	addSpeciesPage(panel, factionBack, palette, paintButton)
 end
 
 function dossiers.StyleLoad(panel, palette, paintButton)

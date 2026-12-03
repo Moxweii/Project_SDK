@@ -77,11 +77,8 @@ if CLIENT then
     model.OnDisplay = function(_, container, payload)
         local box = container:Add("DPanel")
         box:Dock(TOP)
-        box:SetTall(66)
+        box:SetTall(30)
         box.Paint = nil
-        local kind = box:Add("DComboBox")
-        kind:Dock(TOP)
-        kind:SetTall(30)
         local appearance = box:Add("DComboBox")
         appearance:Dock(BOTTOM)
         appearance:SetTall(30)
@@ -93,9 +90,10 @@ if CLIENT then
             end
         end
         appearance.OnSelect = function(_, _, _, path) preview(path) end
-        kind.OnSelect = function(_, _, _, id)
+        local wizard = container:GetParent():GetParent()
+        wizard.sdkSetModelSpecies = function(id)
             local selected = payload.projectSDKSpecies == id and payload.sdkAppearance
-            payload:Set("projectSDKSpecies", id)
+            if not IsValid(appearance) then return end
             payload:Set("sdkAppearance", nil)
             appearance:Clear()
             local first, match
@@ -112,12 +110,7 @@ if CLIENT then
                 if IsValid(wizard.descriptionModel) then wizard.descriptionModel:SetModel("models/error.mdl") end
             end
         end
-        local selected = 1
-        for _, info in ipairs(Schema.characterSpecies) do
-            local choice = kind:AddChoice(info.name, info.id)
-            if info.id == payload.projectSDKSpecies then selected = choice end
-        end
-        kind:ChooseOptionID(selected)
+        if payload.projectSDKSpecies then wizard.sdkSetModelSpecies(payload.projectSDKSpecies) end
         return box
     end
 
