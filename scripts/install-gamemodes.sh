@@ -19,7 +19,7 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
     if [[ ! -f "$helix_dir/$path" || ! -r "$helix_dir/$path" || ! -s "$helix_dir/$path" ]]; then
         printf 'Helix неполный: отсутствует, недоступен или пуст gamemodes/helix/%s.\n' "$path" >&2
-        printf 'В Git-клоне выполните git submodule update --init --recursive. Для установки из архива используйте готовую сборку с Helix.\n' >&2
+        printf 'Скачайте свежую версию репозитория или готовую игровую сборку с Helix.\n' >&2
         exit 1
     fi
 done

@@ -4,7 +4,8 @@
 
 ## Готовая игровая сборка
 
-Распакуйте готовый игровой ZIP в папку `GarrysMod`, где уже находится
+Распакуйте [готовый игровой ZIP](https://raw.githubusercontent.com/Moxweii/Project_SDK/main/downloads/Project_SDK-game.zip)
+в папку `GarrysMod`, где уже находится
 каталог `garrysmod`. Для Windows путь обычно заканчивается на
 `Steam\steamapps\common\GarrysMod`. После распаковки проверьте, что
 `garrysmod/gamemodes/helix/gamemode/cl_init.lua` и
@@ -16,12 +17,12 @@
 Меню персонажей открывается после загрузки карты. Для шрифтов и звуков
 фреймворка подпишитесь на [Helix Content](https://steamcommunity.com/sharedfiles/filedetails/?id=1267236756).
 
-Кнопка **Code → Download ZIP** на GitHub скачивает исходники без содержимого
-подмодуля Helix. При такой установке `project_sdk` не может загрузить базовый
-режим. Для сборки игрового ZIP из Git-клона используйте Linux или WSL с `zip`.
+В архиве исходников (**Code → Download ZIP**) тоже есть оба режима.
+Для ручной установки скопируйте папки `gamemodes` и `materials` из исходников
+в `GarrysMod/garrysmod`. Для сборки игрового ZIP из исходников используйте
+Linux или WSL с командой `zip`.
 
 ```bash
-git submodule update --init --recursive
 bash scripts/build-game-zip.sh ./Project_SDK-game.zip
 ```
 
@@ -34,7 +35,6 @@ bash scripts/build-game-zip.sh ./Project_SDK-game.zip
 Из корня репозитория выполните:
 
 ```bash
-git submodule update --init --recursive
 bash scripts/install-gamemodes.sh /путь/к/серверу-gmod
 ```
 
