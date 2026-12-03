@@ -13,6 +13,7 @@ local civilianModels = {}
 for _, face in ipairs({"male_07", "male_09", "female_01"}) do
     civilianModels[#civilianModels + 1] = "models/humans/group01/" .. face .. ".mdl"
 end
+civilianModels[#civilianModels + 1] = "models/humans/group02/female_01.mdl"
 -- The stock faction step renders a random preview before the model picker opens.
 function Schema:InitializedPlugins()
     for _, faction in pairs(ix.faction.teams) do
@@ -29,7 +30,7 @@ local function catalogue()
     cache = {human = {}, tailed = {}}
     -- Built-in civilians keep registration available on a vanilla installation.
     for i, path in ipairs(civilianModels) do
-        cache.human[path] = "Горожанин · " .. i
+        if file.Exists(path, "GAME") then cache.human[path] = "Городская одежда · " .. i end
     end
     for _, addon in ipairs(engine.GetAddons()) do
         local species = packs[tostring(addon.wsid)]
@@ -45,12 +46,29 @@ local function catalogue()
 end
 hook.Add("OnReloaded", "SDKRefreshModels", function() cache = nil end)
 
+local function matchesSex(species, path, sex)
+    if sex ~= "male" and sex ~= "female" then return false end
+    if species == "tailed" then return true end
+    return (path:find("female_", 1, true) ~= nil) == (sex == "female")
+end
+
+ix.char.RegisterVar("sdkSex", {
+    bNoDisplay = true, bNotModifiable = true,
+    OnValidate = function(_, value)
+        if value ~= "male" and value ~= "female" then return false, "Выберите пол персонажа." end
+    end,
+    OnAdjust = function(_, _, _, value, adjusted)
+        adjusted.data = adjusted.data or {}
+        adjusted.data.sdkSex = value
+    end
+})
+
 ix.char.RegisterVar("sdkAppearance", {
     bNoDisplay = true,
     bNotModifiable = true,
     OnValidate = function(_, value, payload)
         local models = catalogue()[payload.projectSDKSpecies]
-        if not isstring(value) or not models or not models[value] then
+        if not isstring(value) or not models or not models[value] or not matchesSex(payload.projectSDKSpecies, value, payload.sdkSex) then
             return false, "Выберите доступную модель персонажа."
         end
     end
@@ -61,6 +79,11 @@ function Schema:AdjustCreationPayload(client, payload, adjusted)
 end
 
 function Schema:CanPlayerCreateCharacter(client, payload)
+    if SERVER then
+        local allowed, reason = self:CheckAdmission(client)
+        if allowed == false then return false, reason end
+    end
+    if payload.faction ~= ix.faction.GetIndex("resident") then return false, "Новый персонаж начинает жителем." end
     if not isstring(payload.name) or not payload.name:Trim():match("^%S+%s+%S+$") then
         return false, "Введите имя и фамилию через пробел."
     end
@@ -77,8 +100,14 @@ if CLIENT then
     model.OnDisplay = function(_, container, payload)
         local box = container:Add("DPanel")
         box:Dock(TOP)
-        box:SetTall(30)
+        box:SetTall(64)
         box.Paint = nil
+        local sex = box:Add("DComboBox")
+        sex:Dock(TOP)
+        sex:SetTall(30)
+        sex:SetValue("Выберите пол")
+        sex:AddChoice("Мужской", "male")
+        sex:AddChoice("Женский", "female")
         local appearance = box:Add("DComboBox")
         appearance:Dock(BOTTOM)
         appearance:SetTall(30)
@@ -96,11 +125,17 @@ if CLIENT then
             if not IsValid(appearance) then return end
             payload:Set("sdkAppearance", nil)
             appearance:Clear()
+            if not payload.sdkSex then
+                appearance:SetValue("Сначала выберите пол")
+                return
+            end
             local first, match
             for path, label in SortedPairs(catalogue()[id]) do
-                local choice = appearance:AddChoice(label, path)
-                first = first or choice
-                if selected == path then match = choice end
+                if matchesSex(id, path, payload.sdkSex) then
+                    local choice = appearance:AddChoice(label, path)
+                    first = first or choice
+                    if selected == path then match = choice end
+                end
             end
             if first then
                 appearance:ChooseOptionID(match or first)
@@ -110,7 +145,11 @@ if CLIENT then
                 if IsValid(wizard.descriptionModel) then wizard.descriptionModel:SetModel("models/error.mdl") end
             end
         end
-        if payload.projectSDKSpecies then wizard.sdkSetModelSpecies(payload.projectSDKSpecies) end
+        sex.OnSelect = function(_, _, _, value)
+            payload:Set("sdkSex", value)
+            if payload.projectSDKSpecies then wizard.sdkSetModelSpecies(payload.projectSDKSpecies) end
+        end
+        if payload.sdkSex then sex:ChooseOptionID(payload.sdkSex == "male" and 1 or 2) end
         return box
     end
 

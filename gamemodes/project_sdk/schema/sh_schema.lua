@@ -4,6 +4,8 @@ Schema.description = "Нижнелесогравийск · Алтайский �
 ix.option.SetDefault("language", "russian")
 
 ix.util.Include("sh_species.lua")
+ix.util.Include("sv_admission.lua")
+ix.util.Include("cl_admission.lua")
 ix.util.Include("sh_mainmenu.lua")
 
 ix.util.Include("sh_appearance.lua")
