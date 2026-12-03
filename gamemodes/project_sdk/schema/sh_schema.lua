@@ -1,4 +1,6 @@
 Schema.name = "Project SDK"
-Schema.description = "Стартовая схема для ролевого режима Project SDK."
+Schema.description = "Нижнелесогравийск · Алтайский край, 2014 год"
+
+ix.option.SetDefault("language", "russian")
 
 ix.util.Include("sh_mainmenu.lua")

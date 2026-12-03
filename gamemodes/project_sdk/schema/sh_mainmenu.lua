@@ -32,9 +32,9 @@ local function setUpFonts(scale)
 	if fontScale == scale then return end
 	fontScale = scale
 
-	surface.CreateFont("ProjectSDKMenuTitle", {font = "Tahoma", size = math.Round(84 * scale), weight = 900, extended = true})
-	surface.CreateFont("ProjectSDKMenuAction", {font = "Tahoma", size = math.Round(22 * scale), weight = 700, extended = true})
-	surface.CreateFont("ProjectSDKMenuLabel", {font = "Tahoma", size = math.max(12, math.Round(16 * scale)), weight = 700, extended = true})
+	surface.CreateFont("ProjectSDKMenuTitle", {font = "Roboto", size = math.Round(55 * scale), weight = 900, extended = true})
+	surface.CreateFont("ProjectSDKMenuAction", {font = "Roboto", size = math.Round(22 * scale), weight = 700, extended = true})
+	surface.CreateFont("ProjectSDKMenuLabel", {font = "Roboto", size = math.max(12, math.Round(16 * scale)), weight = 700, extended = true})
 end
 
 local function drawBackground(background, width, height, alpha)
@@ -74,16 +74,52 @@ local function paintButton(width, height, active, primary, disabled, hovered)
 	end
 end
 
+local function refreshMenuSize(menu)
+	if not IsValid(menu) then return end
+
+	timer.Simple(0, function()
+		if not IsValid(menu) or ix.gui.characterMenu ~= menu or menu:IsClosing() then return end
+		if not menu.mainPanel:IsMouseInputEnabled() then return end
+		if menu:GetWide() == ScrW() and menu:GetTall() == ScrH() then return end
+
+		-- Helix sizes its subpanels on creation. Rebuild only from the main screen.
+		vgui.Create("ixCharMenu")
+	end)
+end
+
+hook.Add("ScreenResolutionChanged", "ProjectSDKResizeCharacterMenu", function()
+	refreshMenuSize(ix.gui.characterMenu)
+end)
+
 function Schema:OnCharacterMenuCreated(menu)
 	local main = menu.mainPanel
+	if not IsValid(main) or main.projectSDKStyled then return end
+
 	local actions = main.mainButtonList
-	local stockButtons = actions:GetCanvas():GetChildren()
-	local createButton = stockButtons[1]
 	local loadButton = main.loadButton
 	local returnButton = main.returnButton
+	if not IsValid(actions) or not IsValid(loadButton) or not IsValid(returnButton) then return end
+
+	local stockButtons = actions:GetCanvas():GetChildren()
+	local createLabel = L("create"):utf8upper()
+	local createButton
+
+	for _, button in ipairs(stockButtons) do
+		if button ~= loadButton and button ~= returnButton and button:GetText() == createLabel then
+			createButton = button
+			break
+		end
+	end
+
+	if not IsValid(createButton) then return end
+	main.projectSDKStyled = true
+
 	local originalMainPaint = main.Paint
 	local originalMenuPaint = menu.Paint
 	local updateReturnButton = main.UpdateReturnButton
+	local onUndim = main.OnUndim
+	local onCharacterDeleted = menu.OnCharacterDeleted
+	local primaryButton
 	local backgroundButtons = {}
 	local selected
 	local previous, changedAt
@@ -100,20 +136,45 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 	end
 
-	-- Keep the stock actions and the create/load panels. Replace the main screen's artwork and labels.
+	-- The stock main panel manually paints its children. Remove the old artwork before styling the actions.
 	for _, child in ipairs(main:GetChildren()) do
 		if child ~= actions then
-			child:SetVisible(false)
+			child:Remove()
 		end
 	end
 
 	createButton:SetText("Создать персонажа", true)
 	loadButton:SetText("Выбрать персонажа", true)
 
+	local function refreshActions()
+		if main:GetUsingCharacter() then
+			primaryButton = returnButton
+		elseif not loadButton:GetDisabled() then
+			primaryButton = loadButton
+		else
+			primaryButton = createButton
+		end
+
+		for index, button in ipairs(stockButtons) do
+			button:SetZPos(button == primaryButton and 0 or index)
+		end
+	end
+
 	function main:UpdateReturnButton(value)
 		updateReturnButton(self, value)
 		returnButton:SetText(self:GetUsingCharacter() and "Вернуться в игру" or "Отключиться", true)
 		if actionHeight then returnButton:SetTall(actionHeight) end
+		refreshActions()
+	end
+
+	function main:OnUndim()
+		onUndim(self)
+		refreshMenuSize(menu)
+	end
+
+	function menu:OnCharacterDeleted(character)
+		onCharacterDeleted(self, character)
+		refreshActions()
 	end
 
 	main:UpdateReturnButton()
@@ -123,7 +184,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		button:SetDisabled(button:GetDisabled())
 		button.PaintBackground = function(panel, width, height)
 			local disabled = panel:GetDisabled()
-			paintButton(width, height, false, panel == createButton, disabled, not disabled and panel:IsHovered())
+			paintButton(width, height, false, panel == primaryButton, disabled, not disabled and panel:IsHovered())
 		end
 	end
 
@@ -161,7 +222,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		local actionWidth = math.Round(315 * scale)
 		local actionListHeight = #stockButtons * (actionHeight + gap)
 		local controlsTop = height - bottom - actionListHeight
-		titleTop = controlsTop - math.Round(155 * scale)
+		titleTop = controlsTop - math.Round(125 * scale)
 
 		actions:Dock(NODOCK)
 		actions:SetSize(actionWidth, actionListHeight)
@@ -183,7 +244,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		if controlsLeft < left + actionWidth + gap then
 			controlsLeft = left
 			controlsTop = pickerTop - math.Round(43 * scale) - actionListHeight
-			titleTop = controlsTop - math.Round(155 * scale)
+			titleTop = controlsTop - math.Round(125 * scale)
 			actions:SetPos(left, controlsTop)
 		end
 
@@ -221,8 +282,8 @@ function Schema:OnCharacterMenuCreated(menu)
 			surface.DrawRect(start, 0, finish - start, height)
 		end
 
-		draw.SimpleText("СИБИРСКИЙ СЕКТОР  /  2014", "ProjectSDKMenuLabel", left, titleTop, amber)
-		draw.SimpleText("ГОРОД-78", "ProjectSDKMenuTitle", left - 3, titleTop + math.Round(23 * scale), ivory)
+		draw.SimpleText("АЛТАЙСКИЙ КРАЙ  /  2014", "ProjectSDKMenuLabel", left, titleTop, amber)
+		draw.SimpleText("НИЖНЕЛЕСОГРАВИЙСК", "ProjectSDKMenuTitle", left, titleTop + math.Round(23 * scale), ivory)
 		draw.SimpleText("ФОН МЕНЮ", "ProjectSDKMenuLabel", controlsLeft, pickerTop - math.max(20, math.Round(25 * scale)),
 			ivory)
 

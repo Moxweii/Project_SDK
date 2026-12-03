@@ -1,6 +1,6 @@
 "project_sdk"
 {
 	"base"        "helix"
-	"title"       "Project SDK"
+	"title"       "Нижнелесогравийск"
 	"menusystem"  "1"
 }
