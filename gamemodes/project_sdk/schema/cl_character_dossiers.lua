@@ -111,7 +111,10 @@ local function styleFormContent(panel, palette)
 end
 
 local function addSpeciesPage(panel, factionBack, palette, paintButton)
-	local page = panel:AddSubpanel("species")
+	-- Keep the selector independent of Helix's linked faction / description / skills panels.
+	local page = vgui.Create("ixSubpanel", panel)
+	page:SetZPos(20)
+	page:SetVisible(false)
 	page:SetTitle("ВЫБЕРИТЕ РАСУ", true, true)
 	page.title:Dock(NODOCK)
 	page.title:SetFont("ProjectSDKMenuHeading")
@@ -130,11 +133,18 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 	proceed:SetText("proceed")
 	proceed:SetContentAlignment(5)
 	styleAction(proceed, palette, paintButton, true)
-	proceed.DoClick = function()
-		if not panel.payload.projectSDKSpecies then return end
 
-		panel.progress:SetVisible(#panel.progress:GetSegments() > 1)
-		panel:SetActiveSubpanel("faction", 0)
+	local function showSpecies(visible)
+		page:SetVisible(visible)
+		for _, step in ipairs(panel.subpanels) do step:SetVisible(not visible) end
+		panel.progress:SetVisible(not visible and #panel.progress:GetSegments() > 1)
+		proceed:SetDisabled(not panel.payload.projectSDKSpecies)
+	end
+
+	proceed.DoClick = function()
+		if not page:IsVisible() or not panel.payload.projectSDKSpecies then return end
+
+		showSpecies(false)
 	end
 
 	local cards = {}
@@ -146,33 +156,44 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 		cards[index] = choice
 
 		function choice:DoClick()
+			if not page:IsVisible() then return end
+
 			panel:SetPayload("projectSDKSpecies", entry.id)
 			proceed:SetDisabled(false)
+			proceed:RequestFocus()
 		end
 
 		function choice:Paint(width, height)
 			local selected = panel.payload.projectSDKSpecies == entry.id
 			local active = selected or self:IsHovered() or self:HasFocus()
-			local inset = math.max(10, math.Round(width * 0.045))
+			local inset = math.max(10, math.Round(width * 0.036))
 			local bodyLines = ix.util.WrapText(entry.description, width - inset * 2, "ProjectSDKMenuLabel")
 			local lineHeight = select(2, surface.GetTextSize("А")) + 3
 			local captionHeight = inset * 2 + 25 + #bodyLines * lineHeight
 			local photoHeight = math.max(1, height - captionHeight)
-			paintButton(width, height, selected, false, false, active)
+			surface.SetDrawColor(palette.panel)
+			surface.DrawRect(0, 0, width, height)
+			surface.SetDrawColor(palette.ink)
+			surface.DrawRect(2, 2, width - 4, math.max(0, photoHeight - 2))
 
-			if not portrait:IsError() and photoHeight > 4 then
-				local innerWidth, innerHeight = width - 4, photoHeight - 2
-				local fit = math.max(innerWidth / portrait:Width(), innerHeight / portrait:Height())
-				local u = math.min(1, innerWidth / (portrait:Width() * fit))
-				local v = math.min(1, innerHeight / (portrait:Height() * fit))
-				local u0, v0 = (1 - u) / 2, (1 - v) * 0.08
-				surface.SetDrawColor(255, 255, 255, active and 255 or 212)
+			if not portrait:IsError() and photoHeight > inset * 2 then
+				local fit = math.min((width - inset * 2) / portrait:Width(), (photoHeight - inset * 2) / portrait:Height())
+				local imageWidth, imageHeight = portrait:Width() * fit, portrait:Height() * fit
+				surface.SetDrawColor(255, 255, 255, active and 255 or 230)
 				surface.SetMaterial(portrait)
-				surface.DrawTexturedRectUV(2, 2, innerWidth, innerHeight, u0, v0, u0 + u, v0 + v)
+				surface.DrawTexturedRect((width - imageWidth) / 2, (photoHeight - imageHeight) / 2, imageWidth, imageHeight)
 			end
 
+			surface.SetDrawColor(active and palette.accent or palette.line)
+			surface.DrawOutlinedRect(0, 0, width, height, selected and 2 or 1)
+			surface.DrawRect(inset, photoHeight, width - inset * 2, 1)
 			local y = photoHeight + inset
 			draw.SimpleText(entry.name, "ProjectSDKMenuHeading", inset, y, selected and palette.accent or palette.text)
+			if selected then
+				local x = width - inset
+				surface.DrawLine(x - 15, y + 7, x - 10, y + 12)
+				surface.DrawLine(x - 10, y + 12, x, y + 2)
+			end
 			y = y + 25
 			for _, line in ipairs(bodyLines) do
 				draw.SimpleText(line, "ProjectSDKMenuLabel", inset, y, palette.muted)
@@ -183,34 +204,33 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 
 	function page:PerformLayout(width, height)
 		local gutter = math.max(10, math.Round(width * 0.016))
-		local top = self.title:GetTall() + gutter
-		local bottom = height - math.max(back:GetTall(), proceed:GetTall()) - gutter
-		local cardWidth = math.min(480, math.floor((width - gutter) / #cards))
+		local cardWidth = math.min(568, math.floor((width - gutter) / #cards))
+		local footerHeight = math.max(back:GetTall(), proceed:GetTall())
+		local titleHeight = self.title:GetTall()
+		local cardHeight = math.min(math.Round(cardWidth * 0.78 + 54), math.max(1, height - titleHeight - footerHeight - gutter * 2))
+		local titleY = math.max(0, math.floor((height - titleHeight - cardHeight - footerHeight - gutter * 2) / 2))
+		local top = titleY + titleHeight + gutter
+		local bottom = top + cardHeight + gutter
 		local left = math.floor((width - #cards * cardWidth - gutter * (#cards - 1)) / 2)
-		self.title:SetPos(left, 0)
+		self.title:SetPos(left, titleY)
 		for index, choice in ipairs(cards) do
-			choice:SetSize(cardWidth, math.max(1, bottom - top - gutter))
+			choice:SetSize(cardWidth, cardHeight)
 			choice:SetPos(left + (index - 1) * (cardWidth + gutter), top)
 		end
 		back:SetPos(left, bottom)
 		proceed:SetPos(width - left - proceed:GetWide(), bottom)
 	end
 
-	function page:OnSetActive()
-		panel.progress:SetVisible(false)
-		proceed:SetDisabled(not panel.payload.projectSDKSpecies)
-	end
-
 	local onSlideUp = panel.OnSlideUp
 	function panel:OnSlideUp()
 		onSlideUp(self)
-		self:SetActiveSubpanel("species", 0)
+		showSpecies(true)
 	end
 
 	if IsValid(factionBack) then
 		factionBack.DoClick = function()
 			panel.progress:SetProgress(1)
-			panel:SetActiveSubpanel("species", 0)
+			showSpecies(true)
 		end
 	end
 

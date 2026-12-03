@@ -40,6 +40,7 @@ local primaryHover = Color(77, 57, 34, 252)
 local menuSkin = "projectSDKTerminal"
 local transitionTime = 0.28
 local fontScale
+local entryCinematicPlayed = false
 
 local function setUpFonts(scale)
 	if fontScale == scale then return end
@@ -140,6 +141,7 @@ local function refreshMenuSize(menu)
 
 	timer.Simple(0, function()
 		if not IsValid(menu) or ix.gui.characterMenu ~= menu or menu:IsClosing() then return end
+		if menu.projectSDKPlayingIntro then return end
 		if not menu.mainPanel:IsMouseInputEnabled() then return end
 		if menu:GetWide() == ScrW() and menu:GetTall() == ScrH() then return end
 
@@ -160,7 +162,6 @@ end
 function Schema:OnCharacterMenuCreated(menu)
 	local main = menu.mainPanel
 	if not IsValid(main) or main.projectSDKStyled then return end
-	cinematic.OnMenuReady(menu)
 
 	local actions = main.mainButtonList
 	local loadButton = main.loadButton
@@ -182,7 +183,9 @@ function Schema:OnCharacterMenuCreated(menu)
 	main.projectSDKStyled = true
 
 	local originalMainPaint = main.Paint
+	local originalMainThink = main.Think
 	local originalMenuPaint = menu.Paint
+	local originalMenuRemove = menu.OnRemove
 	local updateReturnButton = main.UpdateReturnButton
 	local onUndim = main.OnUndim
 	local onCharacterDeleted = menu.OnCharacterDeleted
@@ -191,6 +194,9 @@ function Schema:OnCharacterMenuCreated(menu)
 	local navButtons = {}
 	local historyButtons = {}
 	local page = "entry"
+	local pageBeforeIntro
+	local intro = cinematic.New(menu)
+	local replay, skipIntro
 	local historyIndex = 1
 	local selected
 	local previous, changedAt
@@ -316,6 +322,11 @@ function Schema:OnCharacterMenuCreated(menu)
 
 	local function showPage(id)
 		page = id
+		local playingIntro = page == "intro"
+		actions:SetVisible(not playingIntro)
+		for _, button in ipairs(navButtons) do button:SetVisible(not playingIntro) end
+		replay:SetVisible(not playingIntro)
+		skipIntro:SetVisible(playingIntro)
 		for _, backgroundButton in ipairs(backgroundButtons) do
 			backgroundButton:SetVisible(page == "settings")
 		end
@@ -323,6 +334,26 @@ function Schema:OnCharacterMenuCreated(menu)
 			button:SetVisible(page == "history")
 		end
 		main:InvalidateLayout(true)
+	end
+
+	local function playIntro()
+		if page == "intro" then return end
+
+		pageBeforeIntro = page
+		entryCinematicPlayed = true
+		menu.projectSDKPlayingIntro = true
+		intro:Start()
+		showPage("intro")
+		skipIntro:RequestFocus()
+	end
+
+	local function stopIntro()
+		if page ~= "intro" then return end
+
+		intro:Stop()
+		menu.projectSDKPlayingIntro = false
+		showPage(pageBeforeIntro)
+		refreshMenuSize(menu)
 	end
 
 	for index, direction in ipairs({-1, 1}) do
@@ -386,10 +417,10 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 	end
 
-	local replay = main:Add("DButton")
+	replay = main:Add("DButton")
 	replay:SetText("")
 	replay:SetTooltip("Заставка")
-	replay.DoClick = function() cinematic.Play(menu) end
+	replay.DoClick = playIntro
 	function replay:Paint(width, height)
 		if not scale then return end
 
@@ -401,6 +432,21 @@ function Schema:OnCharacterMenuCreated(menu)
 		surface.SetDrawColor(color)
 		surface.DrawPoly({{x = x, y = y - size}, {x = x + size * 1.5, y = y}, {x = x, y = y + size}})
 		draw.SimpleText("Заставка", "ProjectSDKMenuAction", x + size * 2 + 5, y, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+
+	skipIntro = main:Add("DButton")
+	skipIntro:SetText("")
+	skipIntro:SetTooltip("Пропустить заставку")
+	skipIntro.DoClick = stopIntro
+	function skipIntro:OnKeyCodePressed(key)
+		if key == KEY_SPACE or key == KEY_ENTER then stopIntro() end
+	end
+	function skipIntro:Paint(width, height)
+		if page ~= "intro" then return end
+
+		paintButton(width, height, false, false, false, self:IsHovered() or self:HasFocus())
+		draw.SimpleText("Пропустить  [Пробел]", "ProjectSDKMenuLabel", width / 2, height / 2, palette.text,
+			TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 
 	function main:PerformLayout(width, height)
@@ -417,7 +463,8 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		actions:Dock(NODOCK)
 		actions:SetSize(actionWidth, actionListHeight)
-		actions:SetPos(left, math.min(math.Round(height * 0.55), height - footerHeight - math.Round(24 * scale) - actionListHeight))
+		actions:SetPos(page == "intro" and -actionWidth or left,
+			math.min(math.Round(height * 0.55), height - footerHeight - math.Round(24 * scale) - actionListHeight))
 
 		for _, button in ipairs(stockButtons) do
 			button:SetFont("ProjectSDKMenuAction")
@@ -454,10 +501,19 @@ function Schema:OnCharacterMenuCreated(menu)
 			button:SetSize(navWidth, footerHeight - 2)
 			button:SetPos(navLeft + (index - 1) * navWidth, height - footerHeight)
 		end
+
+		intro:Layout(width, height)
+		skipIntro:SetSize(math.max(155, math.Round(224 * scale)), math.min(intro.bar - 6, math.max(28, math.Round(36 * scale))))
+		skipIntro:SetPos(width - intro.margin - skipIntro:GetWide(), height - (intro.bar + skipIntro:GetTall()) / 2)
 	end
 
 	function main:Paint(width, height)
 		if not scale then return originalMainPaint(self, width, height) end
+		if page == "intro" then
+			intro:Paint(width, height)
+			skipIntro:PaintManual()
+			return
+		end
 
 		if previous then
 			local fraction = (RealTime() - changedAt) / transitionTime
@@ -503,11 +559,25 @@ function Schema:OnCharacterMenuCreated(menu)
 		return originalMainPaint(self, width, height)
 	end
 
+	function main:Think()
+		if originalMainThink then originalMainThink(self) end
+		if page == "intro" and intro:Think() then stopIntro() end
+	end
+
+	function menu:OnRemove()
+		intro:Stop(true)
+		originalMenuRemove(self)
+	end
+
 	function menu:Paint(width, height)
 		if not main:IsVisible() or main:GetAlpha() < 255 or not scale then
 			return originalMenuPaint(self, width, height)
 		end
 	end
 
-	showPage(page)
+	if not entryCinematicPlayed and not main:GetUsingCharacter() then
+		playIntro()
+	else
+		showPage(page)
+	end
 end

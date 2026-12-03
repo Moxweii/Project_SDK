@@ -21,14 +21,12 @@ local scenes = {
 	}
 }
 
-local panelClass = "ixProjectSDKEntryCinematic"
 local audioPath = "sound/project_sdk/entry.mp3"
 local musicVolume = GetConVar("volume")
 local background = Color(8, 11, 16)
 local text = Color(248, 243, 230)
 local muted = Color(184, 197, 200)
 local accent = Color(241, 181, 108)
-local highlight = Color(61, 43, 26)
 local dissolve = 0.7
 local duration = 0
 local fontScale
@@ -58,57 +56,42 @@ local function paintImage(scene, width, height, elapsed, opacity, reducedMotion)
 	surface.DrawTexturedRect((width - w) / 2 + shift, (height - h) / 2, w, h)
 end
 
-local PANEL = {}
+local cinematic = {}
+cinematic.__index = cinematic
 
-function PANEL:Init()
-	self.menu = self:GetParent()
-	self:SetSize(ScrW(), ScrH())
-	self:SetZPos(32767)
-	self:MakePopup()
-	self:MoveToFront()
-	self:RequestFocus()
-	self.started = RealTime()
+function cinematic.New(menu)
+	return setmetatable({menu = menu}, cinematic)
+end
+
+function cinematic:Start()
+	if self.playback then return end
+
+	self.playback = {}
 	self.reducedMotion = ix.option.Get("disableAnimations", false)
 
 	for _, scene in ipairs(scenes) do
-		scene.material = Material("project_sdk/menu/" .. scene.image .. ".jpg", "smooth noclamp")
+		if not scene.material or scene.material:IsError() then
+			scene.material = Material("project_sdk/menu/" .. scene.image .. ".jpg", "smooth noclamp")
+		end
 	end
+end
 
-	local skip = self:Add("DButton")
-	skip:SetText("")
-	skip:SetCursor("hand")
-	skip.DoClick = function() self:Remove() end
-
-	function skip:Paint(width, height)
-		local active = self:IsHovered() or self:HasFocus()
-		surface.SetDrawColor(active and highlight or background)
-		surface.DrawRect(0, 0, width, height)
-		surface.SetDrawColor(active and accent or muted)
-		surface.DrawOutlinedRect(0, 0, width, height)
-		draw.SimpleText("Пропустить   [Пробел]", "ProjectSDKIntroButton", width / 2, height / 2,
-			active and accent or text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-	end
-
-	self.skip = skip
-	self:InvalidateLayout(true)
-
+function cinematic:StartAudio(playback)
 	sound.PlayFile(audioPath, "noplay", function(channel)
 		if not IsValid(channel) then return end
-		if not IsValid(self) then
+		if self.playback ~= playback then
 			channel:Stop()
 			return
 		end
 
-		channel:SetTime(RealTime() - self.started)
+		channel:SetTime(RealTime() - playback.started)
 		channel:SetVolume(0.65 * (musicVolume and musicVolume:GetFloat() or 1))
 		channel:Play()
-		self.channel = channel
+		playback.channel = channel
 	end)
 end
 
-function PANEL:PerformLayout(width, height)
-	if not IsValid(self.skip) then return end
-
+function cinematic:Layout(width, height)
 	local scale = math.Clamp(math.min(width / 1440, height / 900), 0.32, 1.6)
 	if fontScale ~= scale then
 		fontScale = scale
@@ -118,52 +101,48 @@ function PANEL:PerformLayout(width, height)
 			antialias = false, extended = true})
 		surface.CreateFont("ProjectSDKIntroBody", {font = "Roboto", size = math.max(13, math.Round(25 * scale)),
 			weight = 500, extended = true})
-		surface.CreateFont("ProjectSDKIntroButton", {font = "Roboto", size = math.max(12, math.Round(17 * scale)),
-			weight = 700, extended = true})
 	end
 
 	self.scale = scale
 	self.margin = math.Round(width * 0.073)
 	self.bar = math.max(38, math.Round(height * 0.078))
-	self.skip:SetSize(math.max(142, math.Round(220 * scale)), math.min(self.bar - 6, math.max(28, math.Round(36 * scale))))
-	self.skip:SetPos(width - self.margin - self.skip:GetWide(), height - (self.bar + self.skip:GetTall()) / 2)
 end
 
-function PANEL:OnKeyCodePressed(key)
-	if key == KEY_SPACE or key == KEY_ENTER then self:Remove() end
+function cinematic:Stop(closing)
+	local playback = self.playback
+	if not playback then return end
+
+	self.playback = nil
+	if IsValid(playback.channel) then playback.channel:Stop() end
+	if not closing and IsValid(playback.pausedMusic) then playback.pausedMusic:Play() end
 end
 
-function PANEL:OnRemove()
-	if IsValid(self.channel) then self.channel:Stop() end
-	if IsValid(self.menu) and not self.menu:IsClosing() and IsValid(self.pausedMusic) then
-		self.pausedMusic:Play()
-	end
-end
-
-function PANEL:Think()
-	if self:GetWide() ~= ScrW() or self:GetTall() ~= ScrH() then self:SetSize(ScrW(), ScrH()) end
-
-	local elapsed = RealTime() - self.started
-	if elapsed >= duration or not IsValid(self.menu) or self.menu:IsClosing() then
-		self:Remove()
-		return
-	end
+function cinematic:Think()
+	local playback = self.playback
+	if not playback or not playback.started then return end
 
 	local music = self.menu.channel
-	if IsValid(music) and music ~= self.pausedMusic then
+	if IsValid(music) and music ~= playback.pausedMusic then
 		music:Pause()
-		self.pausedMusic = music
+		playback.pausedMusic = music
 	end
 
-	if IsValid(self.channel) then
-		self.channel:SetVolume(0.65 * smooth((duration - elapsed) / dissolve) * (musicVolume and musicVolume:GetFloat() or 1))
+	local remaining = duration - (RealTime() - playback.started)
+	if IsValid(playback.channel) then
+		playback.channel:SetVolume(0.65 * smooth(remaining / dissolve) * (musicVolume and musicVolume:GetFloat() or 1))
 	end
+
+	return remaining <= 0
 end
 
-function PANEL:Paint(width, height)
-	if not self.scale then return end
+function cinematic:Paint(width, height)
+	local playback = self.playback
+	if not playback.started then
+		playback.started = RealTime()
+		self:StartAudio(playback)
+	end
 
-	local elapsed = RealTime() - self.started
+	local elapsed = RealTime() - playback.started
 	local index = 1
 	for step = 2, #scenes do
 		if elapsed >= scenes[step].offset then index = step end
@@ -234,26 +213,6 @@ function PANEL:Paint(width, height)
 		surface.SetDrawColor(8, 11, 16, math.Round(255 * (1 - edge)))
 		surface.DrawRect(0, 0, width, height)
 	end
-end
-
-vgui.Register(panelClass, PANEL, "EditablePanel")
-
-local played = false
-local cinematic = {}
-
-function cinematic.Play(menu)
-	if not IsValid(menu) or menu:IsClosing() or IsValid(menu.projectSDKCinematic) then return end
-
-	menu.projectSDKCinematic = vgui.Create(panelClass, menu)
-	if IsValid(menu.projectSDKCinematic) then played = true end
-end
-
-function cinematic.OnMenuReady(menu)
-	if played or menu.mainPanel:GetUsingCharacter() then return end
-
-	timer.Simple(0, function()
-		if not played and ix.gui.characterMenu == menu then cinematic.Play(menu) end
-	end)
 end
 
 return cinematic
