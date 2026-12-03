@@ -1,6 +1,6 @@
 "project_sdk"
 {
 	"base"        "helix"
-	"title"       "Нижнелесогравийск"
+	"title"       "Project: Wagtail"
 	"menusystem"  "1"
 }

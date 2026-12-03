@@ -1,8 +1,8 @@
 local pages = {}
 local history = {
-	{"Наукоград", "К утренней смене заводской гудок слышен даже у лабораторий. Посёлок между котельной и лесом вырос в город: здесь строили жильё, научные корпуса и дорогу к проходной."},
-	{"Разрыв связи", "После войны на городскую станцию больше не поступало подтверждённых сообщений из Москвы. Котельная продолжила работу. График смен и списки на выдачу стали печатать здесь, в городе."},
-	{"Сегодня", "Союзная опека ведёт учёт и проверяет чипы на проходной. ГСР распределяет работу и припасы. За лесной чертой живут общины беженцев. С ними договариваются о лекарствах и проходе через лес."}
+	{"Наукоград", "Нижнелесогравийск вырос вокруг лабораторий «Радиохима». Наука привела сюда инженеров, а котельная и завод дали работу всему городу. До войны гудок на проходной был самым надёжным способом узнать, который час."},
+	{"Разрыв связи", "После войны из Москвы не пришло ни одного подтверждённого сообщения. На проходных теперь считывают чипы. Союзная опека ведёт реестр, а Гражданский союз рабочих распределяет смены и припасы."},
+	{"Лесная черта", "Вольные стаи укрывают беженцев за лесной чертой. Даже с чипом хвостатые получают меньше за смену. В городе ждут лекарства, и до утреннего гудка кому-то надо провести груз через лес."}
 }
 
 pages.historyCount = #history
@@ -102,9 +102,10 @@ function pages.Paint(panel, page, x, y, width, height, scale, style, historyInde
 	local top = y + inset
 	x = x + inset
 
-	if page == "history" then
+	if page == "history" or page == "intro" then
 		local entry = history[historyIndex]
-		draw.SimpleText(string.format("АРХИВ  %d / %d", historyIndex, #history), "ProjectSDKMenuAction", x, top, style.accent)
+		local section = page == "intro" and "ПЕРЕД ВХОДОМ" or "АРХИВ"
+		draw.SimpleText(string.format("%s  %d / %d", section, historyIndex, #history), "ProjectSDKMenuAction", x, top, style.accent)
 		local headingY = top + math.max(24, math.Round(40 * scale))
 		draw.SimpleText(entry[1], "ProjectSDKMenuHeading", x, headingY, style.text)
 		drawParagraph(entry[2], x, headingY + math.max(28, math.Round(43 * scale)), innerWidth, style.text)
