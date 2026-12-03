@@ -14,9 +14,11 @@ end
 
 local pages = ix.util.Include("cl_menu_pages.lua")
 local dossiers = ix.util.Include("cl_character_dossiers.lua")
+ix.util.Include("cl_entry_cinematic.lua")
 
 if SERVER then
 	resource.AddFile("resource/fonts/PressStart2P-Regular.ttf")
+	resource.AddFile("sound/project_sdk/entry.mp3")
 	return
 end
 
@@ -38,8 +40,6 @@ local primaryHover = Color(77, 57, 34, 252)
 local menuSkin = "projectSDKTerminal"
 local transitionTime = 0.28
 local fontScale
-local introStep = 1
-local introFinished = false
 
 local function setUpFonts(scale)
 	if fontScale == scale then return end
@@ -137,8 +137,7 @@ hook.Add("ScreenResolutionChanged", "ProjectSDKResizeCharacterMenu", function()
 end)
 
 function Schema:LoadIntro()
-	-- The server's native loading panel stays up until the character list arrives.
-	-- The project prologue opens with that list, so it cannot hide a connection error.
+	-- The cinematic starts on CharacterLoaded, after the server confirms the choice.
 	return true
 end
 
@@ -174,8 +173,7 @@ function Schema:OnCharacterMenuCreated(menu)
 	local backgroundButtons = {}
 	local navButtons = {}
 	local historyButtons = {}
-	local showIntro = not introFinished and not main:GetUsingCharacter() and ix.config.Get("intro", true)
-	local page = showIntro and "intro" or "entry"
+	local page = "entry"
 	local historyIndex = 1
 	local selected
 	local previous, changedAt
@@ -299,18 +297,12 @@ function Schema:OnCharacterMenuCreated(menu)
 	end
 
 	local function showPage(id)
-		if page == "intro" and id ~= "intro" then introFinished = true end
 		page = id
-		local entering = page == "intro"
-		actions:SetVisible(not entering)
-		actions:SetMouseInputEnabled(not entering)
-		for _, button in ipairs(navButtons) do button:SetVisible(not entering) end
 		for _, backgroundButton in ipairs(backgroundButtons) do
 			backgroundButton:SetVisible(page == "settings")
 		end
-		for index, button in ipairs(historyButtons) do
-			button:SetVisible(page == "history" or entering)
-			if index == 1 then button:SetTooltip(entering and "Пропустить" or "Назад") end
+		for _, button in ipairs(historyButtons) do
+			button:SetVisible(page == "history")
 		end
 		main:InvalidateLayout(true)
 	end
@@ -323,14 +315,6 @@ function Schema:OnCharacterMenuCreated(menu)
 		historyButtons[index] = button
 
 		function button:DoClick()
-			if page == "intro" then
-				if direction < 0 or introStep == pages.historyCount then
-					showPage("entry")
-				else
-					introStep = introStep + 1
-				end
-				return
-			end
 			if page ~= "history" then return end
 
 			local nextPage = historyIndex + direction
@@ -342,17 +326,11 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 
 		function button:Paint(width, height)
-			if page ~= "history" and page ~= "intro" then return end
+			if page ~= "history" then return end
 
 			local label = direction < 0 and "Назад" or "Дальше"
-			local isIntro = page == "intro"
-			local step = isIntro and introStep or historyIndex
-			local closesHistory = (direction < 0 and step == 1) or (direction > 0 and step == pages.historyCount)
-			if isIntro and direction < 0 then
-				label = "Пропустить"
-			elseif closesHistory then
-				label = "К меню"
-			end
+			local closesHistory = (direction < 0 and historyIndex == 1) or (direction > 0 and historyIndex == pages.historyCount)
+			if closesHistory then label = "К меню" end
 
 			paintButton(width, height, false, direction > 0 and not closesHistory, false, self:IsHovered() or self:HasFocus())
 			draw.SimpleText(label, "ProjectSDKMenuAction", width / 2, height / 2, palette.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -377,8 +355,6 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 
 		function button:Paint(width, height)
-			if page == "intro" then return end
-
 			local active = page == tab.id
 			local highlight = active or self:IsHovered() or self:HasFocus()
 			if highlight then
@@ -406,8 +382,7 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		actions:Dock(NODOCK)
 		actions:SetSize(actionWidth, actionListHeight)
-		actions:SetPos(page == "intro" and -actionWidth or left,
-			height - footerHeight - math.Round(42 * scale) - actionListHeight)
+		actions:SetPos(left, height - footerHeight - math.Round(42 * scale) - actionListHeight)
 
 		for _, button in ipairs(stockButtons) do
 			button:SetFont("ProjectSDKMenuAction")
@@ -420,12 +395,6 @@ function Schema:OnCharacterMenuCreated(menu)
 		cardY = math.Round(height * 0.27)
 		cardWidth = width - left - cardX
 		cardHeight = math.min(height - cardY - footerHeight - gap * 2, math.max(260, math.Round(440 * scale)))
-		if page == "intro" then
-			cardX = math.Round(width * 0.14)
-			cardY = math.Round(height * 0.31)
-			cardWidth = width - cardX * 2
-			cardHeight = math.min(height - cardY - footerHeight, math.max(230, math.Round(340 * scale)))
-		end
 
 		local inset = math.max(12, math.Round(22 * scale))
 		local choiceHeight = math.max(29, math.Round(44 * scale))
@@ -452,10 +421,7 @@ function Schema:OnCharacterMenuCreated(menu)
 	function main:Paint(width, height)
 		if not scale then return originalMainPaint(self, width, height) end
 
-		if page == "intro" then
-			local scene = backgrounds[introStep]
-			drawBackground(scene.material:IsError() and selected or scene, width, height, 255)
-		elseif previous then
+		if previous then
 			local fraction = (RealTime() - changedAt) / transitionTime
 			if fraction < 1 then
 				drawBackground(previous, width, height, 255)
@@ -465,7 +431,7 @@ function Schema:OnCharacterMenuCreated(menu)
 			end
 		end
 
-		if page ~= "intro" and not previous then
+		if not previous then
 			drawBackground(selected, width, height, 255)
 		end
 
@@ -484,8 +450,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		draw.SimpleText("Project: Wagtail", "ProjectSDKMenuTitle", left, titleTop + math.max(21, math.Round(32 * scale)),
 			palette.text)
 
-		pages.Paint(self, page, cardX, cardY, cardWidth, cardHeight, scale, palette, page == "intro" and introStep or historyIndex)
-		if page == "intro" then return originalMainPaint(self, width, height) end
+		pages.Paint(self, page, cardX, cardY, cardWidth, cardHeight, scale, palette, historyIndex)
 
 		surface.SetDrawColor(palette.panel)
 		surface.DrawRect(0, height - footerHeight, width, footerHeight)

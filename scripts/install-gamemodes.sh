@@ -17,6 +17,8 @@ menu_images=("$menu_source/factory.jpg" "$menu_source/square.jpg" "$menu_source/
 fonts_source="$repo_root/resource/fonts"
 menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt")
 fonts_destination="$1/garrysmod/resource/fonts"
+intro_audio="$repo_root/sound/project_sdk/entry.mp3"
+audio_destination="$1/garrysmod/sound/project_sdk"
 
 for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
@@ -28,7 +30,7 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
 done
 
 for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_mainmenu.lua \
-    schema/cl_menu_pages.lua schema/cl_character_dossiers.lua; do
+    schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
         exit 1
@@ -49,12 +51,18 @@ for path in "${menu_font[@]}"; do
     fi
 done
 
-mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$fonts_destination"
+if [[ ! -r "$intro_audio" || ! -s "$intro_audio" ]]; then
+    printf 'Звук вступления отсутствует, недоступен или пуст: %s.\n' "$intro_audio" >&2
+    exit 1
+fi
+
+mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$fonts_destination" "$audio_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
     "$destination/project_sdk/"
 cp -- "${menu_images[@]}" "$menu_materials/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
+cp -- "$intro_audio" "$audio_destination/"
 
 printf 'Режим project_sdk и Helix установлены в %s\n' "$destination"

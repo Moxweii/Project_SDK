@@ -102,10 +102,9 @@ function pages.Paint(panel, page, x, y, width, height, scale, style, historyInde
 	local top = y + inset
 	x = x + inset
 
-	if page == "history" or page == "intro" then
+	if page == "history" then
 		local entry = history[historyIndex]
-		local section = page == "intro" and "ПЕРЕД ВХОДОМ" or "АРХИВ"
-		draw.SimpleText(string.format("%s  %d / %d", section, historyIndex, #history), "ProjectSDKMenuAction", x, top, style.accent)
+		draw.SimpleText(string.format("АРХИВ  %d / %d", historyIndex, #history), "ProjectSDKMenuAction", x, top, style.accent)
 		local headingY = top + math.max(24, math.Round(40 * scale))
 		draw.SimpleText(entry[1], "ProjectSDKMenuHeading", x, headingY, style.text)
 		drawParagraph(entry[2], x, headingY + math.max(28, math.Round(43 * scale)), innerWidth, style.text)
