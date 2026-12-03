@@ -113,6 +113,8 @@ end
 local function addSpeciesPage(panel, factionBack, palette, paintButton)
 	-- Let Helix position and route input to this step like the other creation pages.
 	local page = panel:AddSubpanel("species")
+	page:SetMouseInputEnabled(false)
+	page:SetKeyboardInputEnabled(false)
 	page:SetTitle("ВЫБЕРИТЕ РАСУ", true, true)
 	page.title:Dock(NODOCK)
 	page.title:SetFont("ProjectSDKMenuHeading")
@@ -128,17 +130,21 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 	end
 
 	local proceed = page:Add("ixMenuButton")
-	proceed:SetText("proceed")
+	proceed:SetText("Открыть анкету", true)
 	proceed:SetContentAlignment(5)
 	styleAction(proceed, palette, paintButton, true)
 
 	local selected
 	local function showSpecies()
 		panel:SetActiveSubpanel("species", 0)
+		panel:SetMouseInputEnabled(true)
+		panel:SetKeyboardInputEnabled(true)
 		page:MoveToFront()
 		page:SetMouseInputEnabled(true)
+		page:SetKeyboardInputEnabled(true)
 		panel.progress:SetVisible(false)
 		proceed:SetDisabled(selected == nil)
+		page:RequestFocus()
 	end
 
 	proceed.DoClick = function()
@@ -147,7 +153,32 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 		if panel.sdkSetModelSpecies then panel.sdkSetModelSpecies(selected) end
 		panel.progress:SetVisible(#panel.progress:GetSegments() > 1)
 		panel:SetActiveSubpanel("faction", 0)
+		page:SetMouseInputEnabled(false)
+		page:SetKeyboardInputEnabled(false)
+		panel:GetActiveSubpanel():RequestFocus()
 	end
+
+	local function selectSpecies(entry)
+		if panel:GetActiveSubpanel() ~= page then return end
+
+		selected = entry.id
+		proceed:SetDisabled(false)
+		proceed:RequestFocus()
+	end
+
+	local function onKeyPressed(control, key)
+		if key == KEY_1 or key == KEY_PAD_1 then
+			selectSpecies(Schema.characterSpecies[1])
+		elseif key == KEY_2 or key == KEY_PAD_2 then
+			selectSpecies(Schema.characterSpecies[2])
+		elseif key == KEY_ENTER or key == KEY_PAD_ENTER then
+			if control == back then back:DoClick() else proceed:DoClick() end
+		end
+	end
+
+	page.OnKeyCodePressed = onKeyPressed
+	back.OnKeyCodePressed = onKeyPressed
+	proceed.OnKeyCodePressed = onKeyPressed
 
 	local cards = {}
 	for index, entry in ipairs(Schema.characterSpecies) do
@@ -155,14 +186,18 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 		local choice = page:Add("DButton")
 		choice:SetText("")
 		choice:SetTooltip(entry.name)
+		choice:SetMouseInputEnabled(true)
+		choice:SetKeyboardInputEnabled(true)
+		choice.OnKeyCodePressed = onKeyPressed
 		cards[index] = choice
 
 		function choice:DoClick()
-			if panel:GetActiveSubpanel() ~= page then return end
+			selectSpecies(entry)
+		end
 
-			selected = entry.id
-			proceed:SetDisabled(false)
-			proceed:RequestFocus()
+		-- The native Helix buttons also act on a press. A card does not need mouse capture or hover on release.
+		function choice:OnMousePressed(button)
+			if button == MOUSE_LEFT then self:DoClick() end
 		end
 
 		function choice:Paint(width, height)
@@ -189,6 +224,10 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 			surface.SetDrawColor(active and palette.accent or palette.line)
 			surface.DrawOutlinedRect(0, 0, width, height, isSelected and 2 or 1)
 			surface.DrawRect(inset, photoHeight, width - inset * 2, 1)
+			surface.SetDrawColor(palette.ink)
+			surface.DrawRect(inset, inset, 24, 24)
+			draw.SimpleText(tostring(index), "ProjectSDKMenuAction", inset + 12, inset + 12, palette.text,
+				TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 			local y = photoHeight + inset
 			draw.SimpleText(entry.name, "ProjectSDKMenuHeading", inset, y, isSelected and palette.accent or palette.text)
 			if isSelected then
@@ -223,11 +262,18 @@ local function addSpeciesPage(panel, factionBack, palette, paintButton)
 		proceed:SetPos(width - left - proceed:GetWide(), bottom)
 	end
 
-	local onSlideUp = panel.OnSlideUp
-	function panel:OnSlideUp()
-		onSlideUp(self)
+	local slideUp = panel.SlideUp
+	function panel:SlideUp(...)
+		slideUp(self, ...)
 		selected = nil
 		showSpecies()
+	end
+
+	local onSlideDown = panel.OnSlideDown
+	function panel:OnSlideDown()
+		page:SetMouseInputEnabled(false)
+		page:SetKeyboardInputEnabled(false)
+		onSlideDown(self)
 	end
 
 	if IsValid(factionBack) then
