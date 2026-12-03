@@ -14,6 +14,9 @@ destination="$1/garrysmod/gamemodes"
 menu_materials="$1/garrysmod/materials/project_sdk/menu"
 menu_source="$repo_root/materials/project_sdk/menu"
 menu_images=("$menu_source/factory.jpg" "$menu_source/square.jpg" "$menu_source/forest.jpg")
+fonts_source="$repo_root/resource/fonts"
+menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt")
+fonts_destination="$1/garrysmod/resource/fonts"
 
 for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
@@ -24,7 +27,7 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
     fi
 done
 
-for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_mainmenu.lua; do
+for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_mainmenu.lua schema/cl_menu_pages.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
         exit 1
@@ -38,11 +41,19 @@ for image in "${menu_images[@]}"; do
     fi
 done
 
-mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials"
+for path in "${menu_font[@]}"; do
+    if [[ ! -f "$path" || ! -r "$path" || ! -s "$path" ]]; then
+        printf 'Шрифт меню неполный: отсутствует, недоступен или пуст %s.\n' "$path" >&2
+        exit 1
+    fi
+done
+
+mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$fonts_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
     "$destination/project_sdk/"
 cp -- "${menu_images[@]}" "$menu_materials/"
+cp -- "${menu_font[@]}" "$fonts_destination/"
 
 printf 'Режим project_sdk и Helix установлены в %s\n' "$destination"

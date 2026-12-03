@@ -1,9 +1,11 @@
 local pages = {}
 local history = {
-	{"Наукоград", "Нижнелесогравийск вырос вокруг советских лабораторий, котельной и заводских смен."},
-	{"Разрыв связи", "После войны из Москвы не пришло ни одного подтверждённого сообщения. Город стал жить по местным сводкам."},
-	{"Сегодня", "Союзная опека ведёт городской учёт, ГСР отвечает за снабжение, а за лесной чертой живут общины беженцев."}
+	{"Наукоград", "К утренней смене заводской гудок слышен даже у лабораторий. Посёлок между котельной и лесом вырос в город: здесь строили жильё, научные корпуса и дорогу к проходной."},
+	{"Разрыв связи", "После войны на городскую станцию больше не поступало подтверждённых сообщений из Москвы. Котельная продолжила работу. График смен и списки на выдачу стали печатать здесь, в городе."},
+	{"Сегодня", "Союзная опека ведёт учёт и проверяет чипы на проходной. ГСР распределяет работу и припасы. За лесной чертой живут общины беженцев. С ними договариваются о лекарствах и проходе через лес."}
 }
+
+pages.historyCount = #history
 
 local winter = {
 	{"Мороз и ясно", -27, "Для долгой смены на улице возьмите тёплую одежду.", "sun"},
@@ -85,7 +87,7 @@ local function drawMap(x, y, width, height, style)
 	end
 end
 
-function pages.Paint(panel, page, x, y, width, height, scale, style)
+function pages.Paint(panel, page, x, y, width, height, scale, style, historyIndex)
 	if page == "entry" then return end
 
 	local inset = math.max(12, math.Round(22 * scale))
@@ -101,13 +103,11 @@ function pages.Paint(panel, page, x, y, width, height, scale, style)
 	x = x + inset
 
 	if page == "history" then
-		draw.SimpleText("История города", "ProjectSDKMenuHeading", x, top, style.text)
-		local lineY = top + math.max(29, math.Round(46 * scale))
-		for _, entry in ipairs(history) do
-			draw.SimpleText(entry[1], "ProjectSDKMenuLabel", x, lineY, style.accent)
-			lineY = lineY + math.max(16, math.Round(22 * scale))
-			lineY = drawParagraph(entry[2], x, lineY, innerWidth, style.text) + math.Round(12 * scale)
-		end
+		local entry = history[historyIndex]
+		draw.SimpleText(string.format("АРХИВ  %d / %d", historyIndex, #history), "ProjectSDKMenuAction", x, top, style.accent)
+		local headingY = top + math.max(24, math.Round(40 * scale))
+		draw.SimpleText(entry[1], "ProjectSDKMenuHeading", x, headingY, style.text)
+		drawParagraph(entry[2], x, headingY + math.max(28, math.Round(43 * scale)), innerWidth, style.text)
 	elseif page == "status" then
 		local forecast = cachedForecast(panel)
 		draw.SimpleText("Сводка сектора", "ProjectSDKMenuHeading", x, top, style.text)
@@ -120,7 +120,7 @@ function pages.Paint(panel, page, x, y, width, height, scale, style)
 			surface.SetMaterial(forecast.icon)
 			surface.DrawTexturedRect(x + innerWidth - size, lineY, size, size)
 		end
-		draw.SimpleText(forecast.summary, "ProjectSDKMenuHeading", x, lineY, style.accent)
+		draw.SimpleText(forecast.summary, "ProjectSDKMenuBody", x, lineY, style.accent)
 		drawMap(x, y + height * 0.40, innerWidth, height * 0.33, style)
 		drawParagraph(forecast.advice, x, y + height * 0.80, innerWidth, style.text)
 	elseif page == "settings" then
