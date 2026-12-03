@@ -15,10 +15,21 @@ menu_materials="$1/garrysmod/materials/project_sdk/menu"
 menu_source="$repo_root/materials/project_sdk/menu"
 menu_images=("$menu_source/factory.jpg" "$menu_source/square.jpg" "$menu_source/forest.jpg")
 
-if [[ ! -f "$helix_dir/helix.txt" ]]; then
-    printf 'Скачайте Helix командой git submodule update --init --recursive в корне репозитория.\n' >&2
-    exit 1
-fi
+for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
+    gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
+    if [[ ! -f "$helix_dir/$path" || ! -r "$helix_dir/$path" || ! -s "$helix_dir/$path" ]]; then
+        printf 'Helix неполный: отсутствует, недоступен или пуст gamemodes/helix/%s.\n' "$path" >&2
+        printf 'В Git-клоне выполните git submodule update --init --recursive. Для установки из архива используйте готовую сборку с Helix.\n' >&2
+        exit 1
+    fi
+done
+
+for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_mainmenu.lua; do
+    if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
+        printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
+        exit 1
+    fi
+done
 
 for image in "${menu_images[@]}"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then

@@ -2,6 +2,34 @@
 
 [← Нижнелесогравийск](../README.md)
 
+## Готовая игровая сборка
+
+Распакуйте готовый игровой ZIP в папку `GarrysMod`, где уже находится
+каталог `garrysmod`. Для Windows путь обычно заканчивается на
+`Steam\steamapps\common\GarrysMod`. После распаковки проверьте, что
+`garrysmod/gamemodes/helix/gamemode/cl_init.lua` и
+`garrysmod/gamemodes/project_sdk/gamemode/cl_init.lua` находятся рядом
+в своих папках режимов. Материалы меню лежат в `garrysmod/materials/project_sdk/menu`.
+
+Перезапустите Garry’s Mod. В разделе **Новая игра** выберите режим
+**Нижнелесогравийск** и запустите `gm_construct` или `gm_flatgrass`.
+Меню персонажей открывается после загрузки карты. Для шрифтов и звуков
+фреймворка подпишитесь на [Helix Content](https://steamcommunity.com/sharedfiles/filedetails/?id=1267236756).
+
+Кнопка **Code → Download ZIP** на GitHub скачивает исходники без содержимого
+подмодуля Helix. При такой установке `project_sdk` не может загрузить базовый
+режим. Для сборки игрового ZIP из Git-клона используйте Linux или WSL с `zip`.
+
+```bash
+git submodule update --init --recursive
+bash scripts/build-game-zip.sh ./Project_SDK-game.zip
+```
+
+Для установки на отдельный сервер распакуйте тот же архив в корневую папку
+сервера и перезапустите его с `+gamemode project_sdk`.
+
+## Установка из Git-клона на Linux
+
 Нужен установленный выделенный сервер Garry’s Mod (SteamCMD App ID `4020`).
 Из корня репозитория выполните:
 
