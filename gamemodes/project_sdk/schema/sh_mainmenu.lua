@@ -14,7 +14,7 @@ end
 
 local pages = ix.util.Include("cl_menu_pages.lua")
 local dossiers = ix.util.Include("cl_character_dossiers.lua")
-ix.util.Include("cl_entry_cinematic.lua")
+local cinematic = ix.util.Include("cl_entry_cinematic.lua")
 
 if SERVER then
 	resource.AddFile("resource/fonts/PressStart2P-Regular.ttf")
@@ -45,7 +45,7 @@ local function setUpFonts(scale)
 	if fontScale == scale then return end
 	fontScale = scale
 
-	surface.CreateFont("ProjectSDKMenuTitle", {font = "Press Start 2P", size = math.Round(42 * scale), antialias = false, extended = true})
+	surface.CreateFont("ProjectSDKMenuTitle", {font = "Press Start 2P", size = math.Round(46 * scale), antialias = false, extended = true})
 	surface.CreateFont("ProjectSDKMenuAction", {font = "Press Start 2P", size = math.max(7, math.Round(14 * scale)), antialias = false, extended = true})
 	surface.CreateFont("ProjectSDKMenuLabel", {font = "Roboto", size = math.max(12, math.Round(16 * scale)), weight = 700, extended = true})
 	surface.CreateFont("ProjectSDKMenuHeading", {font = "Press Start 2P", size = math.max(11, math.Round(20 * scale)), antialias = false, extended = true})
@@ -82,6 +82,22 @@ local function paintButton(width, height, active, primary, disabled, hovered)
 	surface.DrawRect(0, 0, width, height)
 	surface.SetDrawColor(border.r, border.g, border.b, disabled and 90 or 225)
 	surface.DrawOutlinedRect(0, 0, width, height, (highlight or primary) and 2 or 1)
+end
+
+local function paintMainAction(width, height, primary, disabled, hovered)
+	local color = primary and (hovered and primaryHover or primaryFill) or palette.panel
+	surface.SetDrawColor(color)
+	surface.DrawRect(0, 0, width, height)
+	surface.SetDrawColor(ColorAlpha((primary or hovered) and palette.accent or palette.line, disabled and 30 or 132))
+	surface.DrawOutlinedRect(0, 0, width, height)
+	if primary or hovered then
+		surface.SetDrawColor(palette.accent)
+		surface.DrawRect(0, 0, 3, height)
+		local x, y = width - height * 0.41, height * 0.5
+		local size = math.max(3, height * 0.09)
+		surface.DrawLine(x - size, y - size, x, y)
+		surface.DrawLine(x, y, x - size, y + size)
+	end
 end
 
 local function drawDossierBackdrop(panel, width, height, fraction)
@@ -137,13 +153,14 @@ hook.Add("ScreenResolutionChanged", "ProjectSDKResizeCharacterMenu", function()
 end)
 
 function Schema:LoadIntro()
-	-- The cinematic starts on CharacterLoaded, after the server confirms the choice.
+	-- The schema plays its own cinematic when Helix opens the first ready menu.
 	return true
 end
 
 function Schema:OnCharacterMenuCreated(menu)
 	local main = menu.mainPanel
 	if not IsValid(main) or main.projectSDKStyled then return end
+	cinematic.OnMenuReady(menu)
 
 	local actions = main.mainButtonList
 	local loadButton = main.loadButton
@@ -254,10 +271,11 @@ function Schema:OnCharacterMenuCreated(menu)
 
 	for _, button in ipairs(stockButtons) do
 		button:SetTextColor(palette.text)
+		button:SetContentAlignment(4)
 		button:SetDisabled(button:GetDisabled())
 		button.PaintBackground = function(panel, width, height)
 			local disabled = panel:GetDisabled()
-			paintButton(width, height, false, panel == primaryButton, disabled, not disabled and panel:IsHovered())
+			paintMainAction(width, height, panel == primaryButton, disabled, not disabled and (panel:IsHovered() or panel:HasFocus()))
 		end
 	end
 
@@ -339,7 +357,7 @@ function Schema:OnCharacterMenuCreated(menu)
 
 	local tabs = {
 		{id = "entry", label = "Меню"},
-		{id = "history", label = "История"},
+		{id = "history", label = "Архив"},
 		{id = "status", label = "Состояние"},
 		{id = "settings", label = "Настройки"}
 	}
@@ -358,14 +376,31 @@ function Schema:OnCharacterMenuCreated(menu)
 			local active = page == tab.id
 			local highlight = active or self:IsHovered() or self:HasFocus()
 			if highlight then
-				surface.SetDrawColor(palette.panel)
+				surface.SetDrawColor(31, 29, 28, 230)
 				surface.DrawRect(0, 0, width, height)
 				surface.SetDrawColor(palette.accent)
-				surface.DrawRect(0, height - 2, width, 2)
+				surface.DrawRect(width * 0.25, height - 2, width * 0.5, 2)
 			end
 			draw.SimpleText(tab.label, "ProjectSDKMenuAction", width / 2, height / 2,
 				highlight and palette.accent or palette.text, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 		end
+	end
+
+	local replay = main:Add("DButton")
+	replay:SetText("")
+	replay:SetTooltip("Заставка")
+	replay.DoClick = function() cinematic.Play(menu) end
+	function replay:Paint(width, height)
+		if not scale then return end
+
+		local hovered = self:IsHovered() or self:HasFocus()
+		local x, y = math.Round(14 * scale), height / 2
+		local size = math.max(3, math.Round(6 * scale))
+		local color = hovered and palette.accent or palette.muted
+		draw.NoTexture()
+		surface.SetDrawColor(color)
+		surface.DrawPoly({{x = x, y = y - size}, {x = x + size * 1.5, y = y}, {x = x, y = y + size}})
+		draw.SimpleText("Заставка", "ProjectSDKMenuAction", x + size * 2 + 5, y, color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 
 	function main:PerformLayout(width, height)
@@ -374,15 +409,15 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		left = math.Round(width * 0.065)
 		local gap = math.Round(8 * scale)
-		footerHeight = math.max(38, math.Round(60 * scale))
-		titleTop = math.Round(height * 0.115)
-		actionHeight = math.Round(49 * scale)
-		local actionWidth = math.Round(315 * scale)
+		footerHeight = math.max(38, math.Round(64 * scale))
+		titleTop = math.Round(height * 0.23)
+		actionHeight = math.Round(55 * scale)
+		local actionWidth = math.Round(350 * scale)
 		local actionListHeight = #stockButtons * (actionHeight + gap)
 
 		actions:Dock(NODOCK)
 		actions:SetSize(actionWidth, actionListHeight)
-		actions:SetPos(left, height - footerHeight - math.Round(42 * scale) - actionListHeight)
+		actions:SetPos(left, math.min(math.Round(height * 0.55), height - footerHeight - math.Round(24 * scale) - actionListHeight))
 
 		for _, button in ipairs(stockButtons) do
 			button:SetFont("ProjectSDKMenuAction")
@@ -392,7 +427,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 
 		cardX = math.Round(width * 0.46)
-		cardY = math.Round(height * 0.27)
+		cardY = math.Round(height * 0.39)
 		cardWidth = width - left - cardX
 		cardHeight = math.min(height - cardY - footerHeight - gap * 2, math.max(260, math.Round(440 * scale)))
 
@@ -410,7 +445,10 @@ function Schema:OnCharacterMenuCreated(menu)
 			button:SetPos(x, cardY + cardHeight - inset - choiceHeight)
 		end
 
-		local navWidth = math.min(math.Round((width - left * 2) / #navButtons), math.max(94, math.Round(150 * scale)))
+		local replayWidth = math.max(85, math.Round(164 * scale))
+		replay:SetSize(replayWidth, footerHeight - 2)
+		replay:SetPos(left - math.Round(14 * scale), height - footerHeight + 1)
+		local navWidth = math.min(math.floor((width - left * 2 - replayWidth) / #navButtons), math.max(84, math.Round(152 * scale)))
 		local navLeft = width - left - #navButtons * navWidth
 		for index, button in ipairs(navButtons) do
 			button:SetSize(navWidth, footerHeight - 2)
@@ -437,18 +475,24 @@ function Schema:OnCharacterMenuCreated(menu)
 
 		local stripWidth = width / 32
 		for index = 0, 31 do
-			local alpha = 35 + 155 * (1 - index / 32) ^ 3
+			local alpha = 31 + 205 * (1 - index / 32) ^ 2.4
 			local start = math.floor(index * stripWidth)
 			local finish = math.floor((index + 1) * stripWidth)
 			surface.SetDrawColor(palette.ink.r, palette.ink.g, palette.ink.b, math.Round(alpha))
 			surface.DrawRect(start, 0, finish - start, height)
 		end
 
-		draw.SimpleText("Half Life 2 RP", "ProjectSDKMenuAction", left, titleTop, palette.accent)
+		local headerY = math.Round(height * 0.066)
+		draw.SimpleText("Half Life 2 RP", "ProjectSDKMenuAction", left, headerY, palette.accent)
+		if selected then
+			draw.SimpleText(selected.name, "ProjectSDKMenuLabel", width - left, headerY, palette.text, TEXT_ALIGN_RIGHT)
+		end
+		surface.SetDrawColor(ColorAlpha(palette.line, 86))
+		surface.DrawRect(left, headerY + math.Round(33 * scale), width - left * 2, 1)
 		surface.SetDrawColor(palette.accent)
-		surface.DrawRect(left, titleTop + math.max(12, math.Round(20 * scale)), math.Round(45 * scale), 1)
-		draw.SimpleText("Project: Wagtail", "ProjectSDKMenuTitle", left, titleTop + math.max(21, math.Round(32 * scale)),
-			palette.text)
+		surface.DrawRect(left, titleTop, math.Round(58 * scale), 2)
+		draw.SimpleText("Project: Wagtail", "ProjectSDKMenuTitle", left, titleTop + math.Round(31 * scale), palette.text)
+		draw.SimpleText("Нижнелесогравийск · 2014", "ProjectSDKMenuBody", left, titleTop + math.Round(106 * scale), palette.muted)
 
 		pages.Paint(self, page, cardX, cardY, cardWidth, cardHeight, scale, palette, historyIndex)
 
@@ -456,11 +500,6 @@ function Schema:OnCharacterMenuCreated(menu)
 		surface.DrawRect(0, height - footerHeight, width, footerHeight)
 		surface.SetDrawColor(palette.line)
 		surface.DrawRect(0, height - footerHeight, width, 1)
-		if selected then
-			draw.SimpleText(selected.name, "ProjectSDKMenuLabel", left, height - footerHeight / 2, palette.muted,
-				TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-		end
-
 		return originalMainPaint(self, width, height)
 	end
 

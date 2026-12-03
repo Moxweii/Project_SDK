@@ -110,6 +110,113 @@ local function styleFormContent(panel, palette)
 	end
 end
 
+local function addSpeciesPage(panel, factionBack, palette, paintButton)
+	local page = panel:AddSubpanel("species")
+	page:SetTitle("ВЫБЕРИТЕ РАСУ", true, true)
+	page.title:Dock(NODOCK)
+	page.title:SetFont("ProjectSDKMenuHeading")
+	page.title:SetTextColor(palette.accent)
+	page.title:SizeToContents()
+
+	local back = page:Add("ixMenuButton")
+	back:SetText("return")
+	styleAction(back, palette, paintButton)
+	back.DoClick = function()
+		panel:SlideDown()
+		panel:GetParent().mainPanel:Undim()
+	end
+
+	local proceed = page:Add("ixMenuButton")
+	proceed:SetText("proceed")
+	proceed:SetContentAlignment(5)
+	styleAction(proceed, palette, paintButton, true)
+	proceed.DoClick = function()
+		if not panel.payload.projectSDKSpecies then return end
+
+		panel.progress:SetVisible(#panel.progress:GetSegments() > 1)
+		panel:SetActiveSubpanel("faction", 0)
+	end
+
+	local cards = {}
+	for index, entry in ipairs(Schema.characterSpecies) do
+		local portrait = Material(entry.portrait, "smooth noclamp")
+		local choice = page:Add("DButton")
+		choice:SetText("")
+		choice:SetTooltip(entry.name)
+		cards[index] = choice
+
+		function choice:DoClick()
+			panel:SetPayload("projectSDKSpecies", entry.id)
+			proceed:SetDisabled(false)
+		end
+
+		function choice:Paint(width, height)
+			local selected = panel.payload.projectSDKSpecies == entry.id
+			local active = selected or self:IsHovered() or self:HasFocus()
+			local inset = math.max(10, math.Round(width * 0.045))
+			local bodyLines = ix.util.WrapText(entry.description, width - inset * 2, "ProjectSDKMenuLabel")
+			local lineHeight = select(2, surface.GetTextSize("А")) + 3
+			local captionHeight = inset * 2 + 25 + #bodyLines * lineHeight
+			local photoHeight = math.max(1, height - captionHeight)
+			paintButton(width, height, selected, false, false, active)
+
+			if not portrait:IsError() and photoHeight > 4 then
+				local innerWidth, innerHeight = width - 4, photoHeight - 2
+				local fit = math.max(innerWidth / portrait:Width(), innerHeight / portrait:Height())
+				local u = math.min(1, innerWidth / (portrait:Width() * fit))
+				local v = math.min(1, innerHeight / (portrait:Height() * fit))
+				local u0, v0 = (1 - u) / 2, (1 - v) * 0.08
+				surface.SetDrawColor(255, 255, 255, active and 255 or 212)
+				surface.SetMaterial(portrait)
+				surface.DrawTexturedRectUV(2, 2, innerWidth, innerHeight, u0, v0, u0 + u, v0 + v)
+			end
+
+			local y = photoHeight + inset
+			draw.SimpleText(entry.name, "ProjectSDKMenuHeading", inset, y, selected and palette.accent or palette.text)
+			y = y + 25
+			for _, line in ipairs(bodyLines) do
+				draw.SimpleText(line, "ProjectSDKMenuLabel", inset, y, palette.muted)
+				y = y + lineHeight
+			end
+		end
+	end
+
+	function page:PerformLayout(width, height)
+		local gutter = math.max(10, math.Round(width * 0.016))
+		local top = self.title:GetTall() + gutter
+		local bottom = height - math.max(back:GetTall(), proceed:GetTall()) - gutter
+		local cardWidth = math.min(480, math.floor((width - gutter) / #cards))
+		local left = math.floor((width - #cards * cardWidth - gutter * (#cards - 1)) / 2)
+		self.title:SetPos(left, 0)
+		for index, choice in ipairs(cards) do
+			choice:SetSize(cardWidth, math.max(1, bottom - top - gutter))
+			choice:SetPos(left + (index - 1) * (cardWidth + gutter), top)
+		end
+		back:SetPos(left, bottom)
+		proceed:SetPos(width - left - proceed:GetWide(), bottom)
+	end
+
+	function page:OnSetActive()
+		panel.progress:SetVisible(false)
+		proceed:SetDisabled(not panel.payload.projectSDKSpecies)
+	end
+
+	local onSlideUp = panel.OnSlideUp
+	function panel:OnSlideUp()
+		onSlideUp(self)
+		self:SetActiveSubpanel("species", 0)
+	end
+
+	if IsValid(factionBack) then
+		factionBack.DoClick = function()
+			panel.progress:SetProgress(1)
+			panel:SetActiveSubpanel("species", 0)
+		end
+	end
+
+	page:InvalidateLayout(true)
+end
+
 function dossiers.StyleCreate(panel, palette, paintButton)
 	if not IsValid(panel.descriptionPanel) then return end
 
@@ -137,6 +244,8 @@ function dossiers.StyleCreate(panel, palette, paintButton)
 		populate(self, ...)
 		styleFormContent(self, palette)
 	end
+
+	addSpeciesPage(panel, factionBack, palette, paintButton)
 end
 
 function dossiers.StyleLoad(panel, palette, paintButton)
@@ -203,7 +312,8 @@ function dossiers.StyleLoad(panel, palette, paintButton)
 		for _, button in ipairs(self.characterList.buttons) do
 			local character = button.character
 			local faction = ix.faction.indices[character:GetFaction()]
-			local info = string.format("№ %d  ·  %s", character:GetID(), faction and faction.name or "Горожанин")
+			local species = Schema:GetSpeciesInfo(character)
+			local info = string.format("№ %d  ·  %s  ·  %s", character:GetID(), species.name, faction and faction.name or "Горожанин")
 
 			button:SetFont("ProjectSDKMenuBody")
 			button:SetText(character:GetName(), true)

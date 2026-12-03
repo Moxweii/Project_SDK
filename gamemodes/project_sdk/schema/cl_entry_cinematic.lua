@@ -61,6 +61,7 @@ end
 local PANEL = {}
 
 function PANEL:Init()
+	self.menu = self:GetParent()
 	self:SetSize(ScrW(), ScrH())
 	self:SetZPos(32767)
 	self:MakePopup()
@@ -68,7 +69,6 @@ function PANEL:Init()
 	self:RequestFocus()
 	self.started = RealTime()
 	self.reducedMotion = ix.option.Get("disableAnimations", false)
-	self.menu = ix.gui.characterMenu
 
 	for _, scene in ipairs(scenes) do
 		scene.material = Material("project_sdk/menu/" .. scene.image .. ".jpg", "smooth noclamp")
@@ -135,24 +135,24 @@ end
 
 function PANEL:OnRemove()
 	if IsValid(self.channel) then self.channel:Stop() end
+	if IsValid(self.menu) and not self.menu:IsClosing() and IsValid(self.pausedMusic) then
+		self.pausedMusic:Play()
+	end
 end
 
 function PANEL:Think()
 	if self:GetWide() ~= ScrW() or self:GetTall() ~= ScrH() then self:SetSize(ScrW(), ScrH()) end
 
 	local elapsed = RealTime() - self.started
-	local reopened = IsValid(ix.gui.characterMenu) and ix.gui.characterMenu ~= self.menu
-	if elapsed >= duration or reopened then
+	if elapsed >= duration or not IsValid(self.menu) or self.menu:IsClosing() then
 		self:Remove()
 		return
 	end
 
-	local client = LocalPlayer()
-	if IsValid(client) and client:Alive() then
-		self.wasAlive = true
-	elseif self.wasAlive then
-		self:Remove()
-		return
+	local music = self.menu.channel
+	if IsValid(music) and music ~= self.pausedMusic then
+		music:Pause()
+		self.pausedMusic = music
 	end
 
 	if IsValid(self.channel) then
@@ -239,26 +239,21 @@ end
 vgui.Register(panelClass, PANEL, "EditablePanel")
 
 local played = false
-hook.Add("CharacterLoaded", "ProjectSDKEntryCinematic", function(character)
-	local menu = ix.gui.characterMenu
-	if played or not character or not IsValid(menu) or not ix.config.Get("intro", true) then return end
+local cinematic = {}
 
-	played = true
+function cinematic.Play(menu)
+	if not IsValid(menu) or menu:IsClosing() or IsValid(menu.projectSDKCinematic) then return end
+
+	menu.projectSDKCinematic = vgui.Create(panelClass, menu)
+	if IsValid(menu.projectSDKCinematic) then played = true end
+end
+
+function cinematic.OnMenuReady(menu)
+	if played or menu.mainPanel:GetUsingCharacter() then return end
+
 	timer.Simple(0, function()
-		-- Helix closes its menu and releases the cursor on this same event.
-		if IsValid(ix.gui.characterMenu) and ix.gui.characterMenu ~= menu then return end
-		if IsValid(menu) and IsValid(menu.channel) then
-			menu.channel:Stop()
-			menu.channel = nil
-		end
-
-		ix.gui.projectSDKEntryCinematic = vgui.Create(panelClass)
+		if not played and ix.gui.characterMenu == menu then cinematic.Play(menu) end
 	end)
-end)
+end
 
-hook.Add("CreateMove", "ProjectSDKEntryCinematic", function(command)
-	if not IsValid(ix.gui.projectSDKEntryCinematic) then return end
-
-	command:ClearButtons()
-	command:ClearMovement()
-end)
+return cinematic

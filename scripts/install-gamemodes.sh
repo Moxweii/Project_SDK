@@ -14,6 +14,9 @@ destination="$1/garrysmod/gamemodes"
 menu_materials="$1/garrysmod/materials/project_sdk/menu"
 menu_source="$repo_root/materials/project_sdk/menu"
 menu_images=("$menu_source/factory.jpg" "$menu_source/square.jpg" "$menu_source/forest.jpg")
+portraits_source="$repo_root/materials/project_sdk/characters"
+portraits=("$portraits_source/human.jpg" "$portraits_source/tailed.jpg")
+portraits_destination="$1/garrysmod/materials/project_sdk/characters"
 fonts_source="$repo_root/resource/fonts"
 menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt")
 fonts_destination="$1/garrysmod/resource/fonts"
@@ -29,7 +32,7 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
     fi
 done
 
-for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_mainmenu.lua \
+for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_mainmenu.lua \
     schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
@@ -37,9 +40,9 @@ for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_sch
     fi
 done
 
-for image in "${menu_images[@]}"; do
+for image in "${menu_images[@]}" "${portraits[@]}"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then
-        printf 'Фон меню отсутствует, недоступен или пуст: %s\n' "$image" >&2
+        printf 'Иллюстрация меню отсутствует, недоступна или пуста: %s\n' "$image" >&2
         exit 1
     fi
 done
@@ -56,12 +59,14 @@ if [[ ! -r "$intro_audio" || ! -s "$intro_audio" ]]; then
     exit 1
 fi
 
-mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$fonts_destination" "$audio_destination"
+mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$portraits_destination" \
+    "$fonts_destination" "$audio_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
     "$destination/project_sdk/"
 cp -- "${menu_images[@]}" "$menu_materials/"
+cp -- "${portraits[@]}" "$portraits_destination/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
 
