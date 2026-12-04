@@ -539,7 +539,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 
 		local headerY = math.Round(height * 0.066)
-		draw.SimpleText("Городской RP", "ProjectSDKMenuAction", left, headerY, palette.accent)
+		draw.SimpleText("Half Life 2 RP", "ProjectSDKMenuAction", left, headerY, palette.accent)
 		if selected then
 			draw.SimpleText(selected.name, "ProjectSDKMenuLabel", width - left, headerY, palette.text, TEXT_ALIGN_RIGHT)
 		end
@@ -575,14 +575,9 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 	end
 
-	showPage(page)
-	self:OpenAdmission(menu, function(justPassed)
-		self:AddAdmissionLinks(menu)
-		if justPassed then
-			entryCinematicPlayed = true
-			if #ix.characters == 0 then createButton:DoClick() end
-		elseif not entryCinematicPlayed and not main:GetUsingCharacter() then
-			playIntro()
-		end
-	end)
+	if not entryCinematicPlayed and not main:GetUsingCharacter() then
+		playIntro()
+	else
+		showPage(page)
+	end
 end

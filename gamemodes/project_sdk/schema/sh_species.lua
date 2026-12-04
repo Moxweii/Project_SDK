@@ -22,10 +22,6 @@ end
 
 Schema.characterSpecies = species
 
-function Schema:ShouldShowCreationFaction(faction)
-	return faction.uniqueID == "resident"
-end
-
 ix.char.RegisterVar("projectSDKSpecies", {
 	index = 0.5,
 	default = "human",
