@@ -13,15 +13,22 @@ function ENT:SpawnFunction(client, trace, class)
 end
 
 function ENT:Initialize()
-	if self:GetDepartment() == 0 then self:SetDepartment(self.WagtailDepartment or 0) end
+	local registry = ix.cityRegistry
+	local department = registry and registry.Department(self)
+	if department then self:SetDepartment(department) end
 	self:SetModel("models/props_combine/combine_interface001.mdl")
 	self:PhysicsInit(SOLID_VPHYSICS)
 	self:SetMoveType(MOVETYPE_NONE)
 	self:SetSolid(SOLID_VPHYSICS)
 	self:SetUseType(SIMPLE_USE)
 	local physics = self:GetPhysicsObject()
-	if IsValid(physics) then physics:EnableMotion(false) end
-	if ix.cityRegistry then ix.cityRegistry.Track(self) end
+	if IsValid(physics) then
+		physics:EnableMotion(false)
+	else
+		self:SetSolid(SOLID_BBOX)
+		self:SetCollisionBounds(Vector(-20, -23, 0), Vector(26, 23, 80))
+	end
+	if registry then registry.Track(self) end
 end
 
 function ENT:Use(client)

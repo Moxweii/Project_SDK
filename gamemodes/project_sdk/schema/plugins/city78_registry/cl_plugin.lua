@@ -1,14 +1,16 @@
 local registry = ix.cityRegistry
 local state = registry.states
-local session, closing, previousView, renderedView, dismissed
+local session, closing, previousView, renderedView, dismissed, panel
+local click, keyPress
 local width, height = registry.width, registry.height
 local paper = Color(7, 20, 26, 230)
 local dark, glass, rowBg = Color(6, 15, 20), Color(12, 31, 39), Color(20, 47, 57)
 local text, muted, alert, success = Color(229, 239, 233), Color(150, 178, 179), Color(242, 148, 127), Color(144, 226, 170)
 local scan, shade = Color(0, 0, 0, 34), Color(0, 0, 0, 115)
+local backdrop = Color(4, 10, 13, 184)
 local gradient = Material("vgui/gradient-r")
 local vignette = Material("project_sdk/ui/vignette.png", "smooth")
-local keypad = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "CLR", "0", "ENTER"}
+local keypad = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "СБРОС", "0", "ВВОД"}
 local headings = {"01   ОЛ", "02   ОН", "03   СМЕНЫ", "04   ПАЙКИ"}
 local sounds = {key = "buttons/button15.wav", denied = "buttons/button10.wav", granted = "buttons/button9.wav",
 	lock = "buttons/button2.wav", scan = "buttons/blip1.wav", close = "buttons/lightswitch2.wav"}
@@ -63,18 +65,6 @@ local function cut(x, y, w, h, corner, color, fill)
 	end
 end
 
-local function cursor(entity)
-	local pos, angles = registry.Surface(entity)
-	local x, y = gui.MousePos()
-	local direction = gui.ScreenToVector(x, y)
-	local normal = angles:Up()
-	if direction:Dot(normal) >= 0 then return end
-	local hit = util.IntersectRayWithPlane(EyePos(), direction, pos, normal)
-	if not hit then return end
-	local point = WorldToLocal(hit, angle_zero, pos, angles)
-	return point.x / registry.scale, -point.y / registry.scale
-end
-
 local function keypadSlot(n)
 	return 23 + ((n - 1) % 3) * 67, 76 + math.floor((n - 1) / 3) * 50, 59, 43
 end
@@ -95,15 +85,16 @@ local function close(notify, silent)
 	if notify then submit(0) end
 	dismissed = session.id
 	if not silent and renderedView then
-		closing = {entity = session.entity, start = RealTime(), view = renderedView, data = session}
+		closing = {start = RealTime(), view = renderedView}
 		sound("close")
 	end
 	if silent then closing = nil end
 	session = nil
-	gui.EnableScreenClicker(false)
+	if IsValid(panel) then panel:Remove() end
+	panel = nil
 end
 
--- Положение камеры вычисляется из той же плоскости, что и курсор.
+-- Камера показывает корпус терминала. Ввод обрабатывает обычная VGUI-панель.
 local function frontView(client, entity)
 	local pos, angles = registry.Surface(entity)
 	local center = LocalToWorld(Vector(width * registry.scale / 2, -height * registry.scale / 2, 0), angle_zero, pos, angles)
@@ -200,7 +191,11 @@ local function drawPin(data, accent, mx, my)
 	else
 		statusLine("ВВЕДИТЕ PIN", accent)
 	end
-	label("ЗАПИСЬ ПОПЫТОК ВКЛЮЧЕНА", 245, 269, muted, smallFont)
+	if data.status == state.unset then
+		label("Попросите администратора назначить PIN.", 245, 269, muted, smallFont)
+	else
+		label("Цифры или мышь · Enter — подтвердить", 245, 269, muted, smallFont)
+	end
 end
 
 local function drawAccess(data, accent, mx, my)
@@ -237,7 +232,9 @@ local function drawAccess(data, accent, mx, my)
 			width / 2, 148, alert, titleFont, TEXT_ALIGN_CENTER)
 		local message = data.status == state.locked and ("БЛОКИРОВКА · " .. math.max(0, math.ceil(data.untilTime - now)) .. " С")
 			or registry.reasons[data.reason or 1]
-		statusLine(message, alert)
+		statusLine(message, alert, 85, 204, 430)
+		local hint = data.status == state.locked and "После отсчёта откройте терминал заново." or registry.hints[data.reason or 1]
+		label(hint, width / 2, 272, muted, smallFont, TEXT_ALIGN_CENTER)
 	end
 end
 
@@ -318,29 +315,8 @@ local function idle(accent)
 	label("[E] ВОЙТИ", width / 2, 217, text, bodyFont, TEXT_ALIGN_CENTER)
 end
 
-function registry.Draw(entity)
-	local conf = registry.departments[entity:GetDepartment()]
-	if not conf then return end
+local function paintTerminal(conf, data, mx, my)
 	local accent = conf.color
-	local active = session and session.entity == entity and session
-	local fading = closing and closing.entity == entity and not active
-	local data = active or fading and closing.data
-	local now = RealTime()
-	local dt = math.min(now - (entity.wagtailLightTime or now), 0.1)
-	entity.wagtailLightTime = now
-	local client = LocalPlayer()
-	local near = active or fading or IsValid(client) and client:GetPos():DistToSqr(entity:GetPos()) <= registry.lightRange ^ 2
-	local light = math.Approach(entity.wagtailLight or 0, near and 1 or 0, dt / registry.fadeIn)
-	entity.wagtailLight = light
-	if light <= 0.005 then return end
-	local mx, my
-	if active then mx, my = cursor(entity) end
-
-	local pos, angles = registry.Surface(entity)
-	cam.Start3D2D(pos, angles, registry.scale)
-	local original = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
-	local previous = original * light
-	surface.SetAlphaMultiplier(previous)
 	cut(0, 0, width, height, 12, paper, true)
 	cut(0, 0, width, height, 12, accent, false)
 	rect(7, 9, width - 14, 43, glass)
@@ -349,13 +325,9 @@ function registry.Draw(entity)
 	surface.DrawTexturedRect(8, 10, width - 16, 43)
 	rect(20, 53, width - 40, 1, accent)
 	label(conf.name .. " / " .. conf.caption, 20, 31, text, titleFont)
-	if fading then
-		local fraction = math.Clamp((RealTime() - closing.start) / registry.focusTime, 0, 1)
-		surface.SetAlphaMultiplier(previous * fraction)
+	if not data then
 		idle(accent)
-		surface.SetAlphaMultiplier(previous * (1 - fraction))
-	end
-	if data then
+	else
 		rect(550, 16, 30, 26, inside(mx, my, 550, 16, 30, 26) and alert or rowBg)
 		label("×", 565, 28, text, bodyFont, TEXT_ALIGN_CENTER)
 		if data.status == state.records then
@@ -366,11 +338,8 @@ function registry.Draw(entity)
 		else
 			drawAccess(data, accent, mx, my)
 		end
-		label("E / ESC · ВЫХОД", 23, 345, muted, smallFont)
-	else
-		idle(accent)
+		label("E / Esc · закрыть", 23, 345, muted, smallFont)
 	end
-	surface.SetAlphaMultiplier(previous)
 	if ix.option.Get("scavhudEffects", true) then
 		for y = 10, height - 10, 5 do rect(9, y, width - 18, 1, scan) end
 		if not vignette:IsError() then
@@ -378,43 +347,96 @@ function registry.Draw(entity)
 			surface.SetDrawColor(shade)
 			surface.DrawTexturedRect(10, 9, width - 20, height - 18)
 		end
-		local now = RealTime()
-		if math.sin(now * 13.7) > 0.96 then rect(11, 11, width - 22, 2, scan) end
-		if active then
-			local fraction = math.Clamp((now - active.openAt) / registry.focusTime, 0, 1)
-			if fraction < 1 then
-				local reveal = 10 + (height - 20) * fraction
-				rect(10, reveal, width - 20, height - 10 - reveal, dark)
-				rect(10, reveal, width - 20, 1, accent)
-			end
-		end
 	end
-	surface.SetAlphaMultiplier(original)
+end
+
+function registry.Draw(entity)
+	local index = registry.Department(entity)
+	local conf = index and registry.departments[index]
+	if not conf then return end
+	local now = RealTime()
+	local dt = math.min(now - (entity.wagtailLightTime or now), 0.1)
+	entity.wagtailLightTime = now
+	local client = LocalPlayer()
+	local near = IsValid(client) and client:GetPos():DistToSqr(entity:GetPos()) <= registry.lightRange ^ 2
+	local light = math.Approach(entity.wagtailLight or 0, near and 1 or 0, dt / registry.fadeIn)
+	entity.wagtailLight = light
+	if light <= 0.005 then return end
+	local pos, angles = registry.Surface(entity)
+	cam.Start3D2D(pos, angles, registry.scale)
+	local alpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+	surface.SetAlphaMultiplier(alpha * light)
+	paintTerminal(conf)
+	surface.SetAlphaMultiplier(alpha)
 	cam.End3D2D()
 end
 
+local panelMatrix = Matrix()
+local function panelLayout(popup)
+	local w, h = ScrW(), ScrH()
+	if popup:GetWide() ~= w or popup:GetTall() ~= h then popup:SetSize(w, h) end
+	local scale = math.min(w * 0.89 / width, h * 0.82 / height, 1.65)
+	return (w - width * scale) / 2, (h - height * scale) / 2, scale
+end
+
+local function openPanel()
+	if IsValid(panel) then return end
+	panel = vgui.Create("DPanel")
+	panel:SetPos(0, 0)
+	panelLayout(panel)
+	panel:MakePopup()
+	panel:RequestFocus()
+	function panel:Paint(w, h)
+		local data = session
+		if not data then return end
+		local x, y, scale = panelLayout(self)
+		local mx, my = self:CursorPos()
+		local fraction = math.Clamp((RealTime() - data.openAt) / registry.focusTime, 0, 1)
+		local alpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+		surface.SetAlphaMultiplier(alpha * fraction)
+		rect(0, 0, w, h, backdrop)
+		panelMatrix:Identity()
+		panelMatrix:SetTranslation(Vector(x, y, 0))
+		panelMatrix:SetScale(Vector(scale, scale, 1))
+		cam.PushModelMatrix(panelMatrix, true)
+		paintTerminal(data.conf, data, (mx - x) / scale, (my - y) / scale)
+		cam.PopModelMatrix()
+		surface.SetAlphaMultiplier(alpha)
+	end
+	function panel:OnMousePressed(code)
+		if code ~= MOUSE_LEFT then return end
+		local x, y, scale = panelLayout(self)
+		local mx, my = self:CursorPos()
+		click((mx - x) / scale, (my - y) / scale)
+	end
+	function panel:OnKeyCodePressed(code)
+		keyPress(code)
+	end
+end
+
 net.Receive(registry.state, function()
-	local status, entity, id = net.ReadUInt(4), net.ReadEntity(), net.ReadUInt(32)
+	local status, entity, id, index = net.ReadUInt(4), net.ReadEntity(), net.ReadUInt(32), net.ReadUInt(4)
 	if status == state.closed then
 		if session and session.id == id then close(false) end
 		return
 	end
-	if id == dismissed or not registry.IsEntity(entity) then return end
-	local conf = registry.departments[entity:GetDepartment()]
+	if id == dismissed then return end
+	local conf = registry.departments[index]
 	if not conf then return end
 	local now = RealTime()
 	if not session or session.id ~= id then
 		session = {entity = entity, id = id, conf = conf, openAt = now, entryView = previousView,
 			digits = "", dots = "—", page = 1, tab = conf.signal and "signal" or "ledger",
-			nextInput = now + 1}
+			nextInput = now + registry.focusTime}
 		local bind = input.LookupBinding("+use")
 		session.useKey = bind and input.GetKeyCode(bind)
 		session.useHeld = session.useKey and input.IsButtonDown(session.useKey)
 		closing = nil
 		local weapons = ix.plugin and ix.plugin.Get("wepselect")
 		if weapons then weapons.alpha, weapons.alphaDelta, weapons.infoAlpha = 0, 0, 0 end
-		gui.EnableScreenClicker(true)
+		openPanel()
 	end
+	if registry.IsEntity(entity) then session.entity = entity end
 	local data = session
 	data.status, data.phaseAt = status, now
 	if status == state.locked then
@@ -486,11 +508,10 @@ local function handleRecords(data, x, y)
 	sound("key")
 end
 
-function PLUGIN:GUIMousePressed(code)
+click = function(x, y)
 	local data = session
-	if code ~= MOUSE_LEFT or not data or not IsValid(data.entity) then return end
+	if not data then return end
 	local now = RealTime()
-	local x, y = cursor(data.entity)
 	if not inside(x, y, 0, 0, width, height) then return end
 	if inside(x, y, 550, 16, 30, 26) then close(true) return end
 	if now < data.openAt + registry.focusTime then return end
@@ -504,28 +525,51 @@ function PLUGIN:GUIMousePressed(code)
 		sound("key")
 		return
 	end
+	for n in ipairs(keypad) do
+		if inside(x, y, keypadSlot(n)) then keyPress(nil, n) return end
+	end
+end
+
+keyPress = function(code, number)
+	local data = session
+	if not data then return end
+	if code == KEY_ESCAPE then close(true) return end
+	local now = RealTime()
+	if now < data.openAt + registry.focusTime then return end
 	if data.status ~= state.pin and data.status ~= state.deniedPIN
 		and not (data.status == state.locked and data.pinView and now >= data.untilTime) then return end
-
-	for n, key in ipairs(keypad) do
-		if inside(x, y, keypadSlot(n)) then
-			data.clicked, data.pressUntil = n, now + 0.13
-			sound("key")
-			if n == 10 then
-				data.digits = ""
-			elseif n == 12 then
-				if #data.digits == data.conf.digits and now >= data.nextInput then
-					data.nextInput = now + 1
-					submit(1, tonumber(data.digits))
-					data.digits = ""
-				end
-			elseif #data.digits < data.conf.digits then
-				data.digits = data.digits .. key
-			end
+	if not number then
+		if code == KEY_BACKSPACE then
+			data.digits = data.digits:sub(1, -2)
 			data.dots = #data.digits > 0 and string.rep("● ", #data.digits) or "—"
 			return
+		elseif code == KEY_ENTER or code == KEY_PAD_ENTER then
+			number = 12
+		elseif code == KEY_DELETE then
+			number = 10
+		elseif code and code >= KEY_0 and code <= KEY_9 then
+			local digit = code - KEY_0
+			number = digit == 0 and 11 or digit
+		elseif code and code >= KEY_PAD_0 and code <= KEY_PAD_9 then
+			local digit = code - KEY_PAD_0
+			number = digit == 0 and 11 or digit
 		end
 	end
+	if not number then return end
+	data.clicked, data.pressUntil = number, now + 0.13
+	sound("key")
+	if number == 10 then
+		data.digits = ""
+	elseif number == 12 then
+		if #data.digits == data.conf.digits and now >= data.nextInput then
+			data.nextInput = now + 1
+			submit(1, tonumber(data.digits))
+			data.digits = ""
+		end
+	elseif #data.digits < data.conf.digits then
+		data.digits = data.digits .. keypad[number]
+	end
+	data.dots = #data.digits > 0 and string.rep("● ", #data.digits) or "—"
 end
 
 function PLUGIN:PlayerBindPress(_, bind, pressed)
@@ -546,8 +590,7 @@ function PLUGIN:Think()
 	if useDown and not session.useHeld then close(true) return end
 	session.useHeld = useDown
 	local client = LocalPlayer()
-	if not IsValid(session.entity) or not IsValid(client) or not client:Alive()
-		or client:GetPos():DistToSqr(session.entity:GetPos()) > registry.distance ^ 2
+	if not IsValid(client) or not client:Alive()
 		or input.IsKeyDown(KEY_ESCAPE) or IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) then close(true) end
 end
 

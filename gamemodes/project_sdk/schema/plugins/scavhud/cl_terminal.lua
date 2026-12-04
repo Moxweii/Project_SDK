@@ -226,7 +226,7 @@ function med.TerminalDraw(state, x, y, w, h, scale, view)
 		end
 		draw.SimpleText(view.tag, fonts.small, left, top + screenHeight * 0.15, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		draw.SimpleText(view.exam, fonts.small, right, top + screenHeight * 0.15, colors.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-		local barWidth = right - left
+		local barWidth = right - left - view.percentWidth
 		if effects and (display.trailing or 0) > view.condition then
 			local start = barWidth * math.Clamp(view.condition / 100, 0, 1)
 			local width = barWidth * math.Clamp(display.trailing / 100, 0, 1) - start
@@ -236,6 +236,7 @@ function med.TerminalDraw(state, x, y, w, h, scale, view)
 		else
 			theme.DrawSegBar(left, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
 		end
+		draw.SimpleText(view.percent, fonts.small, right, top + screenHeight * 0.44, colors.light, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 		if impact > 0 then med.TerminalBody(state, right, top + screenHeight * 0.48, scale) end
 		local line = display.message and not compact and not display.alert and display.message or view.status
 		draw.SimpleText(line, fonts.small, left, top + screenHeight * 0.69, tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)

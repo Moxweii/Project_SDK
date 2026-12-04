@@ -58,12 +58,24 @@ function PLUGIN:CharacterVarChanged(character, field, old, value)
     if applying[character] then return end
     local data = character:GetData(key, {})
     if field == "faction" then
-        local department = roster.departments[data.department]
-        if department and ix.faction.GetIndex(department.faction) ~= value then
-            applying[character] = true
-            character:SetClass(nil)
-            applying[character] = nil
-            saveRecord(character)
+        local _, current = roster.GetAssignment(character)
+        if old == value and current then return end
+        local faction = ix.faction.Get(value)
+        local job = faction and faction.entryJob and roster.GetJob(faction.entryJob)
+        if job and job.faction ~= value then job = nil end
+        if old == value and not job then return end
+        local oldClass = character:GetClass()
+        if old ~= value then
+            character:SetData("city78RegistryGrade", nil, true)
+            character:SetData("city78RegistryApprovals", nil, true)
+        end
+        applying[character] = true
+        if oldClass or job then character:SetClass(job and job.index or nil) end
+        applying[character] = nil
+        saveRecord(character, job and job.department, job and job.uniqueID)
+        if job and oldClass ~= job.index then
+            hook.Run("PlayerJoinedClass", character:GetPlayer(), job.index, oldClass)
+            character:GetPlayer():Notify("Начальная должность: " .. job.name)
         end
     elseif field == "class" then
         local job = ix.class.list[value]
@@ -118,7 +130,11 @@ net.Receive("sdkStaffApply", function(_, admin)
     local oldClass = character:GetClass()
     local newClass = job and job.index
     applying[character] = true
-    if character:GetFaction() ~= faction.index then character:SetFaction(faction.index) end
+    if character:GetFaction() ~= faction.index then
+        character:SetData("city78RegistryGrade", nil, true)
+        character:SetData("city78RegistryApprovals", nil, true)
+        character:SetFaction(faction.index)
+    end
     if oldClass ~= newClass then character:SetClass(newClass) end
     applying[character] = nil
     saveRecord(character, department and departmentID, job and jobID, rank ~= "" and rank or nil)

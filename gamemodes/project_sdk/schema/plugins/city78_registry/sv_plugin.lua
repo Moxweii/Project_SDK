@@ -73,7 +73,7 @@ end
 
 local function valid(client, session)
 	local entity = session.entity
-	return operator(client) == session.character and IsValid(entity) and entity:GetDepartment() == session.department
+	return operator(client) == session.character and registry.Department(entity) == session.department
 		and nearby(client, entity)
 end
 
@@ -82,6 +82,7 @@ local function beginMessage(session, status)
 	net.WriteUInt(status, 4)
 	net.WriteEntity(session.entity)
 	net.WriteUInt(session.id, 32)
+	net.WriteUInt(session.department, 4)
 end
 
 local function send(client, session, status, value)
@@ -145,18 +146,20 @@ end
 
 function registry.Open(client, entity)
 	if not registry.IsEntity(entity) then return end
-	local department = entity:GetDepartment()
+	local department = registry.Department(entity)
 	local conf = registry.departments[department]
 	local character, _, _, _, _, secondKey = operator(client)
-	if not conf or not character or not nearby(client, entity) then return end
+	if not character then return end
 	local now = CurTime()
 	local previous = sessions[client]
-	if previous and now < previous.nextUse then return end
+	if previous and (previous.entity == entity or now < previous.nextUse) then return end
+	if not conf then return client:Notify("Терминал не настроен. Обратитесь к администратору.") end
+	if not nearby(client, entity) then return client:Notify("Подойдите к терминалу и нажмите E.") end
 	if previous then endSession(client) end
 	local mode, reason = route(client, conf)
 	serial = (serial % 4294967295) + 1
 	local session = {entity = entity, department = department, conf = conf, character = character,
-		id = serial, mode = mode, nextUse = now + 1, expires = now + 65}
+		id = serial, mode = mode, nextUse = now + registry.focusTime, expires = now + 65}
 	sessions[client] = session
 	local locked = attempts[lockKey(client, session)]
 	if locked and locked.locked and locked.untilTime > now then
@@ -172,6 +175,15 @@ function registry.Open(client, entity)
 		send(client, session, state.reading, session.readAt)
 	end
 end
+
+function PLUGIN:KeyPress(client, key)
+	if key ~= IN_USE or not operator(client) then return end
+	local trace = client:GetEyeTraceNoCursor()
+	if registry.IsEntity(trace.Entity) and nearby(client, trace.Entity) then
+		registry.Open(client, trace.Entity)
+	end
+end
+
 local function track()
 	local plugin = ix.plugin.Get("scavhud")
 	if not plugin or not plugin.medical then return end
@@ -424,8 +436,9 @@ end
 function PLUGIN:SaveData()
 	local data = {}
 	for entity in pairs(terminals) do
-		if IsValid(entity) then
-			data[#data + 1] = {department = entity:GetDepartment(), pos = entity:GetPos(), angles = entity:GetAngles()}
+		local department = registry.Department(entity)
+		if department then
+			data[#data + 1] = {department = department, pos = entity:GetPos(), angles = entity:GetAngles()}
 		end
 	end
 	self:SetData({pins = pins, terminals = data})

@@ -214,10 +214,11 @@ for index, department in ipairs(registry.departments) do
 	local spec = spawnable[registry.entity .. "_" .. department.id]
 	assert(spec.Base == registry.entity and spec.WagtailDepartment == index and spec.Spawnable and spec.AdminOnly)
 end
-local function terminal(role)
+local function terminal(role, suffix)
 	return {
 		GetDepartment = function() return role end, GetPos = function() return Vector() end,
-		WorldSpaceCenter = function() return Vector() end, GetClass = function() return registry.entity end,
+		WorldSpaceCenter = function() return Vector() end,
+		GetClass = function() return suffix and registry.entity .. "_" .. suffix or registry.entity end,
 		EntIndex = function() return role + 100 end
 	}
 end
@@ -231,7 +232,7 @@ local investigator = addClient(35, 1, 1, "kpgb", 1)
 local reservist, reservistChar = addClient(36, 1, 1, "bsms", 1)
 local keyholder, keyholderChar = addClient(37, 1, 1, "gik", 1)
 local cosigner, cosignerChar = addClient(38, 1, 1, "gik", 1)
-local vdk, pack = terminal(9), terminal(10)
+local vdk, pack = terminal(0, "vdk"), terminal(0, "pack")
 local partisan = addClient(39, 1, 1, nil, 3)
 local free = addClient(40, 1, 1, nil, 4)
 keyholderChar.data.projectSDKAssignment, cosignerChar.data.projectSDKAssignment = {rank = "ОСНКШ"}, {rank = "ОСНКШ"}
@@ -258,23 +259,27 @@ assert(istable(service.data.pins[1]) and service.data.pins[1].salt and service.d
 
 for _, entry in ipairs({{agent,kvd}, {guard,kvd}, {investigator,kvd}, {workers,gsr}, {labour,nkt},
 	{medic,nkz}, {distro,ors}, {utility,gph}, {military,node}, {partisan,vdk}, {free,pack}}) do
-	registry.Open(entry[1], entry[2])
-	assert(lastState(entry[1]) == states.reading)
+	entry[1].look = entry[2]
+	service:KeyPress(entry[1], IN_USE)
+	assert(lastState(entry[1]) == states.reading and latest(entry[1])[4] == registry.Department(entry[2]))
 end
+local initial = latest(agent)
+registry.Open(agent, kvd)
+assert(latest(agent) == initial, "engine Use and KeyPress must not reset the same session")
 think(1.4)
 assert(lastState(agent) == states.reading, "chip must finish its reading window")
 think(0.2)
-assert(lastState(agent) == states.granted and latest(agent)[8] == true and lastState(labour) == states.granted)
+assert(lastState(agent) == states.granted and latest(agent)[9] == true and lastState(labour) == states.granted)
 think(2.2)
 assert(lastState(agent) == states.records and lastState(workers) == states.records)
-assert(#latest(labour) == 4 + latest(labour)[4] * 7, "ledger does not send sectors")
+assert(#latest(labour) == 5 + latest(labour)[5] * 7, "ledger does not send sectors")
 local rowWidth = #latest(medic)
 assert(rowWidth < #latest(agent), "a signal-only terminal does not receive ledger fields")
-assert(lastState(partisan) == states.records and latest(partisan)[4] == 1 and latest(partisan)[5] == 39)
-assert(lastState(free) == states.records and latest(free)[4] == 1 and latest(free)[5] == 40)
+assert(lastState(partisan) == states.records and latest(partisan)[5] == 1 and latest(partisan)[6] == 39)
+assert(lastState(free) == states.records and latest(free)[5] == 1 and latest(free)[6] == 40)
 registry.Open(partisan, pack)
 think(1.6)
-assert(lastState(partisan) == states.denied and latest(partisan)[4] == 1)
+assert(lastState(partisan) == states.denied and latest(partisan)[5] == 1)
 
 registry.Open(council, kvd)
 assert(lastState(council) == states.pin)
@@ -292,20 +297,22 @@ enterPIN(council, 42)
 assert(lastState(council) == states.locked, "the correct PIN must not bypass lockout")
 think(61)
 enterPIN(council, 42)
-assert(lastState(council) == states.granted and latest(council)[8] == false)
+assert(lastState(council) == states.granted and latest(council)[9] == false)
 think(2.2)
 assert(lastState(council) == states.records)
 
 registry.Open(reservist, kvd)
 think(1.6)
-assert(lastState(reservist) == states.denied and latest(reservist)[4] == 6)
+assert(lastState(reservist) == states.denied and latest(reservist)[5] == 6)
+request(registry.input, 34, reservist, 0, latest(reservist)[3])
 reservistChar.data.city78RegistryApprovals = {kvd = true}
 registry.Open(reservist, kvd)
 assert(lastState(reservist) == states.pin)
+request(registry.input, 34, guard, 0, latest(guard)[3])
 guard.character.status = 2
 registry.Open(guard, kvd)
 think(1.6)
-assert(lastState(guard) == states.denied and latest(guard)[4] == 4)
+assert(lastState(guard) == states.denied and latest(guard)[5] == 4)
 guard.character.status = 1
 
 registry.Open(keyholder, node)
@@ -325,8 +332,8 @@ patient.removed = true
 clients[1] = {GetCharacter = function() end}
 think(2.2)
 local row = latest(council)
-assert(row[1] == states.records and row[5] == 11 and row[8] == 5 and row[10] == 2 and row[11] == -1)
-assert(row[13] == 10 and row[16] == 6)
+assert(row[1] == states.records and row[6] == 11 and row[9] == 5 and row[11] == 2 and row[12] == -1)
+assert(row[14] == 10 and row[17] == 6)
 council.pos = Vector(300)
 think(2.2)
 assert(lastState(council) == states.closed)

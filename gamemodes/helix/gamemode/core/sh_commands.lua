@@ -716,28 +716,38 @@ ix.command.Add("PlyTransfer", {
 		ix.type.text
 	},
 	OnRun = function(self, client, target, name)
-		local faction = ix.faction.teams[name]
+		local query = string.Trim(name):utf8lower()
+		if query == "" then return "@invalidFaction" end
+		local faction = ix.faction.teams[query]
 
 		if (!faction) then
-			for _, v in pairs(ix.faction.indices) do
-				if (ix.util.StringMatches(L(v.name, client), name)) then
+			for _, v in ipairs(ix.faction.indices) do
+				if (L(v.name, client):utf8lower() == query or v.transferAliases and v.transferAliases[query]) then
 					faction = v
-
 					break
 				end
 			end
 		end
 
+		if (!faction) then
+			for _, v in ipairs(ix.faction.indices) do
+				if (L(v.name, client):utf8lower():find(query, 1, true)) then
+					if faction then return "@invalidFaction" end
+					faction = v
+				end
+			end
+		end
+
 		if (faction) then
-			local bHasWhitelist = target:GetPlayer():HasWhitelist(faction.index)
+			local bHasWhitelist = faction.allowDirectTransfer or target:GetPlayer():HasWhitelist(faction.index)
 
 			if (bHasWhitelist) then
-				target.vars.faction = faction.uniqueID
 				target:SetFaction(faction.index)
 
 				if (faction.OnTransferred) then
 					faction:OnTransferred(target)
 				end
+				target:Save()
 
 				for _, v in player.Iterator() do
 					if (self:OnCheckAccess(v) or v == target:GetPlayer()) then

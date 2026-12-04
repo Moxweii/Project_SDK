@@ -116,7 +116,7 @@ function med.ConditionMessage(state)
 		return "scavSignalBlood", (state.blood < profile.blood * 0.7 or state.loss >= 900) and colors.critical or colors.amber
 	end
 	if state.condition < 28 or state.spo < 83 or state.blood < profile.blood * 0.54 then return "scavSignalCritical", colors.critical end
-	if state.dose >= profile.rad.warn then return "scavSignalDose", colors.radiation end
+	if state.dose and state.dose >= profile.rad.warn then return "scavSignalDose", colors.radiation end
 	if state.water and state.water <= 27 then return "scavSurvivalDrink", colors.amber end
 	if state.food and state.food <= 22 then return "scavSurvivalEat", colors.amber end
 	if med.SurvivalReadout then
@@ -164,11 +164,25 @@ local function writeHUD(client, state)
 			surface.GetTextSize(view.deviceMark) + modelWidth + 35 * scale)
 		surface.SetFont(fonts.small)
 	end
+	view.ammo = ""
+	local weapon = client:GetActiveWeapon()
+	if client:Alive() and IsValid(weapon) and weapon.DrawAmmo ~= false and weapon:GetPrimaryAmmoType() >= 0 then
+		local count = client:GetAmmoCount(weapon:GetPrimaryAmmoType())
+		local name = language.GetPhrase(weapon:GetPrintName()):utf8sub(1, 26)
+		view.ammo = weapon:Clip1() >= 0 and L("scavAmmo", name, weapon:Clip1(), count) or L("scavReserve", name, count)
+		view.ammoWidth = surface.GetTextSize(view.ammo) + 20 * scale
+	end
 	view.lookTarget = nil
 	local target = client:GetEyeTraceNoCursor().Entity
 	if IsValid(target) and client:GetPos():DistToSqr(target:GetPos()) <= 128 ^ 2 then
+		local registry = ix.cityRegistry
+		local department = registry and registry.Department and registry.Department(target)
 		if med.arrest and target:GetNW2Bool("wagtailRescueBody", false) then
 			view.lookTarget, view.look = target, L("scavArrestInteract")
+		elseif department then
+			local useKey = input.LookupBinding("+use")
+			view.lookTarget, view.look = target, L("scavLookRegistry", useKey and useKey:upper() or "E",
+				registry.departments[department].name)
 		elseif target:IsPlayer() or target:GetClass() == "ix_item" then
 			view.lookTarget = target
 		end
@@ -183,9 +197,10 @@ local function writeHUD(client, state)
 	view.instincts = state.instinct ~= nil and L("scavInstincts") .. " · " ..
 		L(state.instinct == 2 and "scavInstinctStress" or state.instinct == 1 and "scavInstinctAlert" or "scavInstinctCalm") or nil
 	view.dose = state.dose ~= nil and L("scavDose", state.dose) or nil
-	view.noSignal = L("scavNoSignal")
 	view.chipLine = L(state.chipStatus == med.chipStatus.removed and "scavChipAbsent"
-		or state.signal == med.signals.damaged and "scavChipDamaged" or "scavChipOffline")
+		or state.chipStatus == med.chipStatus.damaged and "scavChipDamaged"
+		or state.chipStatus == med.chipStatus.locked and "scavHudChipLocked"
+		or state.chipStatus == med.chipStatus.jammed and "scavHudChipJammed" or "scavChipOffline")
 	if state.signal ~= med.signals.ok then
 		updateSymptoms(state)
 		view.notesWidth = math.max(ui.noteWidth * scale, examWidth + surface.GetTextSize(view.self) + ui.noteInset * 2 * scale)
@@ -201,20 +216,15 @@ local function writeHUD(client, state)
 
 	local warning, tone = med.ConditionMessage(state)
 	view.status, view.tone = L(warning), tone
-	view.tag = L("scavChipTag", med.chips[state.chipType].mark, state.id)
+	local chip = med.chips[state.chipType]
+	view.tag = L("scavChipTag", chip and chip.mark or view.monitor, state.id)
+	view.percent = L("scavPct", state.condition)
+	view.percentWidth = surface.GetTextSize("100%") + 7 * scale
 	view.monitorWidth = math.max(ui.monitorWidth * scale, view.hardwareWidth or 0, view.instincts and surface.GetTextSize(view.instincts) + 29 * scale or 0,
 		surface.GetTextSize(view.tag) + examWidth + 35 * scale,
 		surface.GetTextSize(view.status) + 26 * scale)
 	view.date = (not med.terminal or med.HasTerminalDevice(state, "pda"))
 		and ix.date.current and ix.date.GetFormatted("%d.%m.%Y  %H:%M") or ""
-	view.ammo = ""
-	local weapon = client:GetActiveWeapon()
-	if IsValid(weapon) and weapon.DrawAmmo ~= false and weapon:GetPrimaryAmmoType() >= 0 then
-		local count = client:GetAmmoCount(weapon:GetPrimaryAmmoType())
-		local name = language.GetPhrase(weapon:GetPrintName()):utf8sub(1, 26)
-		view.ammo = weapon:Clip1() >= 0 and L("scavAmmo", name, weapon:Clip1(), count) or L("scavReserve", name, count)
-		view.ammoWidth = surface.GetTextSize(view.ammo) + 20 * scale
-	end
 end
 
 function med.VitalRows(state, client)
@@ -489,8 +499,9 @@ local function drawMonitor(state, scale, margin, position)
 	draw.SimpleText(view.monitor, fonts.small, left, y + ui.barLabelY * scale, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	view.condition = Lerp(math.min(FrameTime() * 8, 1), view.condition, state.condition)
 	local barX = left + ui.barX * scale
-	theme.DrawSegBar(barX, y + ui.barY * scale, right - barX, math.max(2, 5 * scale), view.condition / 100,
+	theme.DrawSegBar(barX, y + ui.barY * scale, right - barX - view.percentWidth, math.max(2, 5 * scale), view.condition / 100,
 		tone == colors.muted and accent or tone)
+	draw.SimpleText(view.percent, fonts.small, right, y + ui.barLabelY * scale, colors.light, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 	local blinking = tone == colors.critical and ix.option.Get("scavhudEffects", true) and math.floor(RealTime() * 4) % 2 == 1
 	draw.SimpleText(view.status, fonts.small, left, y + ui.warningY * scale, blinking and colors.muted or tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	if view.instincts then draw.SimpleText(view.instincts, fonts.small, left, y + ui.instinctY * scale, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) end
@@ -557,21 +568,22 @@ function PLUGIN:HUDPaint()
 	if online then
 		drawMonitor(state, scale, margin, position)
 		draw.SimpleText(view.date, fonts.small, sw - margin, margin, colors.muted, TEXT_ALIGN_RIGHT)
-		if view.ammo ~= "" then
-			local width = view.ammoWidth
-			local anchor = ix.option.Get("scavhudAnchorX", -1)
-			local rightSide = anchor >= 0 and anchor > 0.5 or anchor < 0 and position == "right"
-			local x = rightSide and margin or sw - width - margin
-			surface.SetDrawColor(colors.bezel)
-			surface.DrawRect(x, sh - margin - ui.marker * scale, width, ui.marker * scale)
-			draw.SimpleText(view.ammo, fonts.small, x + 10 * scale, sh - margin - 11 * scale,
-				colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-		end
 	elseif ready then
 		drawFieldNotes(state, scale, margin, position)
 	elseif view.pending then
 		local x, y = panelOrigin(view.pendingWidth, 24 * scale, margin, position)
 		draw.SimpleText(view.pending, fonts.small, x, y, colors.muted)
+	end
+
+	if view.ammo ~= "" and LocalPlayer():Alive() then
+		local width = view.ammoWidth
+		local anchor = ix.option.Get("scavhudAnchorX", -1)
+		local rightSide = anchor >= 0 and anchor > 0.5 or anchor < 0 and position == "right"
+		local x = rightSide and margin or sw - width - margin
+		surface.SetDrawColor(colors.bezel)
+		surface.DrawRect(x, sh - margin - ui.marker * scale, width, ui.marker * scale)
+		draw.SimpleText(view.ammo, fonts.small, x + 10 * scale, sh - margin - 11 * scale,
+			colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 
 	local textTone = online and med.Accent() or colors.paper

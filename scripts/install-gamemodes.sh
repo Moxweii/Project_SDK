@@ -62,8 +62,7 @@ done
 
 for path in staff_roster/sh_catalog.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua \
-    city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua \
-    city78_objects/sh_plugin.lua city78_objects/cl_models.lua; do
+    city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/$path" || ! -s "$schema_dir/schema/plugins/$path" ]]; then
         printf 'Плагин Project Wagtail неполный: %s.\n' "$path" >&2
         exit 1

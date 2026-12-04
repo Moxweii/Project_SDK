@@ -41,11 +41,12 @@ local ru = {
 	scavChipSet = "Выдать, снять или изменить состояние учётного чипа.",
 	scavChipUpdated = "Учётная запись чипа обновлена.",
 	scavChipInvalid = "Коды: g1, g2, bio, s1, s2, s3, default, none. Состояния: ok, damaged, locked, jammed.",
-	scavChipWait = "ОЖИДАНИЕ СИГНАЛА", scavChipLine = "СОСТ.",
+	scavChipWait = "Подключение медблока…", scavChipLine = "Состояние", scavLookRegistry = "[%s] Терминал %s",
+	scavHudChipLocked = "ЧИП ЗАБЛОКИРОВАН", scavHudChipJammed = "СИГНАЛ ЧИПА ПОДАВЛЕН",
 	scavSignalOK = "Критических отметок нет", scavSignalBlood = "Потеря крови",
 	scavSignalVitals = "Отклонение показателей", scavSignalDose = "Повышенная доза",
 	scavSignalCritical = "Требуется осмотр", scavSignalUnconscious = "Сознание потеряно",
-	scavSelf = "САМООСМОТР", scavExamKey = "[%s] ОСМОТР",
+	scavSelf = "САМООСМОТР", scavExamKey = "[%s] Медосмотр",
 	scavFeelStill = "Пока ничего не беспокоит.", scavFeelDead = "Пульс не прощупывается.",
 	scavFeelBlackout = "Темнеет в глазах.", scavFeelFaint = "Холодный пот. Ватные ноги.",
 	scavFeelBlood = "Одежда липнет к телу.", scavFeelBreath = "Не хватает воздуха.",
@@ -310,6 +311,9 @@ local itemModels = {
 	scav_saline = "models/items/healthvial.mdl",
 	scav_adrenaline = "models/items/healthvial.mdl",
 	scav_medscanner = "models/props_lab/reciever01b.mdl",
+	scav_tonometer = "models/props_lab/reciever01a.mdl",
+	scav_pda = "models/props_lab/harddrive02.mdl",
+	scav_dosimeter = "models/props_lab/tpplug.mdl",
 	scav_chipmodule = "models/Items/combine_rifle_cartridge01.mdl"
 }
 local function register(id, treatment)
@@ -319,6 +323,7 @@ local function register(id, treatment)
 	item.name, item.description, item.category = ru[treatment.name] or (med.terminal and med.terminal.language[treatment.name]),
 		ru[treatment.desc] or (med.terminal and med.terminal.language[treatment.desc]), "scavMedical"
 	item.model, item.weight = itemModels[id] or "models/props_lab/box01a.mdl", treatment.weight
+	if util.IsValidModel and not util.IsValidModel(item.model) then item.model = "models/items/healthkit.mdl" end
 	function item:GetName() return CLIENT and L(treatment.name) or self.name end
 	function item:GetDescription() return CLIENT and L(treatment.desc) or self.description end
 	if not treatment.time then return item end

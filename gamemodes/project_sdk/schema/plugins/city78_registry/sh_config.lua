@@ -33,7 +33,7 @@ registry.departments = {
 	{id = "pack", name = "СТАЯ", caption = "СВЯЗЬ ПОСЕЛЕНИЯ", color = Color(182, 170, 212),
 		chip = {}, pin = {}, cohort = "pack", grade = 0, digits = 4, lock = 60, signal = true}
 }
-registry.byID = {}
+registry.byID, registry.byClass = {}, {}
 for index, department in ipairs(registry.departments) do
 	registry.byID[department.id] = index
 end
