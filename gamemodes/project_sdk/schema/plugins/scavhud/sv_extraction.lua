@@ -36,6 +36,7 @@ local function procedureValid(session)
 	if not IsValid(doctor) or not IsValid(patient) or doctor:GetCharacter() ~= session.doctorChar
 		or patient:GetCharacter() ~= session.patientChar or not med.CanInteract(doctor, patient, "extract")
 		or med.Get(session.patientChar).conscious <= 0 or med.HasTreatment(doctor) or med.HasTreatment(patient)
+		or (med.Scanning and (med.Scanning(doctor) or med.Scanning(patient)))
 		or not med.CanExtractChip(doctor, session.doctorChar)
 		or not kitOwned(session.doctorChar, session.kit)
 		or hook.Run("CanPlayerInteractItem", doctor, "scavTreat", session.kit) == false then return false end
@@ -182,6 +183,9 @@ local function move(session, sequence, cell, now)
 		if not med.SetChip(session.doctor, session.patientChar, "none", "removed") then finish(session, 3) return end
 		session.kit:Remove()
 		finish(session, 1)
+		if med.StoreExtractedChip then
+			med.StoreExtractedChip(session.doctor, session.patientChar, med.chips[session.code], session.status == med.chipStatus.damaged)
+		end
 		return
 	end
 	beginMessage(game.progress, session)

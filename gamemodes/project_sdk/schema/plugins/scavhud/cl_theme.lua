@@ -17,6 +17,10 @@ local Theme = {
 		readoutGap = 16, detailMin = 100, layoutInset = 12, layoutTop = 49, layoutTopMin = 43,
 		frameMarginLeft = 16, frameMarginTop = 34, bodyCorners = 2,
 		rosterRow = 32, rosterRowMin = 26, rosterHeader = 35, rosterHeaderMin = 27},
+	device = {hitMiniature = 0.125, textureW = 512, textureH = 256, header = 20, footer = 22,
+		lampGap = 17, flicker = 0.6, swing = 2.6, tilt = 0.65, hitTime = 0.62, trailDelay = 0.4,
+		deathTime = 0.46, bootStep = 0.68, noiseRows = 10, minimum = 0.78,
+		dossierTop = 55, dossierBottom = 56, dossierInset = 13, scanWidth = 415, scanHeight = 160},
 	inventory = {gap = 10, pad = 11, header = 34, headerMin = 30, metric = 55, metricMin = 45,
 		tileMin = 46, tileMax = 88, gearWidth = 0.36, imageHeight = 0.52, gearRow = 49, gearRowMin = 38},
 	context = {width = 740, height = 625, inset = 15, gap = 9, header = 42, headerTop = 46, row = 37,
@@ -40,6 +44,11 @@ med.colors = {
 	darkWash = Color(3, 5, 6), lightWash = Color(150, 178, 191, 23),
 	grid = Color(157, 177, 139, 8), blackout = Color(0, 0, 0, 247), faint = Color(0, 0, 0, 105),
 	human = Color(157, 177, 139), tailed = Color(158, 194, 198),
+	case = Color(39, 43, 39), caseshadow = Color(16, 20, 17), caseWear = Color(99, 99, 82),
+	caseWearDim = Color(71, 74, 62), glassEdge = Color(60, 53, 46), glassBlue = Color(32, 44, 49),
+	paperStock = Color(153, 141, 120), paperEdge = Color(106, 95, 78), paperInk = Color(34, 31, 26),
+	stamp = Color(108, 48, 41), medic = Color(171, 197, 166), guard = Color(221, 175, 117),
+	contrast = Color(230, 238, 221),
 	previewTop = Color(219, 224, 214), previewSide = Color(108, 132, 145)
 }
 local colors = med.colors
@@ -84,17 +93,29 @@ local worldVignette = Material("project_sdk/ui/vignette.png", "smooth")
 local glitchAt, glitchEnd, glitchHeight = 0, 0, 0.5
 local sounds = {open = "buttons/button15.wav", hover = "buttons/lightswitch2.wav",
 	alarm = "buttons/blip1.wav", tick = "player/geiger1.wav",
-	head = "ambient/alarms/klaxon1.wav"}
+	head = "ambient/alarms/klaxon1.wav", tape = "project_sdk/scavhud/tape.wav",
+	heartbeat = "project_sdk/scavhud/heartbeat.wav"}
 
 function med.Accent(race)
 	local selected = ix.option.Get("scavhudColor", "green")
-	return selected == "green" and colors[med.Race(race).accent] or colors[selected] or colors.main
+	if ix.option.Get("scavhudContrast", false) then return colors.contrast end
+	if selected ~= "green" then return colors[selected] or colors.main end
+	local client = LocalPlayer()
+	local char = IsValid(client) and client.GetCharacter and client:GetCharacter()
+	if char then
+		local class = char.GetClass and ix.class and ix.class.Get(char:GetClass())
+		if class and class.department == "nkz" then return colors.medic end
+		local faction = char.GetFaction and ix.faction and ix.faction.indices[char:GetFaction()]
+		if (class and (class.department == "vdk" or class.department == "gs"))
+			or (faction and (faction.uniqueID == "gs" or faction.uniqueID == "vdk")) then return colors.guard end
+	end
+	return colors[med.Race(race).accent]
 end
 
 function med.Sound(kind, volume)
 	if not ix.option.Get("scavhudSounds", true) then return end
 	local client = LocalPlayer()
-	if IsValid(client) then client:EmitSound(sounds[kind], 55, 100, volume or 0.12, CHAN_AUTO) end
+	if IsValid(client) and sounds[kind] then client:EmitSound(sounds[kind], 55, 100, volume or 0.12, CHAN_AUTO) end
 end
 
 local function cut(x, y, w, h, n, fill)
@@ -283,6 +304,81 @@ end
 local icons = {camera = "◉", cash = "₽", voice = "»", body = "+", hud = "▣", warning = "!", fracture = "X", burn = "^"}
 function Theme.DrawIcon(name, x, y, tone)
 	draw.SimpleText(icons[name] or "", med.font.uiBold, x, y, tone or colors.main, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+end
+
+local d = Theme.device
+local casing
+local function drawCasing(w, h)
+	local inset = math.floor(w * 0.029)
+	surface.SetDrawColor(colors.case)
+	surface.DrawRect(0, 0, w, h)
+	surface.SetDrawColor(colors.caseWearDim)
+	surface.DrawOutlinedRect(0, 0, w, h)
+	surface.SetDrawColor(colors.caseshadow)
+	surface.DrawOutlinedRect(2, 2, w - 4, h - 4)
+	cut(inset, h * 0.15, w - inset * 2, h * 0.68, w * 0.016, true)
+	surface.SetDrawColor(colors.glassEdge)
+	cut(inset + 2, h * 0.15, w - inset * 2 - 4, h * 0.68, w * 0.016)
+	surface.SetDrawColor(colors.glassBlue)
+	cut(inset + 4, h * 0.15 + 2, w - inset * 2 - 8, h * 0.68 - 4, w * 0.012)
+	for index = 0, 3 do
+		local x = index % 2 == 0 and inset * 0.63 or w - inset * 0.63
+		local y = index < 2 and h * 0.09 or h * 0.91
+		local size = math.max(3, math.floor(w * 0.014))
+		surface.SetDrawColor(colors.caseshadow)
+		surface.DrawRect(x - size / 2, y - size / 2, size, size)
+		surface.SetDrawColor(colors.caseWear)
+		surface.DrawLine(x - size * 0.3, y + size * 0.25, x + size * 0.25, y - size * 0.3)
+	end
+	for index = 1, 21 do
+		local x = w * (0.054 + (index * 37 % 89) / 100)
+		local y = index % 2 == 0 and h * 0.12 or h * 0.86
+		surface.SetDrawColor(index % 3 == 0 and colors.caseWear or colors.caseWearDim)
+		surface.DrawLine(x, y, x + w * (index % 4 + 1) / 420, y + h * 0.012)
+	end
+end
+
+-- Корпус постоянный, шкалы и светодиоды рисуются поверх.
+function Theme.CacheDevice()
+	if casing == nil then
+		casing = false
+		if GetRenderTarget and CreateMaterial and render.PushRenderTarget then
+			local rt = GetRenderTarget("scavhud_device_case_v1", d.textureW, d.textureH)
+			render.PushRenderTarget(rt)
+			render.Clear(0, 0, 0, 255, true, true)
+			cam.Start2D()
+			drawCasing(d.textureW, d.textureH)
+			cam.End2D()
+			render.PopRenderTarget()
+			casing = CreateMaterial("scavhud_device_case_v1_mat", "UnlitGeneric",
+				{["$basetexture"] = rt:GetName(), ["$vertexalpha"] = 1, ["$vertexcolor"] = 1})
+		end
+	end
+end
+
+function Theme.DrawDevice(x, y, w, h)
+	if casing then
+		surface.SetMaterial(casing)
+		surface.SetDrawColor(colors.light)
+		surface.DrawTexturedRect(x, y, w, h)
+	else
+		surface.SetDrawColor(colors.case)
+		surface.DrawRect(x, y, w, h)
+		surface.SetDrawColor(colors.caseshadow)
+		surface.DrawRect(x + w * 0.029, y + h * 0.15, w * 0.942, h * 0.68)
+	end
+end
+
+function Theme.DrawDossier(w, h, form, serial, stamp)
+	surface.SetDrawColor(colors.paperStock)
+	surface.DrawRect(0, 0, w, h)
+	surface.SetDrawColor(colors.paperEdge)
+	surface.DrawOutlinedRect(3, 3, w - 6, h - 6)
+	surface.DrawRect(d.dossierInset, d.dossierTop - 9, w - d.dossierInset * 2, 1)
+	surface.DrawRect(d.dossierInset, h - d.dossierBottom, w - d.dossierInset * 2, 1)
+	draw.SimpleText(form, med.font.uiBold, d.dossierInset, 11, colors.paperInk)
+	draw.SimpleText(serial, med.font.uiSmall, d.dossierInset, h - 43, colors.paperInk)
+	draw.SimpleText(stamp, med.font.uiBold, w - d.dossierInset, h - 42, colors.stamp, TEXT_ALIGN_RIGHT)
 end
 
 local helix = derma.GetNamedSkin("helix")

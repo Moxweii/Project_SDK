@@ -36,11 +36,12 @@ local function readDelta()
 	local signal = net.ReadUInt(2)
 	local dosimeter = net.ReadBool()
 	local race = med.Race(net.ReadUInt(1)).id
+	local devices = med.terminal and net.ReadUInt(2) or 0
 	local mask = net.ReadUInt(maskSize)
 	local state = snapshots[other]
 	if not state or state.id ~= id or state.visual ~= visual or state.target ~= target or state.signal ~= signal
-		or state.dosimeter ~= dosimeter or state.race ~= race then
-		state = {parts = {}, id = id, visual = visual, target = target, signal = signal, dosimeter = dosimeter, race = race}
+		or state.dosimeter ~= dosimeter or state.race ~= race or state.devices ~= devices then
+		state = {parts = {}, id = id, visual = visual, target = target, signal = signal, dosimeter = dosimeter, devices = devices, race = race}
 		snapshots[other] = state
 	end
 	for i, field in ipairs(med.fields) do
@@ -80,6 +81,7 @@ function PLUGIN:OnLoaded()
 end
 
 function PLUGIN:OnUnload()
+	if med.ClearTerminal then med.ClearTerminal() end
 	if med.CloseContext then med.CloseContext() end
 	if med.CloseExtractionUI then med.CloseExtractionUI() end
 	if ix.util.Notify == notifyWrapper then ix.util.Notify = oldNotify end
@@ -124,6 +126,21 @@ local function writeHUD(client, state)
 	local examWidth = surface.GetTextSize(view.exam)
 	view.pendingWidth = surface.GetTextSize(view.pending)
 	view.look = L("scavLook")
+	if med.terminalView then
+		local device = med.terminalView
+		view.deviceMark, view.deviceModel = L("scavDeviceMark"), L("scavDeviceModel")
+		device.lamps[1], device.lamps[2] = L("scavLampPower"), L("scavLampChip")
+		device.lamps[3], device.lamps[4] = L("scavLampLink"), L("scavLampAlert")
+		surface.SetFont(fonts.uiSmall)
+		view.hardwareWidth = 0
+		for _, label in ipairs(device.lamps) do
+			local width = surface.GetTextSize(label) + theme.device.lampGap * scale
+			view.hardwareWidth = math.max(view.hardwareWidth, width * 4)
+		end
+		view.hardwareWidth = math.max(view.hardwareWidth,
+			surface.GetTextSize(view.deviceMark) + surface.GetTextSize(view.deviceModel) + 35 * scale)
+		surface.SetFont(fonts.small)
+	end
 	view.lookTarget = nil
 	local target = client:GetEyeTraceNoCursor().Entity
 	if IsValid(target) and (target:IsPlayer() or target:GetClass() == "ix_item")
@@ -157,10 +174,11 @@ local function writeHUD(client, state)
 	local warning, tone = med.ConditionMessage(state)
 	view.status, view.tone = L(warning), tone
 	view.tag = L("scavChipTag", med.chips[state.chipType].mark, state.id)
-	view.monitorWidth = math.max(ui.monitorWidth * scale, view.instincts and surface.GetTextSize(view.instincts) + 29 * scale or 0,
+	view.monitorWidth = math.max(ui.monitorWidth * scale, view.hardwareWidth or 0, view.instincts and surface.GetTextSize(view.instincts) + 29 * scale or 0,
 		surface.GetTextSize(view.tag) + examWidth + 35 * scale,
 		surface.GetTextSize(view.status) + 26 * scale)
-	view.date = ix.date.current and ix.date.GetFormatted("%d.%m.%Y  %H:%M") or ""
+	view.date = (not med.terminal or med.HasTerminalDevice(state, "pda"))
+		and ix.date.current and ix.date.GetFormatted("%d.%m.%Y  %H:%M") or ""
 	view.ammo = ""
 	local weapon = client:GetActiveWeapon()
 	if IsValid(weapon) and weapon.DrawAmmo ~= false and weapon:GetPrimaryAmmoType() >= 0 then
@@ -197,9 +215,13 @@ function med.VitalRows(state, client)
 	row("scavBreath", "saturation", state.spo and L("scavBreathValue", state.breath, state.spo),
 		state.spo and state.spo <= 92 and colors.amber,
 		med.HasSymptom(state, "scavFeelBreath") and "scavFeelBreath" or "scavFeelBreathNormal")
-	row("scavPulse", "pulse", state.pulse and L("scavPulseValue", state.pulse, state.sys, state.dia), nil,
+	row("scavPulse", "pulse", state.pulse and L("scavPulseOnly", state.pulse), nil,
 		state.dead == 1 and "scavFeelDead" or "scavFeelPulseNormal")
-	row("scavRadiation", "radiation", state.dose and L("scavDose", state.dose),
+	if med.terminal and state.signal == med.signals.ok then
+		rows[#rows + 1] = {"scavTonometer", state.sys and state.dia and L("scavPressureValue", state.sys, state.dia)
+			or L("scavTonometerMissing"), state.sys and colors.light or colors.muted}
+	end
+	row(state.dosimeter and med.terminal and "scavDosimeterChannel" or "scavRadiation", "radiation", state.dose and L("scavDose", state.dose),
 		state.dose and state.dose >= profile.rad.warn and colors.critical)
 	row("scavFood", "vitals", state.food and L("scavPct", state.food))
 	row("scavWater", "vitals", state.water and L("scavPct", state.water))
@@ -245,8 +267,12 @@ function PLUGIN:Think()
 	local now = RealTime()
 	local client = LocalPlayer()
 	local char = IsValid(client) and client:GetCharacter()
-	if not char then return end
+	if not char then
+		if med.TerminalThink then med.TerminalThink(client, nil, now, false) end
+		return
+	end
 	local state = med.Own()
+	if med.TerminalThink then med.TerminalThink(client, state, now, isActive() and not menuOpen()) end
 	if not state and now >= nextRequest then
 		nextRequest = now + 2
 		net.Start(med.channels.resync)
@@ -369,6 +395,10 @@ function med.PaintECG(x, y, w, h, state, title, flatline)
 end
 
 local function panelOrigin(width, height, margin, position)
+	if med.TerminalPosition then
+		local customX, customY = med.TerminalPosition(width, height)
+		if customX then return customX, customY end
+	end
 	local x = position == "right" and ScrW() - width - margin or margin
 	local y = position == "top" and margin or ScrH() - height - margin
 	return x, y
@@ -376,6 +406,16 @@ end
 
 local function drawMonitor(state, scale, margin, position)
 	local width, height = view.monitorWidth, (view.instincts and ui.instinctTall or ui.monitorTall) * scale
+	if med.TerminalDraw then
+		local device = theme.device
+		height = math.max(height + (device.header + device.footer) * scale,
+			(view.instincts and 108 or 94) * scale)
+		if ix.option.Get("scavhudMinimum", false) then height = height * device.minimum end
+		local x, y = panelOrigin(width, height, margin, position)
+		view.condition = Lerp(math.min(FrameTime() * 8, 1), view.condition, state.condition or 0)
+		med.TerminalDraw(state, x, y, width, height, scale, view)
+		return
+	end
 	local x, y = panelOrigin(width, height, margin, position)
 	local left, right = x + ui.inset * scale, x + width - ui.inset * scale
 	local accent = med.Accent(state.race)
@@ -403,10 +443,14 @@ end
 local function drawFieldNotes(state, scale, margin, position)
 	local rowHeight = math.max(ui.minRow, ui.row * scale)
 	local width = view.notesWidth
-	local height = ui.noteTall * scale + (#view.symptoms + (view.dose and 1 or 0) + (view.instincts and 1 or 0)) * rowHeight
+	local compact = ix.option.Get("scavhudMinimum", false)
+	local symptomCount = compact and math.min(2, #view.symptoms) or #view.symptoms
+	local height = ui.noteTall * scale + (symptomCount + (view.dose and 1 or 0) + (view.instincts and not compact and 1 or 0)) * rowHeight
 	local x, y = panelOrigin(width, height, margin, position)
 	local right = x + width - 9 * scale
 	local textX = x + ui.noteInset * scale
+	local previous = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+	if surface.SetAlphaMultiplier then surface.SetAlphaMultiplier(previous * ix.option.Get("scavhudOpacity", 1)) end
 	med.FieldShade(x, y, width, height)
 	surface.SetDrawColor(colors.seam)
 	surface.DrawLine(x, y + 3 * scale, x, y + height - 4 * scale)
@@ -414,7 +458,8 @@ local function drawFieldNotes(state, scale, margin, position)
 	draw.SimpleText(view.self, fonts.small, textX, y + ui.noteHeader * scale, colors.ash, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	local tone = (med.HasSymptom(state, "scavFeelBlackout") or med.HasSymptom(state, "scavFeelFaint")) and colors.dried or colors.paper
 	local nextRow = y + ui.noteStart * scale
-	for _, symptom in ipairs(view.symptoms) do
+	for index = 1, symptomCount do
+		local symptom = view.symptoms[index]
 		surface.SetDrawColor(colors.seam)
 		surface.DrawLine(x + 6 * scale, nextRow, x + 11 * scale, nextRow)
 		draw.SimpleText(symptom, fonts.field, textX + 1, nextRow + 1, colors.shadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -425,7 +470,7 @@ local function drawFieldNotes(state, scale, margin, position)
 		draw.SimpleText(view.dose, fonts.small, textX, nextRow, colors.radiation, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		nextRow = nextRow + rowHeight
 	end
-	if view.instincts then
+	if view.instincts and not compact then
 		draw.SimpleText(view.instincts, fonts.small, textX, nextRow, med.Accent(state.race), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		nextRow = nextRow + rowHeight
 	end
@@ -437,6 +482,11 @@ local function drawFieldNotes(state, scale, margin, position)
 	draw.SimpleText(view.chipLine, fonts.small, textX, y + height - 12 * scale, blink and colors.dried or colors.critical,
 		TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	draw.SimpleText(view.exam, fonts.small, right, y + ui.noteHeader * scale, colors.ash, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	if med.TerminalBody then med.TerminalBody(state, right, y + 29 * scale, scale) end
+	if med.terminalView and med.terminalView.bootText then
+		draw.SimpleText(med.terminalView.bootText, fonts.uiSmall, textX, y - 10 * scale, colors.ash, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	end
+	if surface.SetAlphaMultiplier then surface.SetAlphaMultiplier(previous) end
 end
 
 function PLUGIN:HUDPaint()
@@ -453,7 +503,9 @@ function PLUGIN:HUDPaint()
 		draw.SimpleText(view.date, fonts.small, sw - margin, margin, colors.muted, TEXT_ALIGN_RIGHT)
 		if view.ammo ~= "" then
 			local width = view.ammoWidth
-			local x = position == "right" and margin or sw - width - margin
+			local anchor = ix.option.Get("scavhudAnchorX", -1)
+			local rightSide = anchor >= 0 and anchor > 0.5 or anchor < 0 and position == "right"
+			local x = rightSide and margin or sw - width - margin
 			surface.SetDrawColor(colors.bezel)
 			surface.DrawRect(x, sh - margin - ui.marker * scale, width, ui.marker * scale)
 			draw.SimpleText(view.ammo, fonts.small, x + 10 * scale, sh - margin - 11 * scale,

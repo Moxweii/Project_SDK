@@ -3,6 +3,7 @@ local root = "gamemodes/project_sdk/schema/plugins/scavhud/"
 local clock = 0
 local players, sent, handlers, commands, read = {}, {}, {}, {}, {}
 local permitted, itemAccess = true, true
+local diagnosticOverride
 local chipLog, logTypes = {}, {}
 
 unpack = unpack or table.unpack
@@ -39,6 +40,7 @@ end
 hook = {Run = function(name)
 	if name == "CanPlayerInteractEntity" then return permitted end
 	if name == "CanPlayerInteractItem" then return itemAccess end
+	if name == "ScavHUDCanDiagnose" then return diagnosticOverride end
 end}
 engine = {TickCount = function() return math.floor(clock * 66) end}
 game = {GetWorld = function() return {} end, GetMap = function() return "rp_test" end}
@@ -53,7 +55,7 @@ net = {
 		assert(value == math.floor(value) and value >= 0 and value < 2 ^ bits)
 		write(value)
 	end,
-	WriteBool = write, WriteEntity = write, WriteString = write,
+	WriteBool = write, WriteEntity = write, WriteString = write, WriteFloat = write,
 	ReadUInt = function() return table.remove(read, 1) end,
 	ReadEntity = function() return table.remove(read, 1) end,
 	ReadBool = function() return table.remove(read, 1) end,
@@ -79,8 +81,10 @@ dofile(root .. "sh_medical.lua")
 dofile(root .. "sh_chips.lua")
 dofile(root .. "sh_chip.lua")
 dofile(root .. "sh_extraction.lua")
+dofile(root .. "sh_terminal.lua")
 dofile(root .. "sv_medical.lua")
 dofile(root .. "sv_extraction.lua")
+dofile(root .. "sv_terminal.lua")
 PLUGIN:InitializedPlugins()
 local med = PLUGIN.medical
 assert(ix.item.list.scav_medscanner and ix.item.list.scav_surgical.functions.scavTreat)
@@ -88,7 +92,17 @@ assert(commands.MedSet.adminOnly and commands.MedHeal.adminOnly and commands.Med
 
 local function addPlayer(id, x)
 	local items, saved = {}, {}
-	local inv = {GetItems = function() return items end, HasItem = function() return false end}
+	local inv = {GetItems = function() return items end}
+	function inv:HasItem(id)
+		for _, item in pairs(items) do if item.uniqueID == id then return item end end
+	end
+	function inv:Add(id, _, data)
+		local item = {id = 70, uniqueID = id, data = data}
+		function item:GetID() return self.id end
+		function item:GetData(key) return self.data[key] end
+		items[item.id] = item
+		return true
+	end
 	local client = {hp = 100, x = x}
 	local char = {
 		GetID = function() return id end, GetName = function() return "Patient" end,
@@ -170,22 +184,22 @@ local function latestObservation(client)
 			for j = 1, values[1] do
 				local observing, id = values[offset], values[offset + 1]
 				if id == 0 then return {id = id} end
-				local visual, mask, count = values[offset + 3], values[offset + 7], 0
+				local visual, mask, count = values[offset + 3], values[offset + 8], 0
 				for k = 0, #med.fields + #med.parts - 1 do
 					if bit.band(mask, 2 ^ k) ~= 0 then count = count + 1 end
 				end
 				if observing then return {id = id, visual = visual, mask = mask, count = count} end
-				offset = offset + 8 + count
+				offset = offset + 9 + count
 			end
 		end
 	end
 end
 
 at(0)
-assert(#sent == 3 and health.blood < 4500 and health.loss == 900)
+assert(#sent == 4 and health.blood < 4500 and health.loss == 900)
 at(0.25)
 at(0.5)
-assert(#sent == 3, "unchanged states must send nothing")
+assert(#sent == 4, "unchanged states must send nothing")
 
 read = {target}
 handlers[med.channels.inspect](MAX_EDICT_BITS, doctor)
@@ -194,6 +208,7 @@ local visual = latestObservation(doctor)
 assert(visual and visual.visual and visual.mask % 2 ^ #med.fields == 0 and visual.count == #med.RACE_PROFILES.tailed.parts)
 
 doctor.skill = 35
+diagnosticOverride = true
 med.Get(doctorChar).pain = 4
 local before = #sent
 at(1.5)
@@ -208,6 +223,7 @@ permitted = false
 at(2)
 assert(latestObservation(doctor).id == 0)
 permitted = true
+diagnosticOverride = nil
 
 local function bandage()
 	local item = {id = 41, uniqueID = "scav_bandage", consumed = false}
@@ -272,7 +288,7 @@ local function latestChip(character, client)
 		if packet.name == med.channels.state and packet.client == client then
 			local values = packet.values
 			if values[2] == false and values[3] == character:GetID() then
-				local mask, cursor = values[9], 10
+				local mask, cursor = values[10], 11
 				local code, status
 				for index, field in ipairs(med.fields) do
 					if bit.band(mask, 2 ^ (index - 1)) ~= 0 then
@@ -361,6 +377,7 @@ assert(#sent == previousPackets, "replayed and too-fast moves must not change pr
 for i = 2, extraction.columns do step(id, i, route[4 + i]) end
 local _, state = med.ReadChip(targetChar)
 assert(kit.consumed and state == med.chipStatus.removed and not med.ExtractionBusy(target))
+	assert(inventory[70] and inventory[70]:GetData("module") == "bio", "successful extraction yields one module")
 
 kit = bandage()
 kit.uniqueID = "scav_surgical"
@@ -414,8 +431,8 @@ local function projected(client, character, when)
 		if packet.name == med.channels.state and packet.client == client and packet.values[2] == false then
 			local v = packet.values
 			assert(v[3] == character:GetID())
-			local mask, cursor = v[9], 10
-			local result = {signal = v[6], dosimeter = v[7], race = v[8], parts = {}}
+			local mask, cursor = v[10], 11
+			local result = {signal = v[6], dosimeter = v[7], race = v[8], devices = v[9], parts = {}}
 			for index, field in ipairs(med.fields) do
 				if bit.band(mask, 2 ^ (index - 1)) ~= 0 then
 					result[field[1]], cursor = v[cursor], cursor + 1
@@ -453,6 +470,7 @@ for _, match in ipairs({{doctor, doctorChar, "human"}, {target, targetChar, "tai
 	local view = projected(client, character, clock + 1)
 	assert(view.signal == med.signals.ok and view.race == profile.index and view.dose == 123456)
 	assert(view.parts.head % 128 == 42 and view.blood and view.temp and view.pulse and view.spo)
+	assert(not view.sys and not view.dia and view.devices == 0)
 	assert(view.load >= 65536, "normal telemetry includes the numeric carry limit")
 	assert((view.parts.tail ~= nil) == (race == "tailed"))
 
@@ -468,10 +486,13 @@ for _, match in ipairs({{doctor, doctorChar, "human"}, {target, targetChar, "tai
 	items[55] = nil
 
 	med.SetChip(doctor, character, "default", "damaged")
+	local items = character:GetInventory():GetItems()
+	items[56] = {uniqueID = "scav_tonometer"}
 	local phase = math.ceil((clock + character:GetID() % 9) / 9) * 9 - character:GetID() % 9 + 3
 	view = projected(client, character, phase)
 	assert(view.signal == med.signals.damaged and view.pulse and view.sys and view.dia)
 	assert(view.blood == nil and view.temp == nil and view.spo == nil and view.dose == nil and view.parts.head % 128 == 1)
+	items[56] = nil
 	view = projected(client, character, phase + 7)
 	assert(view.signal == med.signals.offline)
 	verifyPrivacy(view)
@@ -483,3 +504,70 @@ PLUGIN:FilterCharacterSyncData(doctorChar, sync)
 assert(sync.data.medical == nil and sync.data.name == "owner data" and original.medical,
 	"whole character sync must not leak private data or mutate saved data")
 print("Telemetry: human and tailed, three chip states, interrupted signal, dosimeter and full-sync privacy passed.")
+
+local terminal = med.terminal
+local function terminalInput(length, client, ...)
+	read = {...}
+	handlers[terminal.request](length, client)
+end
+
+med.SetChip(doctor, targetChar, "default", "ok")
+inventory[80] = {uniqueID = "scav_medscanner"}
+at(clock + 2)
+read = {target}
+handlers[med.channels.inspect](MAX_EDICT_BITS, doctor)
+terminalInput(2 + MAX_EDICT_BITS, doctor, 0, target)
+local scan = sent[#sent].values[2]
+assert(med.Scanning(doctor) and not med.ScanAuthorized(doctor, target))
+terminalInput(34, doctor, 1, scan)
+at(clock + 1)
+assert(latestObservation(doctor).visual and not med.ScanAuthorized(doctor, target))
+terminalInput(34, target, 1, scan)
+at(clock + 2)
+assert(not med.ScanAuthorized(doctor, target), "progress cannot publish a premature report")
+at(clock + terminal.scanTime)
+assert(med.ScanAuthorized(doctor, target) and not latestObservation(doctor).visual)
+inventory[80] = nil
+at(clock + 0.5)
+assert(not med.ScanAuthorized(doctor, target) and latestObservation(doctor).visual, "withdrawing the scanner revokes report access")
+inventory[80] = {uniqueID = "scav_medscanner"}
+terminalInput(2 + MAX_EDICT_BITS, doctor, 0, target)
+scan = sent[#sent].values[2]
+terminalInput(34, target, 1, scan)
+target.x = 300
+at(clock + 1)
+target.x = 24
+assert(not med.Scanning(doctor), "moving out of range cancels")
+terminalInput(34, target, 1, scan)
+assert(not med.Scanning(doctor), "used IDs cannot restart a cancelled scan")
+
+local values = {data = {scavJournal = targetChar:GetData("scavJournal"), public = "ok"}}
+assert(values.data.scavJournal)
+PLUGIN:FilterCharacterSyncData(targetChar, values)
+assert(values.data.scavJournal == nil and values.data.public == "ok")
+handlers[terminal.journal](0, target)
+local packet = sent[#sent]
+assert(packet.name == terminal.journal and packet.client == target and packet.values[1] == targetChar:GetID())
+assert(packet.values[2] > 0 and packet.values[2] <= terminal.journalLimit)
+
+local targetInv = targetChar:GetInventory()
+local targetItems = targetInv:GetItems()
+assert(not med.ImplantTerminalChip(doctor, inventory[70]), "biological modules cannot be fitted to humans")
+med.SetChip(doctor, targetChar, "none", "removed")
+targetItems[70] = inventory[70]
+inventory[70] = nil
+targetItems[71] = {uniqueID = "scav_surgical", Remove = function() targetItems[71] = nil end}
+assert(med.ImplantTerminalChip(target, targetItems[70]))
+assert(not targetItems[71] and select(2, med.ReadChip(targetChar)) == med.chipStatus.active)
+med.TerminalInjury(target, targetChar, "blunt", "head", 35)
+assert(select(2, med.ReadChip(targetChar)) == med.chipStatus.damaged)
+
+med.SetChip(doctor, doctorChar, "default", "ok")
+inventory[56] = {uniqueID = "scav_tonometer"}
+inventory[57] = {uniqueID = "scav_pda"}
+local view = projected(doctor, doctorChar, clock + 1)
+assert(view.sys and view.dia and med.HasTerminalDevice(view, "pda"))
+inventory[56] = nil
+view = projected(doctor, doctorChar, clock + 1)
+assert(not view.sys and not view.dia and med.HasTerminalDevice(view, "pda"))
+print("Terminal: consent, report expiry by distance/equipment, journal privacy, chip module and device gating passed.")

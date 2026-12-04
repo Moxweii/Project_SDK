@@ -82,6 +82,14 @@ local function buildExam(parent, target)
 
 	heading(left, "scavBody")
 	heading(right, "scavApply")
+	if IsValid(target) and med.RequestScan then
+		local inventory = LocalPlayer():GetCharacter():GetInventory()
+		if inventory and inventory:HasItem("scav_medscanner") then
+			local scan = button(right, L("scavScan"), function() med.RequestScan(target) end)
+			scan:Dock(TOP)
+			scan:DockMargin(0, 0, 0, 8)
+		end
+	end
 	if IsValid(target) and med.RequestExtraction and med.CanExtractChip(LocalPlayer(), LocalPlayer():GetCharacter()) then
 		local extract = button(right, L("scavExtractTitle"), function() med.RequestExtraction(target) end)
 		extract:Dock(TOP)
@@ -138,7 +146,8 @@ local function buildExam(parent, target)
 		function interactive:Paint(w, h)
 			local part = state and state.parts[definition.id]
 			local warning = part and (part.bleed > 0 or part.fracture or part.burn or part.bruise or (part.hp and part.hp < 90) or (part.severity or 0) > 0)
-			local critical = part and (part.bleed == 2 or (part.hp and part.hp < 30) or part.severity == 2)
+			local flash = not IsValid(target) and med.TerminalHit and med.TerminalHit(i)
+			local critical = flash or part and (part.bleed == 2 or (part.hp and part.hp < 30) or part.severity == 2)
 			local tone = critical and colors.critical or warning and colors.amber or state and med.Accent(state.race) or colors.muted
 			local active = selected == i or self:IsHovered()
 			med.BodyPart(w, h, critical and colors.damage or warning and colors.bruised or colors.track, tone, active, definition.silhouette)
@@ -413,11 +422,13 @@ local function stylesForMenu(menu)
 		if paint then paint(self, w, h) end
 		scanOpening(self, started)
 	end
+	med.Sound("tape", 0.14)
 	med.Sound("open")
 end
 
 function PLUGIN:CreateMenuButtons(tabs)
 	tabs.scavMedical = {Create = function(_, container) buildExam(container) end}
+	if med.BuildJournal then tabs.scavJournal = {Create = function(_, container) med.BuildJournal(container) end} end
 	local menu = ix.gui.menu
 	timer.Simple(0.01, function()
 		if IsValid(menu) and ix.gui.menu == menu and IsValid(menu.tabs) then stylesForMenu(menu) end
@@ -464,7 +475,22 @@ local function styleCharacter(container)
 	if not IsValid(info) then return end
 	info:DockMargin(8, 4, 0, 0)
 	info:SetWide(container:GetWide() * 0.59)
-	local model = container:Add("DModelPanel")
+	local holder = container
+	if theme.DrawDossier then
+		local device = theme.device
+		holder = container:Add("DPanel")
+		holder:Dock(FILL)
+		holder:DockPadding(device.dossierInset, device.dossierTop, device.dossierInset, device.dossierBottom)
+		local character = LocalPlayer():GetCharacter()
+		local form, serial, stamp = L("scavDeviceForm"), L("scavDeviceSerial", character:GetID()), L("scavDeviceStamp")
+		local label, frequency = L("scavDeviceFile"), L("scavDevice50Hz")
+		function holder:Paint(w, h)
+			theme.DrawDossier(w, h, form, serial, stamp)
+			draw.SimpleText(label, fonts.uiSmall, device.dossierInset, 32, colors.paperInk)
+			draw.SimpleText(frequency, fonts.uiSmall, device.dossierInset, h - 24, colors.paperInk)
+		end
+	end
+	local model = holder:Add("DModelPanel")
 	model:Dock(FILL)
 	model:DockMargin(0, 0, 4, 0)
 	model:SetFOV(33)
@@ -514,7 +540,8 @@ local function styleCharacter(container)
 		self.nextFormat = RealTime() + 0.5
 		local state = med.Own()
 		if IsValid(info.time) then
-			info.time:SetVisible(state ~= nil and med.DisplayMode(state.signal, "time") == "numeric")
+			info.time:SetVisible(state ~= nil and med.DisplayMode(state.signal, "time") == "numeric"
+				and (not med.terminal or med.HasTerminalDevice(state, "pda")))
 		end
 		if state then self:SetText(med.ChipLabel(state)) end
 	end

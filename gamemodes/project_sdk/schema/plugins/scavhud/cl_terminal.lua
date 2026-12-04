@@ -1,0 +1,380 @@
+local med = PLUGIN.medical
+local terminal, theme = med.terminal, med.theme
+local colors, fonts, device = theme.colors, theme.fonts, theme.device
+local display = {hit = {}, journal = {}, lamps = {}, matrix = Matrix(), position = Vector(), angles = Angle()}
+med.terminalView = display
+local editor, scanPanel, scanID, journalPanel
+local enabled, disabled, alarm = "+", "–", "!"
+local boot = {"scavDeviceBootChip", "scavDeviceBootSensors", "scavDeviceBootPulse"}
+
+function med.ClearTerminal()
+	if display.hum then display.hum:Stop() end
+	display.hum = nil
+	if IsValid(editor) then editor:Remove() end
+	if IsValid(scanPanel) then scanPanel:Remove() end
+end
+
+function med.TerminalThink(client, state, now, audible)
+	local loopWanted = audible and state and state.dead ~= 1 and state.signal == med.signals.ok
+		and ix.option.Get("scavhudSounds", true) and ix.option.Get("scavhudHum", false)
+	if loopWanted then
+		if not display.hum then
+			display.hum = CreateSound(client, "project_sdk/scavhud/hum.wav")
+			display.nextHum = 0
+		end
+		if display.hum and now >= display.nextHum then
+			display.hum:Stop()
+			display.hum:PlayEx(0.055, 100)
+			display.nextHum = now + 5.96
+		end
+	elseif display.hum then
+		display.hum:Stop()
+		display.hum = nil
+	end
+	if not state then
+		display.id, display.dead, display.condition, display.lastHit = nil, false, nil, nil
+		return
+	end
+
+	local dead = state.dead == 1
+	if display.id ~= state.id or (display.dead and not dead) then
+		display.id, display.bootAt, display.deathAt = state.id, now, nil
+		display.condition, display.trailing = state.condition, state.condition
+		display.nextMessage, display.message = now + math.Rand(100, 160), nil
+		display.nextHeartbeat, display.lastHit = now, nil
+		table.Empty(display.hit)
+	elseif dead and not display.dead then
+		display.deathAt = now
+	end
+	display.dead = dead
+	local elapsed = now - display.bootAt
+	local step = math.floor(elapsed / device.bootStep) + 1
+	local key
+	if step <= #boot and not dead then
+		key = state.signal == med.signals.ok and boot[step] or
+			step == 1 and (state.chipStatus == med.chipStatus.removed and "scavDeviceBootAbsent" or "scavDeviceBootError")
+	end
+	if now >= display.nextMessage then
+		display.nextMessage = now + math.Rand(135, 250)
+		if audible and state.signal == med.signals.ok and not dead then
+			display.message = L(state.food and state.food < 32 and "scavDeviceEat" or "scavDeviceCheck")
+			display.messageUntil = now + 4
+		end
+	end
+	if key ~= display.bootKey then display.bootKey, display.bootText = key, key and L(key) end
+	if display.message and now >= display.messageUntil then display.message = nil end
+
+	local value = state.condition
+	if value ~= nil and display.condition ~= nil then
+		if value < display.condition then display.trailUntil = now + device.trailDelay end
+		display.trailing = math.max(value, display.trailing or value)
+		if now >= (display.trailUntil or 0) then display.trailing = math.Approach(display.trailing, value, FrameTime() * 38) end
+	else
+		display.trailing = value
+	end
+	display.condition = value
+	display.shock = med.HasSymptom(state, "scavFeelFaint") or med.HasSymptom(state, "scavFeelBlackout")
+	display.alert = display.shock or (value ~= nil and value < 32)
+	if audible and not dead and display.alert and now >= display.nextHeartbeat then
+		med.Sound("heartbeat", display.shock and 0.18 or 0.11)
+		display.nextHeartbeat = now + 0.88
+	end
+
+	local pace = math.min(client:GetVelocity():Length2D() / 210, 1)
+	display.sway = Lerp(math.min(FrameTime() * 9, 1), display.sway or 0, pace)
+end
+
+net.Receive(terminal.hit, function()
+	local id, mask = net.ReadUInt(32), net.ReadUInt(8)
+	local client = LocalPlayer()
+	local character = IsValid(client) and client:GetCharacter()
+	if not character or character:GetID() ~= id then return end
+	local now = RealTime()
+	for index = 1, #med.parts do
+		if bit.band(mask, bit.lshift(1, index - 1)) ~= 0 then display.hit[index] = now end
+	end
+	display.lastHit = now
+end)
+
+function med.TerminalHit(index)
+	return ix.option.Get("scavhudEffects", true) and RealTime() - (display.hit[index] or -10) < device.hitTime
+end
+
+local function centered(text, x, y, tone, font)
+	draw.SimpleText(text, font or fonts.uiSmall, x, y, tone, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+end
+
+function med.TerminalPosition(w, h)
+	local x, y = ix.option.Get("scavhudAnchorX", -1), ix.option.Get("scavhudAnchorY", -1)
+	if x >= 0 and y >= 0 then return x * math.max(0, ScrW() - w), y * math.max(0, ScrH() - h) end
+end
+
+function med.EditHUD()
+	if IsValid(editor) then return end
+	local frame = vgui.Create("DFrame")
+	editor = frame
+	frame:SetSkin("scavhud")
+	frame:SetTitle(L("scavDeviceMove"))
+	local w, h = math.max(265, 300 * med.scale), math.max(106, 115 * med.scale)
+	frame:SetSize(w, h)
+	local x, y = med.TerminalPosition(w, h)
+	frame:SetPos(x or 18, y or ScrH() - h - 18)
+	frame:SetScreenLock(true)
+	frame:MakePopup()
+	local help = frame:Add("DLabel")
+	help:SetFont(fonts.uiSmall)
+	help:SetText(L("scavDeviceMoveHint"))
+	help:SetTextColor(colors.light)
+	help:Dock(TOP)
+	local buttons = frame:Add("DPanel")
+	buttons:SetPaintBackground(false)
+	buttons:Dock(BOTTOM)
+	buttons:SetTall(32)
+	local save = buttons:Add("DButton")
+	save:SetText(L("scavDeviceSave"))
+	save:Dock(RIGHT)
+	save:SetWide(w / 2 - 8)
+	save.DoClick = function()
+		local px, py = frame:GetPos()
+		ix.option.Set("scavhudAnchorX", math.Clamp(px / math.max(1, ScrW() - w), 0, 1))
+		ix.option.Set("scavhudAnchorY", math.Clamp(py / math.max(1, ScrH() - h), 0, 1))
+		frame:Remove()
+	end
+	local reset = buttons:Add("DButton")
+	reset:SetText(L("scavDeviceReset"))
+	reset:Dock(FILL)
+	reset.DoClick = function()
+		ix.option.Set("scavhudAnchorX", -1)
+		ix.option.Set("scavhudAnchorY", -1)
+		frame:Remove()
+	end
+end
+
+function med.TerminalBody(state, x, y, scale)
+	if not ix.option.Get("scavhudEffects", true) or RealTime() - (display.lastHit or -10) >= device.hitTime then return end
+	local profile = med.Race(state.race)
+	local miniature = scale * device.hitMiniature
+	local dx = x - profile.silhouette.w * miniature
+	for index, part in ipairs(profile.parts) do
+		surface.SetDrawColor(med.TerminalHit(index) and colors.critical or colors.caseWear)
+		surface.DrawRect(dx + part.x * miniature, y + part.y * miniature, math.max(1, part.w * miniature - 1),
+			math.max(1, part.h * miniature - 1))
+	end
+end
+
+function med.TerminalDraw(state, x, y, w, h, scale, view)
+	theme.CacheDevice()
+	local now = RealTime()
+	local effects = ix.option.Get("scavhudEffects", true)
+	local compact = ix.option.Get("scavhudMinimum", false)
+	local sway = effects and (display.sway or 0) or 0
+	local impact = effects and math.max(0, 1 - (now - (display.lastHit or -10)) / device.hitTime) or 0
+	local accent = display.shock and effects and colors.ash or med.Accent(state.race)
+	local tone = view.tone == colors.muted and accent or view.tone or accent
+	local oldAlpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+	surface.SetAlphaMultiplier(oldAlpha * ix.option.Get("scavhudOpacity", 1))
+	local matrix = display.matrix
+	matrix:Identity()
+	local position, angles = display.position, display.angles
+	position.x = x + math.sin(now * 12) * sway * scale + math.sin(now * 63) * impact * device.swing * scale
+	position.y = y + math.cos(now * 18) * sway * scale
+	angles.r = effects and -device.tilt * (0.5 + sway) or 0
+	angles.y = effects and device.tilt * 0.35 or 0
+	matrix:SetTranslation(position)
+	matrix:SetAngles(angles)
+	cam.PushModelMatrix(matrix, true)
+	theme.DrawDevice(0, 0, w, h)
+	local inset = math.max(12 * scale, w * 0.045)
+	local footer = h * 0.91
+	draw.SimpleText(view.deviceModel, fonts.uiBold, inset, h * 0.075, colors.paper, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	if not compact then
+		draw.SimpleText(view.deviceMark, fonts.uiSmall, w - inset, h * 0.077, colors.ash, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	end
+	for index = 1, 4 do
+		local lit = index == 1 and state.dead ~= 1 or index == 2 and state.chipType ~= 0 and state.chipStatus ~= med.chipStatus.removed
+			or index == 3 and state.signal == med.signals.ok and state.dead ~= 1 or index == 4 and display.alert and state.dead ~= 1
+		local lx = w * ((index - 0.5) / 4)
+		local lampTone = lit and (index == 4 and colors.critical or accent) or colors.ash
+		local lampX = lx - w * 0.105
+		local lampSize = math.max(3, h * 0.046)
+		surface.SetDrawColor(colors.caseshadow)
+		surface.DrawRect(lampX - lampSize / 2 - 1, footer - lampSize / 2 - 1, lampSize + 2, lampSize + 2)
+		surface.SetDrawColor(lit and lampTone or colors.caseWearDim)
+		surface.DrawRect(lampX - lampSize / 2, footer - lampSize / 2, lampSize, lampSize)
+		if ix.option.Get("scavhudContrast", false) then
+			centered(lit and (index == 4 and alarm or enabled) or disabled, lampX, footer, lit and colors.shadow or colors.light)
+		end
+		centered(display.lamps[index], lx + w * 0.014, footer, lampTone)
+	end
+
+	local top, screenHeight = h * 0.18, h * 0.62
+	if state.dead == 1 then
+		local fraction = effects and math.max(0, 1 - (now - (display.deathAt or now - device.deathTime)) / device.deathTime) or 0
+		if fraction > 0 then
+			surface.SetDrawColor(colors.light)
+			surface.DrawRect(inset + (w - inset * 2) * (1 - fraction) / 2, h / 2, (w - inset * 2) * fraction, 2)
+		end
+	elseif display.bootText then
+		centered(display.bootText, w / 2, top + screenHeight / 2, accent)
+	else
+		if effects then
+			med.Texture(inset, top, w - inset * 2, screenHeight, true)
+			surface.SetDrawColor(colors.glassEdge)
+			surface.DrawLine(inset, top + 2, inset, top + screenHeight - 2)
+			surface.SetDrawColor(colors.glassBlue)
+			surface.DrawLine(w - inset, top + 2, w - inset, top + screenHeight - 2)
+		end
+		local right = w - inset
+		draw.SimpleText(view.tag, fonts.small, inset, top + screenHeight * 0.15, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(view.exam, fonts.small, right, top + screenHeight * 0.15, colors.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		local barWidth = right - inset
+		if effects and (display.trailing or 0) > view.condition then
+			local start = barWidth * math.Clamp(view.condition / 100, 0, 1)
+			local width = barWidth * math.Clamp(display.trailing / 100, 0, 1) - start
+			theme.DrawSegBar(inset, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
+			surface.SetDrawColor(colors.light)
+			surface.DrawRect(inset + start, top + screenHeight * 0.40, width, math.max(2, 5 * scale))
+		else
+			theme.DrawSegBar(inset, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
+		end
+		if impact > 0 then med.TerminalBody(state, right, top + screenHeight * 0.48, scale) end
+		local line = display.message and not compact and not display.alert and display.message or view.status
+		draw.SimpleText(line, fonts.small, inset, top + screenHeight * 0.69, tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		if view.instincts and not compact then
+			draw.SimpleText(view.instincts, fonts.small, inset, top + screenHeight * 0.93, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		end
+		if effects and (impact > 0 or display.shock) then
+			surface.SetDrawColor(colors.ash.r, colors.ash.g, colors.ash.b, display.shock and 54 or 25)
+			for index = 1, device.noiseRows do
+				local row = (index * 0.187 + now * device.flicker) % 1
+				local start = index % 2 == 0 and inset or right - barWidth * 0.12
+				surface.DrawRect(start, top + screenHeight * row, barWidth * 0.12, 1)
+			end
+		end
+	end
+	cam.PopModelMatrix()
+	surface.SetAlphaMultiplier(oldAlpha)
+end
+
+local function scanAction(action, id)
+	net.Start(terminal.request)
+	net.WriteUInt(action, 2)
+	net.WriteUInt(id, 32)
+	net.SendToServer()
+end
+
+function med.RequestScan(target)
+	if not IsValid(target) then return end
+	net.Start(terminal.request)
+	net.WriteUInt(0, 2)
+	net.WriteEntity(target)
+	net.SendToServer()
+end
+
+local function closeScan()
+	if IsValid(scanPanel) then scanPanel:Remove() end
+	scanPanel = nil
+end
+
+local function scanWindow()
+	closeScan()
+	local frame = vgui.Create("DFrame")
+	scanPanel = frame
+	frame:SetSkin("scavhud")
+	frame:SetTitle(L("scavScanTitle"))
+	frame:SetSize(device.scanWidth, device.scanHeight)
+	frame:Center()
+	frame:MakePopup()
+	frame.OnClose = function() if scanID then scanAction(2, scanID) end end
+	return frame
+end
+
+net.Receive(terminal.update, function()
+	local event, id = net.ReadUInt(3), net.ReadUInt(32)
+	if event == 0 then
+		local doctor = net.ReadEntity()
+		if not IsValid(doctor) then return end
+		scanID = id
+		scanPanel = Derma_Query(L("scavScanConsent", doctor:GetCharacter() and doctor:GetCharacter():GetName() or doctor:Name()), L("scavScanTitle"),
+			L("scavScanAccept"), function() scanAction(1, id) end,
+			L("scavScanCancel"), function() scanAction(2, id) end)
+		if IsValid(scanPanel) then scanPanel:SetSkin("scavhud") end
+	elseif event == 1 then
+		scanID = id
+		local frame = scanWindow()
+		local label = frame:Add("DLabel")
+		label:Dock(FILL)
+		label:SetContentAlignment(5)
+		label:SetText(L("scavScanWait"))
+		label:SetFont(fonts.ui)
+		label:SetTextColor(colors.light)
+	elseif scanID == id then
+		if event == 2 then
+			local finish = net.ReadFloat()
+			local frame = scanWindow()
+			local bar = frame:Add("DPanel")
+			bar:Dock(FILL)
+			local previous, status
+			function bar:Paint(w, h)
+				local fraction = math.Clamp(1 - (finish - CurTime()) / terminal.scanTime, 0, 1)
+				local percent = math.floor(fraction * 100)
+				if previous ~= percent then previous, status = percent, L("scavScanRunning", percent) end
+				centered(status, w / 2, h * 0.35, colors.light, fonts.uiBold)
+				theme.DrawSegBar(w * 0.12, h * 0.62, w * 0.76, 8, fraction, med.Accent())
+			end
+		else
+			scanID = nil
+			closeScan()
+			LocalPlayer():NotifyLocalized(event == 3 and "scavScanReady" or event == 5 and "scavScanPatientDone" or "scavScanEnded")
+		end
+	end
+end)
+
+local function populateJournal(panel, rows)
+	panel:Clear()
+	if #rows == 0 then rows = {L("scavJournalEmpty")} end
+	for index, value in ipairs(rows) do
+		local label = panel:Add("DLabel")
+		label:Dock(TOP)
+		label:SetTall(32)
+		label:SetFont(fonts.ui)
+		label:SetTextColor(colors.light)
+		label:SetTextInset(12, 0)
+		label:SetText(value)
+		function label:Paint(w, h)
+			surface.SetDrawColor(index % 2 == 0 and colors.rowAlt or colors.row)
+			surface.DrawRect(0, 0, w, h - 1)
+		end
+	end
+end
+
+function med.BuildJournal(parent)
+	local panel = parent:Add("DScrollPanel")
+	panel:Dock(FILL)
+	journalPanel = panel
+	local char = LocalPlayer():GetCharacter()
+	populateJournal(panel, char and display.journalID == char:GetID() and display.journal or {})
+	function panel:Think()
+		if RealTime() < (self.nextPull or 0) then return end
+		self.nextPull = RealTime() + 5
+		net.Start(terminal.journal)
+		net.SendToServer()
+	end
+end
+
+net.Receive(terminal.journal, function()
+	local id, count = net.ReadUInt(32), net.ReadUInt(6)
+	local char = LocalPlayer():GetCharacter()
+	if not char or id ~= char:GetID() then return end
+	local rows = {}
+	for index = 1, count do
+		local event, part = net.ReadUInt(4), net.ReadUInt(4)
+		local clock = net.ReadString()
+		local label = terminal.eventLabels[event]
+		if label then
+			rows[#rows + 1] = clock .. "   " .. L(label) .. (med.parts[part] and " / " .. L(med.parts[part].label) or "")
+		end
+	end
+	display.journalID, display.journal = id, rows
+	if IsValid(journalPanel) then populateJournal(journalPanel, rows) end
+end)

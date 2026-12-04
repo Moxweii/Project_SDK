@@ -24,6 +24,7 @@ menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStar
 fonts_destination="$1/garrysmod/resource/fonts"
 intro_audio="$repo_root/sound/project_sdk/entry.mp3"
 audio_destination="$1/garrysmod/sound/project_sdk"
+terminal_audio=("$repo_root/sound/project_sdk/scavhud/hum.wav" "$repo_root/sound/project_sdk/scavhud/tape.wav" "$repo_root/sound/project_sdk/scavhud/heartbeat.wav")
 
 for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
@@ -42,7 +43,7 @@ for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_sch
     fi
 done
 
-for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_context.lua cl_inventory.lua sv_medical.lua sh_medical.lua sh_chips.lua sh_chip.lua sh_races.lua sh_extraction.lua sv_extraction.lua cl_extraction.lua cl_fonts.lua cl_theme.lua attributes/sh_medical.lua; do
+for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_context.lua cl_inventory.lua sv_medical.lua sh_medical.lua sh_chips.lua sh_chip.lua sh_races.lua sh_extraction.lua sv_extraction.lua cl_extraction.lua cl_fonts.lua cl_theme.lua sh_terminal.lua sv_terminal.lua cl_terminal.lua attributes/sh_medical.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/scavhud/$path" || ! -s "$schema_dir/schema/plugins/scavhud/$path" ]]; then
         printf 'Плагин ScavHUD неполный: %s.\n' "$path" >&2
         exit 1
@@ -63,13 +64,15 @@ for path in "${menu_font[@]}"; do
     fi
 done
 
-if [[ ! -r "$intro_audio" || ! -s "$intro_audio" ]]; then
-    printf 'Звук вступления отсутствует, недоступен или пуст: %s.\n' "$intro_audio" >&2
-    exit 1
-fi
+for path in "$intro_audio" "${terminal_audio[@]}"; do
+    if [[ ! -r "$path" || ! -s "$path" ]]; then
+        printf 'Звук отсутствует, недоступен или пуст: %s.\n' "$path" >&2
+        exit 1
+    fi
+done
 
 mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$portraits_destination" \
-    "$interface_destination" "$fonts_destination" "$audio_destination"
+    "$interface_destination" "$fonts_destination" "$audio_destination/scavhud"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
@@ -79,5 +82,6 @@ cp -- "${portraits[@]}" "$portraits_destination/"
 cp -- "$interface_vignette" "$interface_destination/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
+cp -- "${terminal_audio[@]}" "$audio_destination/scavhud/"
 
 printf 'Режим project_sdk и Helix установлены в %s\n' "$destination"

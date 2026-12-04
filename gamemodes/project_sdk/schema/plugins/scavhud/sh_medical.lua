@@ -123,7 +123,7 @@ med.fields = {
 }
 med.flags = {{"bruise", "scavBruise"}, {"fracture", "scavFracture"}, {"burn", "scavBurn"},
 	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}}
-med.channels = {state = "scavhudStateV3", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
+med.channels = {state = "scavhudStateV4", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
 
 function med.New(saved, race)
 	saved = istable(saved) and saved or {}
@@ -299,17 +299,19 @@ local itemModels = {
 	scav_ai2 = "models/items/healthkit.mdl",
 	scav_saline = "models/items/healthvial.mdl",
 	scav_adrenaline = "models/items/healthvial.mdl",
-	scav_medscanner = "models/props_lab/reciever01b.mdl"
+	scav_medscanner = "models/props_lab/reciever01b.mdl",
+	scav_chipmodule = "models/Items/combine_rifle_cartridge01.mdl"
 }
 local function register(id, treatment)
 	local previous = ITEM
 	local item = ix.item.Register(id, nil, false, nil, true)
 	ITEM = previous
-	item.name, item.description, item.category = ru[treatment.name], ru[treatment.desc], "scavMedical"
+	item.name, item.description, item.category = ru[treatment.name] or (med.terminal and med.terminal.language[treatment.name]),
+		ru[treatment.desc] or (med.terminal and med.terminal.language[treatment.desc]), "scavMedical"
 	item.model, item.weight = itemModels[id] or "models/props_lab/box01a.mdl", treatment.weight
-	function item:GetName() return CLIENT and L(treatment.name) or ru[treatment.name] end
-	function item:GetDescription() return CLIENT and L(treatment.desc) or ru[treatment.desc] end
-	if not treatment.time then return end
+	function item:GetName() return CLIENT and L(treatment.name) or self.name end
+	function item:GetDescription() return CLIENT and L(treatment.desc) or self.description end
+	if not treatment.time then return item end
 
 	item.functions.scavTreat = {
 		name = "scavUse", icon = "icon16/heart.png",
@@ -333,4 +335,13 @@ function PLUGIN:InitializedPlugins()
 	for id, treatment in pairs(med.treatments) do register(id, treatment) end
 	register("scav_medscanner", {name = "scavScannerName", desc = "scavScannerDesc", weight = 0.75})
 	register("scav_dosimeter", {name = "scavDosimeter", desc = "scavDosimeterDesc", weight = 0.22})
+	if not med.terminal then return end
+	register("scav_tonometer", {name = "scavTonometerName", desc = "scavTonometerDesc", weight = 0.40})
+	register("scav_pda", {name = "scavPDAName", desc = "scavPDADesc", weight = 0.28})
+	local module = register("scav_chipmodule", {name = "scavModuleName", desc = "scavModuleDesc", weight = 0.03})
+	module.functions.scavImplant = {
+		name = "scavModuleImplant", icon = "icon16/heart.png",
+		OnCanRun = function(item) return not IsValid(item.entity) and IsValid(item.player) end,
+		OnRun = function(item) return med.ImplantTerminalChip(item.player, item) end
+	}
 end

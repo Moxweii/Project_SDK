@@ -62,19 +62,22 @@ end
 
 -- Helix обычно синхронизирует всю таблицу GetData владельцу при входе.
 function PLUGIN:FilterCharacterSyncData(_, payload)
-	if not payload.data or payload.data.medical == nil then return end
+	if not payload.data or (payload.data.medical == nil and payload.data.scavJournal == nil) then return end
 	local filtered = {}
 	for key, value in pairs(payload.data) do
-		if key ~= "medical" then filtered[key] = value end
+		if key ~= "medical" and key ~= "scavJournal" then filtered[key] = value end
 	end
 	payload.data = filtered
 end
 
-local function carriesDosimeter(items)
+local function devicesIn(items)
+	local dosimeter, devices = false, 0
 	for _, item in pairs(items) do
-		if item.uniqueID == "scav_dosimeter" then return true end
+		if item.uniqueID == "scav_dosimeter" then dosimeter = true end
+		if item.uniqueID == "scav_tonometer" then devices = bit.bor(devices, 1) end
+		if item.uniqueID == "scav_pda" then devices = bit.bor(devices, 2) end
 	end
-	return false
+	return dosimeter, devices
 end
 
 local empty = {}
@@ -84,12 +87,12 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 	local signal = visual and med.signals.none or med.ChipSignal(status, now, id)
 	local inventory = not visual and viewer:GetCharacter():GetInventory()
 	local items = inventory and inventory:GetItems() or empty
-	local dosimeter = not visual and carriesDosimeter(items)
+	local dosimeter, devices = devicesIn(items)
 	local mask = 0
 	if sent.id ~= id or sent.visual ~= visual or sent.signal ~= signal or sent.dosimeter ~= dosimeter
-		or sent.race ~= profile.index then
+		or sent.race ~= profile.index or sent.devices ~= devices then
 		table.Empty(sent)
-		sent.id, sent.visual, sent.signal, sent.dosimeter, sent.race = id, visual, signal, dosimeter, profile.index
+		sent.id, sent.visual, sent.signal, sent.dosimeter, sent.race, sent.devices = id, visual, signal, dosimeter, profile.index, devices
 	end
 	if not visual then
 		local symptoms = med.SymptomMask(state, owner and viewer:GetLocalVar("stm", 100) or 100)
@@ -103,7 +106,8 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 			local group = med.telemetryGroups[key]
 			if (not group or med.DisplayMode(signal, group, dosimeter) == "numeric")
 				and ((key ~= "motion" and key ~= "load") or owner)
-				and (key ~= "instinct" or owner and #profile.panels > 0) then
+				and (key ~= "instinct" or owner and #profile.panels > 0)
+				and (not med.terminal or (key ~= "sys" and key ~= "dia") or med.HasTerminalDevice(sent, "tonometer")) then
 				local value = math.Clamp(math.Round(derived[key] or state[key]), 0, 2 ^ field[2] - 1)
 				if value ~= sent[i] then
 					sent[i] = value
@@ -132,6 +136,7 @@ local function writeDelta(target, sent, mask, observing)
 	net.WriteUInt(sent.signal, 2)
 	net.WriteBool(sent.dosimeter)
 	net.WriteUInt(sent.race, 1)
+	if med.terminal then net.WriteUInt(sent.devices, 2) end
 	net.WriteUInt(mask, maskSize)
 	for i, field in ipairs(med.fields) do
 		if bit.band(mask, bit.lshift(1, i - 1)) ~= 0 then net.WriteUInt(sent[i], field[2]) end
@@ -151,6 +156,7 @@ end
 local function diagnostic(client, target, char)
 	local allowed = hook.Run("ScavHUDCanDiagnose", client, target)
 	if allowed ~= nil then return allowed == true end
+	if med.ScanAuthorized then return med.ScanAuthorized(client, target) end
 	if char:GetAttribute("medical", 0) >= 35 then return true end
 	local inv = char:GetInventory()
 	return inv and not not inv:HasItem("scav_medscanner")
@@ -198,6 +204,9 @@ local function updateAction(client, state, now)
 	-- Предмет списывается только после повторной проверки владения, дистанции и состояния раны.
 	action.item:Remove()
 	action.treatment.apply(health, part, now)
+	if med.RecordTerminalEvent then
+		med.RecordTerminalEvent(action.target:GetCharacter(), action.item.uniqueID == "scav_tourniquet" and "tourniquet" or "treatment", action.part)
+	end
 	action.character:UpdateAttrib("medical", action.target == client and 0.1 or 0.25)
 	if action.treatment.engineHealth then
 		action.target:SetHealth(math.min(action.target:GetMaxHealth(), action.target:Health() + action.treatment.engineHealth))
@@ -208,6 +217,7 @@ end
 
 function med.BeginTreatment(client, target, item, partIndex)
 	if not active then return end
+	if med.Scanning and (med.Scanning(client) or med.Scanning(target)) then return end
 	if med.ExtractionBusy and (med.ExtractionBusy(client) or med.ExtractionBusy(target)) then return end
 	local state = session(client)
 	local now = CurTime()
@@ -300,20 +310,31 @@ function PLUGIN:PostEntityTakeDamage(client, damage, applied)
 			if offset.x < -11 and math.abs(offset.y) < 14 and offset.z >= 18 and offset.z <= 43 then part = "tail" end
 		end
 	end
+	local kind = "blunt"
 	if damage:IsDamageType(DMG_RADIATION) then
+		kind, part = "radiation", nil
 		health.dose = math.min(20000000, health.dose + amount * 8500)
 	elseif damage:IsDamageType(DMG_FALL) then
+		kind, part = "fall", "l_leg"
 		med.Hurt(health, "l_leg", amount * 0.75, "fall")
 		med.Hurt(health, "r_leg", amount * 0.75, "fall")
 	elseif damage:IsDamageType(DMG_BLAST) then
+		kind, part = "blast", "chest"
 		med.Hurt(health, "chest", amount, "blast")
 		med.Hurt(health, "stomach", amount * 0.5, "blast")
 	elseif damage:IsDamageType(DMG_BURN) or damage:IsDamageType(DMG_SLOWBURN) then
-		med.Hurt(health, part, amount, "burn")
+		kind = "burn"
+		med.Hurt(health, part, amount, kind)
 	elseif damage:IsBulletDamage() or damage:IsDamageType(DMG_SLASH) then
-		med.Hurt(health, part, amount, "penetrating")
+		kind = "penetrating"
+		med.Hurt(health, part, amount, kind)
 	else
 		med.Hurt(health, part, amount, "blunt")
+	end
+	if med.TerminalInjury then
+		med.TerminalInjury(client, character, kind, part, amount)
+		if kind == "fall" then med.TerminalInjury(client, character, kind, "r_leg", amount) end
+		if kind == "blast" then med.TerminalInjury(client, character, kind, "stomach", amount) end
 	end
 end
 
@@ -357,6 +378,7 @@ function PLUGIN:Think()
 	if now < nextUpdate then return end
 	nextUpdate = now + actionRate
 	if med.ExtractionTick then med.ExtractionTick(now) end
+	if med.TerminalServerTick then med.TerminalServerTick(now) end
 	for _, client in player.Iterator() do
 		local character = client:GetCharacter()
 		local state = session(client)
@@ -416,6 +438,7 @@ end
 
 function PLUGIN:PlayerDeath(client)
 	if med.CancelExtraction then med.CancelExtraction(client) end
+	if med.CancelScan then med.CancelScan(client) end
 	local health = med.Get(client:GetCharacter())
 	if health then health.dead, health.conscious, health.pulse, health.condition = 1, 0, 0, 0 end
 	local state = clients[client]
@@ -433,6 +456,7 @@ end
 
 function PLUGIN:PlayerLoadedCharacter(client)
 	if med.CancelExtraction then med.CancelExtraction(client) end
+	if med.CancelScan then med.CancelScan(client) end
 	local state = session(client)
 	clearAction(client, state)
 	table.Empty(state.own)
@@ -442,12 +466,14 @@ end
 
 function PLUGIN:PlayerDisconnected(client)
 	if med.CancelExtraction then med.CancelExtraction(client) end
+	if med.CancelScan then med.CancelScan(client) end
 	clients[client], hits[client] = nil, nil
 end
 
 function PLUGIN:OnUnload()
 	active = false
 	if med.CloseExtractions then med.CloseExtractions() end
+	if med.CloseTerminalScans then med.CloseTerminalScans() end
 	for client, state in pairs(clients) do clearAction(client, state) end
 	table.Empty(clients)
 	table.Empty(hits)

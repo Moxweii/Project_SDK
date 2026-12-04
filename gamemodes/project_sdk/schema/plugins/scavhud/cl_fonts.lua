@@ -31,3 +31,11 @@ function med.Key()
 end
 
 med.UpdateFonts()
+
+option("scavhudMinimum", ix.type.bool, false)
+option("scavhudContrast", ix.type.bool, false)
+option("scavhudOpacity", ix.type.number, 1, {min = 0.4, max = 1, decimals = 2})
+option("scavhudHum", ix.type.bool, false)
+local anchor = {min = -1, max = 1, decimals = 4, hidden = function() return true end}
+option("scavhudAnchorX", ix.type.number, -1, table.Copy(anchor))
+option("scavhudAnchorY", ix.type.number, -1, anchor)

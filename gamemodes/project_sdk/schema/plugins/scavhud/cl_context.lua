@@ -49,10 +49,11 @@ end
 local function toggle(parent, key, value, set, allowed)
 	local row = addRow(parent, key)
 	local caption = row.caption
+	local checked, unchecked = "[X] " .. caption, "[ ] " .. caption
 	function row:Think()
 		local reason = allowed and allowed()
 		self:SetEnabled(not reason)
-		self.caption = (value() and "[X] " or "[ ] ") .. caption
+		self.caption = value() and checked or unchecked
 		self:SetTooltip(reason or caption)
 	end
 	row.DoClick = function() set(not value()) end
@@ -212,6 +213,16 @@ local function hud(parent)
 	option(panel, "optScavhudSounds", "scavhudSounds", true)
 	option(panel, "optScavhudShowECG", "scavhudShowECG", true)
 	slider(panel, "optScavhudScale", "scavhudScale", 1, ui.minScale, ui.maxScale, 0.05)
+	if med.EditHUD then
+		option(panel, "optScavhudMinimum", "scavhudMinimum", false)
+		option(panel, "optScavhudContrast", "scavhudContrast", false)
+		option(panel, "optScavhudHum", "scavhudHum", false)
+		slider(panel, "optScavhudOpacity", "scavhudOpacity", 1, 0.4, 1, 0.05)
+		addRow(panel, "scavDeviceMove").DoClick = function()
+			med.CloseContext()
+			med.EditHUD()
+		end
+	end
 end
 
 function med.CloseContext()
