@@ -17,6 +17,8 @@ menu_images=("$menu_source/factory.jpg" "$menu_source/square.jpg" "$menu_source/
 portraits_source="$repo_root/materials/project_sdk/characters"
 portraits=("$portraits_source/human.jpg" "$portraits_source/tailed.jpg")
 portraits_destination="$1/garrysmod/materials/project_sdk/characters"
+interface_vignette="$repo_root/materials/project_sdk/ui/vignette.png"
+interface_destination="$1/garrysmod/materials/project_sdk/ui"
 fonts_source="$repo_root/resource/fonts"
 menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt")
 fonts_destination="$1/garrysmod/resource/fonts"
@@ -40,14 +42,14 @@ for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_sch
     fi
 done
 
-for path in sh_plugin.lua cl_hud.lua cl_menu.lua sv_medical.lua sh_medical.lua sh_chips.lua cl_fonts.lua cl_theme.lua attributes/sh_medical.lua; do
+for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_inventory.lua sv_medical.lua sh_medical.lua sh_chips.lua cl_fonts.lua cl_theme.lua attributes/sh_medical.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/scavhud/$path" || ! -s "$schema_dir/schema/plugins/scavhud/$path" ]]; then
         printf 'Плагин ScavHUD неполный: %s.\n' "$path" >&2
         exit 1
     fi
 done
 
-for image in "${menu_images[@]}" "${portraits[@]}"; do
+for image in "${menu_images[@]}" "${portraits[@]}" "$interface_vignette"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then
         printf 'Иллюстрация меню отсутствует, недоступна или пуста: %s\n' "$image" >&2
         exit 1
@@ -67,13 +69,14 @@ if [[ ! -r "$intro_audio" || ! -s "$intro_audio" ]]; then
 fi
 
 mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$portraits_destination" \
-    "$fonts_destination" "$audio_destination"
+    "$interface_destination" "$fonts_destination" "$audio_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
     "$destination/project_sdk/"
 cp -- "${menu_images[@]}" "$menu_materials/"
 cp -- "${portraits[@]}" "$portraits_destination/"
+cp -- "$interface_vignette" "$interface_destination/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
 

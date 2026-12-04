@@ -2,6 +2,11 @@ Schema.name = "Project SDK"
 Schema.description = "Нижнелесогравийск · Алтайский край, 2014 год"
 
 ix.option.SetDefault("language", "russian")
+ix.currency.Set("₽", "рубль", "рубли", ix.currency.model)
+
+function ix.currency.Get(amount)
+	return tostring(amount) .. " " .. ix.currency.symbol
+end
 
 ix.util.Include("sh_species.lua")
 ix.util.Include("sh_mainmenu.lua")

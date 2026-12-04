@@ -1,14 +1,18 @@
 local med = PLUGIN.medical
 med.colors = {
 	background = Color(13, 16, 14), dim = Color(13, 16, 14), glass = Color(19, 23, 19, 248),
-	line = Color(56, 64, 53), muted = Color(152, 159, 144), light = Color(210, 216, 198),
+	line = Color(62, 70, 65), muted = Color(174, 184, 177), light = Color(235, 238, 230),
 	green = Color(157, 177, 139), amber = Color(207, 165, 111), blue = Color(148, 173, 183),
 	critical = Color(218, 121, 104), radiation = Color(190, 185, 122), track = Color(41, 47, 39),
-	damage = Color(52, 31, 29), bruised = Color(51, 42, 32), world = Color(13, 16, 15, 219),
+	damage = Color(52, 31, 29), bruised = Color(51, 42, 32), world = Color(15, 19, 20, 198),
 	row = Color(23, 27, 24), rowAlt = Color(29, 34, 30), inset = Color(29, 34, 29),
 	bezel = Color(20, 23, 20, 250), edge = Color(79, 84, 72),
 	paper = Color(221, 207, 188), ash = Color(183, 166, 152), soot = Color(26, 23, 22, 234),
-	seam = Color(111, 92, 82), dried = Color(210, 134, 117), shadow = Color(12, 10, 9, 225)
+	seam = Color(111, 92, 82), dried = Color(210, 134, 117), shadow = Color(12, 10, 9, 225),
+	tray = Color(26, 32, 34, 253), tile = Color(32, 39, 42), tileAlt = Color(37, 45, 47),
+	nav = Color(22, 27, 29, 250), navHover = Color(39, 48, 51), navSelected = Color(56, 64, 60),
+	steel = Color(125, 146, 154), copper = Color(202, 166, 112), slotEdge = Color(65, 77, 80),
+	darkWash = Color(3, 5, 6), lightWash = Color(150, 178, 191, 23)
 }
 local colors = med.colors
 local corner = {{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0}}
@@ -16,6 +20,7 @@ local gradientDown = Material("vgui/gradient-d")
 local gradientUp = Material("vgui/gradient-u")
 local gradientRight = Material("vgui/gradient-r")
 local gradientLeft = Material("vgui/gradient-l")
+local worldVignette = Material("project_sdk/ui/vignette.png", "smooth")
 local glitchAt, glitchEnd, glitchHeight = 0, 0, 0.5
 local sounds = {open = "buttons/button15.wav", hover = "buttons/lightswitch2.wav",
 	alarm = "buttons/blip1.wav", tick = "player/geiger1.wav",
@@ -102,7 +107,7 @@ function med.Frame(x, y, w, h, detailed, accent)
 	cut(x + 3, y + 3, w - 7, h - 7, 5)
 end
 
-function med.Header(label, x, y, w, h)
+function med.Header(label, x, y, w, h, font)
 	if w <= 0 or h <= 0 then return end
 	local accent = med.Accent()
 	surface.SetDrawColor(colors.inset)
@@ -111,7 +116,32 @@ function med.Header(label, x, y, w, h)
 	surface.DrawRect(x, y + h - 1, w, 1)
 	surface.SetDrawColor(accent)
 	surface.DrawRect(x, y + 3, 2, math.max(1, h - 7))
-	draw.SimpleText(label, med.font.small, x + 9, y + h / 2, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(label, font or med.font.uiBold, x + 11, y + h / 2, colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
+function med.InventorySurface(w, h)
+	surface.SetDrawColor(colors.tray)
+	surface.DrawRect(0, 0, w, h)
+	surface.SetDrawColor(colors.lightWash)
+	gradient(gradientUp, 1, 1, w - 2, math.min(h - 2, 112))
+	surface.SetDrawColor(colors.slotEdge)
+	surface.DrawOutlinedRect(0, 0, w, h)
+end
+
+function med.InventoryIconSurface(w, h, tone, hovered)
+	surface.SetDrawColor(hovered and colors.navHover or colors.tile)
+	surface.DrawRect(1, 1, w - 2, h - 2)
+	surface.SetDrawColor(tone.r, tone.g, tone.b, hovered and 68 or 39)
+	gradient(gradientUp, 2, 2, w - 4, h - 4)
+end
+
+function med.InventoryIconCaption(w, h, tone, hovered)
+	surface.SetDrawColor(colors.darkWash.r, colors.darkWash.g, colors.darkWash.b, 219)
+	gradient(gradientDown, 1, h * 0.53, w - 2, h * 0.47 - 1)
+	surface.SetDrawColor(hovered and tone or colors.slotEdge)
+	surface.DrawOutlinedRect(1, 1, w - 2, h - 2)
+	surface.SetDrawColor(tone)
+	surface.DrawRect(2, 2, math.min(18, w - 4), 2)
 end
 
 function med.BodyPart(w, h, fill, border, active)
@@ -158,22 +188,43 @@ if skin.Colours.Tree then skin.Colours.Tree.Normal = colors.light end
 if skin.Colours.ListView then skin.Colours.ListView.Normal = colors.light end
 
 function skin:PaintMenuBackground(panel, w, h, alpha)
-	if not ix.option.Get("cheapBlur", false) then ix.util.DrawBlur(panel, math.max(1, (alpha or 1) * 5)) end
+	if not ix.option.Get("cheapBlur", false) then ix.util.DrawBlur(panel, math.max(2, (alpha or 1) * 6)) end
 	surface.SetDrawColor(colors.world)
 	surface.DrawRect(0, 0, w, h)
-	med.Texture(0, 0, w, h, true)
+	if worldVignette:IsError() then
+		med.Vignette(0, 0, w, h, colors.darkWash, 215)
+	else
+		surface.SetDrawColor(0, 0, 0, 216)
+		gradient(worldVignette, 0, 0, w, h)
+	end
 end
 
 function skin:DrawImportantBackground(x, y, w, h)
 	med.Frame(x, y, w, h, false)
 end
 
+function skin:PaintFrame(panel)
+	if not panel.wagtailInventory then return helix.PaintFrame(self, panel) end
+	local w, h = panel:GetSize()
+	med.InventorySurface(w, h)
+	surface.SetDrawColor(panel.bHighlighted and colors.navSelected or colors.nav)
+	surface.DrawRect(1, 1, w - 2, 22)
+	surface.SetDrawColor(panel.bHighlighted and colors.copper or colors.slotEdge)
+	surface.DrawRect(1, 23, w - 2, 1)
+end
+
 function skin:PaintInventorySlot(panel, w, h)
 	local hovered = panel:IsHovered()
-	surface.SetDrawColor(hovered and colors.track or colors.dim)
-	surface.DrawRect(0, 0, w, h)
-	surface.SetDrawColor(hovered and med.Accent() or colors.line)
+	local alternate = ((panel.gridX or 0) + (panel.gridY or 0)) % 2 == 0
+	surface.SetDrawColor(hovered and colors.navHover or alternate and colors.tile or colors.tileAlt)
+	surface.DrawRect(1, 1, w - 2, h - 2)
+	surface.SetDrawColor(hovered and colors.steel or colors.slotEdge)
 	surface.DrawOutlinedRect(0, 0, w, h)
+	if w >= 34 and h >= 34 then
+		local x, y = math.floor(w / 2), math.floor(h / 2)
+		surface.DrawLine(x - 2, y, x + 2, y)
+		surface.DrawLine(x, y - 2, x, y + 2)
+	end
 end
 
 function skin:PaintListView(panel, w, h)

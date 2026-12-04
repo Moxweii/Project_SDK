@@ -2,12 +2,12 @@ local med = PLUGIN.medical
 local colors, fonts = med.colors, med.font
 local centralWidth, centralHeight = 220, 284
 local wounds = {"scavBruise", "scavFracture", "scavBurn", "scavBandaged", "scavSplinted", "scavTourniquet"}
-local tabTitles = {inv = "inventory", you = "scavFile", scoreboard = "players", scavMedical = "scavTitle"}
+local tabTitles = {inv = "scavInventory", you = "scavFile", scoreboard = "players", scavMedical = "scavTitle"}
 local function line(parent, phrase, height)
 	local label = parent:Add("DLabel")
 	label:Dock(TOP)
 	label:SetTall(height)
-	label:SetFont(fonts.small)
+	label:SetFont(fonts.ui)
 	label:SetTextColor(colors.light)
 	label:SetText(phrase)
 	return label
@@ -24,7 +24,7 @@ end
 local function button(parent, text, callback)
 	local control = parent:Add("DButton")
 	control:SetText(text)
-	control:SetFont(fonts.small)
+	control:SetFont(fonts.ui)
 	control:SetTextColor(colors.light)
 	control:SetTall(math.max(30, math.Round(39 * med.scale)))
 	control.DoClick = callback
@@ -111,8 +111,8 @@ local function buildExam(parent, target)
 			surface.DrawRect(0, y, w, rowHeight - 1)
 			local labelY = w < entry.width and y + rowHeight * 0.26 or y + rowHeight / 2
 			local valueY = w < entry.width and y + rowHeight * 0.73 or labelY
-			draw.SimpleText(entry.label, fonts.small, 5, labelY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-			draw.SimpleText(entry.value, fonts.small, w - 5, valueY, entry.tone or colors.light,
+			draw.SimpleText(entry.label, fonts.uiSmall, 8, labelY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(entry.value, fonts.uiSmall, w - 8, valueY, entry.tone or colors.light,
 				TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 		end
 	end
@@ -196,13 +196,14 @@ local function buildExam(parent, target)
 			trace:SetVisible(showTrace)
 			trace:SetTall(math.max(38, math.Round(58 * med.scale)))
 			readout.rows = med.VitalRows(state, not target and LocalPlayer())
-			surface.SetFont(fonts.small)
-			local rowHeight = math.max(17, math.Round(23 * med.scale))
+			surface.SetFont(fonts.uiSmall)
+			local _, textHeight = surface.GetTextSize("А")
+			local rowHeight = math.max(textHeight + 4, math.Round(24 * med.scale))
 			for _, entry in ipairs(readout.rows) do
 				entry.label, entry.value, entry.tone = L(entry[1]), entry[2], entry[3]
 				entry.width = surface.GetTextSize(entry.label) + surface.GetTextSize(entry.value) + 16
 				if readout:GetWide() > 0 and readout:GetWide() < entry.width then
-					rowHeight = math.max(rowHeight, math.Round(32 * med.scale))
+					rowHeight = math.max(rowHeight, textHeight * 2 + 3)
 				end
 			end
 			readout.rowHeight = rowHeight
@@ -324,40 +325,46 @@ end
 
 local function stylesForMenu(menu)
 	menu:SetSkin("scavhud")
-	local function styleTab(control)
+	local function styleTab(control, fallback)
 		if control.scavStyled then return end
 		control.scavStyled = true
 		local label = control:GetText()
-		control:SetFont(fonts.small)
-		control:SetText("", true)
-		control:SetTall(math.max(34, math.Round(50 * med.scale)))
+		if not label or label == "" then
+			label = L(fallback or control.name or "return")
+			control:SetText(label, true)
+		end
+		control:SetFont(fonts.uiBold)
+		if not control.sectionParent then control:SetTall(math.max(34, math.Round(49 * med.scale))) end
 		control:SetTextColor(colors.light)
 		control.OnCursorEntered = function() med.Sound("hover", 0.055) end
 		control.OnCursorExited = function() end
-		function control:PaintBackground(w, h)
+		-- Рисуем заголовок вместе с кнопкой. Helix выводит навигацию через PaintManual.
+		function control:Paint(w, h)
 			local selected = self.GetSelected and self:GetSelected()
 			local hovered = self:IsHovered()
-			local accent = med.Accent()
+			local accent = colors.copper
+			surface.SetDrawColor(selected and colors.navSelected or hovered and colors.navHover or colors.nav)
+			surface.DrawRect(0, 0, w, h - 2)
+			surface.SetDrawColor(selected and accent or colors.line)
+			surface.DrawRect(0, h - 2, w, 1)
 			if selected then
-				surface.SetDrawColor(colors.track)
-				surface.DrawRect(0, 1, w, h - 2)
-				surface.SetDrawColor(accent)
-				surface.DrawRect(0, 1, 2, h - 2)
-				if not ix.option.Get("scavhudEffects", true) or math.floor(RealTime() * 2) % 2 == 0 then
-					draw.SimpleText(">", fonts.small, 8, h / 2, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-				end
-			else
-				surface.SetDrawColor(hovered and colors.track or colors.dim)
-				surface.DrawRect(0, 1, w, h - 2)
-				surface.SetDrawColor(colors.line)
-				surface.DrawRect(1, h - 2, w - 2, 1)
+				surface.DrawRect(0, 0, 3, h - 2)
+				surface.DrawLine(13, h / 2 - 3, 17, h / 2)
+				surface.DrawLine(17, h / 2, 13, h / 2 + 3)
 			end
-			draw.SimpleText(label, fonts.small, math.max(24, math.Round(34 * med.scale)), h / 2,
-				selected and accent or colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			local x = self.sectionParent and 35 or 27
+			local title = self:GetText()
+			draw.SimpleText(title and title ~= "" and title or label, fonts.uiBold, x, h / 2,
+				self:GetDisabled() and colors.muted or colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			return true
 		end
 	end
+	local footer = 0
 	for _, control in ipairs(menu.buttons:GetChildren()) do
-		if control.PaintBackground and control.DoClick then styleTab(control) end
+		if control.PaintBackground and control.DoClick then
+			footer = footer + 1
+			styleTab(control, footer == 1 and "return" or "characters")
+		end
 	end
 	for _, control in ipairs(menu.tabs.buttons) do styleTab(control) end
 	local started, paint = RealTime(), menu.PaintOver
@@ -379,7 +386,7 @@ end
 local function styleDirectory(container)
 	for _, control in ipairs(container:GetChildren()) do
 		if control:GetName() == "DTextEntry" then
-			control:SetFont(fonts.small)
+			control:SetFont(fonts.ui)
 			control:SetPlaceholderText(L("scavSearch"))
 		elseif control:GetName() == "DListView" then
 			control:SetDataHeight(math.max(26, math.Round(32 * med.scale)))
@@ -388,21 +395,24 @@ local function styleDirectory(container)
 			for i, column in ipairs(control.Columns) do
 				if titles[i] then
 					local title = L(titles[i])
-					column.Header:SetText("")
-					function column.Header:Paint(w, h) med.Header(title, 0, 0, w - 1, h) end
+					column.Header:SetText(title)
+					function column.Header:Paint(w, h)
+						med.Header(title, 0, 0, w - 1, h, fonts.uiSmall)
+						return true
+					end
 				end
 			end
 			local add = control.AddLine
 			function control:AddLine(...)
 				local row = add(self, ...)
-				for _, label in ipairs(row.Columns) do label:SetTextColor(colors.light); label:SetFont(fonts.small) end
+				for _, label in ipairs(row.Columns) do label:SetTextColor(colors.light); label:SetFont(fonts.uiSmall) end
 				local _, _, _, ping = ...
 				if #row.Columns >= 4 then row:SetSortValue(4, tonumber(ping) or 0) end
 				function row:Paint(w, h) derma.SkinHook("Paint", "ListViewLine", self, w, h) end
 				return row
 			end
 		elseif control:GetName() == "DLabel" then
-			control:SetFont(fonts.normal)
+			control:SetFont(fonts.ui)
 			control:SetTextColor(colors.light)
 		end
 	end
@@ -436,12 +446,12 @@ local function styleCharacter(container)
 		end
 	end
 
-	if IsValid(info.name) then info.name:SetFont(fonts.normal) end
-	if IsValid(info.description) then info.description:SetFont(fonts.small) end
+	if IsValid(info.name) then info.name:SetFont(fonts.uiTitle) end
+	if IsValid(info.description) then info.description:SetFont(fonts.ui) end
 	if IsValid(info.characterInfo) then
 		for _, row in ipairs(info.characterInfo:GetChildren()) do
 			for _, label in ipairs(row:GetChildren()) do
-				if label.SetFont then label:SetFont(fonts.small) end
+				if label.SetFont then label:SetFont(fonts.ui) end
 			end
 		end
 	end
@@ -449,7 +459,7 @@ local function styleCharacter(container)
 		for _, bar in ipairs(info.attributes:GetChildren()) do
 			if bar.bar and bar.GetMax then
 				bar.bar.Paint = function(_, w, h) med.Track(0, 0, w, h, bar:GetValue() / math.max(1, bar:GetMax()), med.Accent(), true) end
-				bar.label:SetFont(fonts.small)
+				bar.label:SetFont(fonts.ui)
 				bar.label:SetTextColor(colors.light)
 			end
 		end
@@ -472,22 +482,12 @@ function PLUGIN:MenuSubpanelCreated(name, container)
 	function container:Paint(w, h)
 		if paint then paint(self, w, h) end
 		med.Frame(0, 0, w, h, false)
-		med.Header(title, 8, 8, w - 16, math.max(20, math.Round(25 * med.scale)))
+		med.Header(title, 8, 8, w - 16, math.max(27, math.Round(31 * med.scale)))
 	end
-	container:DockPadding(12, math.max(37, math.Round(43 * med.scale)), 12, 12)
+	container:DockPadding(12, math.max(43, math.Round(49 * med.scale)), 12, 12)
 	if name == "scoreboard" then
 		styleDirectory(container)
 	elseif name == "you" then
 		styleCharacter(container)
-	elseif name == "inv" then
-		local weight = line(container, "", math.max(30, math.Round(33 * med.scale)))
-		weight:SetZPos(-10)
-		function weight:Think()
-			local now = RealTime()
-			if now < (self.nextWeight or 0) then return end
-			self.nextWeight = now + 0.6
-			local current, limit = med.Weight(LocalPlayer():GetCharacter())
-			self:SetText(L("scavKilos", current, limit))
-		end
 	end
 end

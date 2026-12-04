@@ -232,6 +232,7 @@ function PANEL:Move(newX, newY, givenInventory, bNoSend)
 
 	self:SetParent(givenInventory)
 	self:SetPos(x, y)
+	self:SetSize(self.gridW * iconSize, self.gridH * iconSize)
 
 	if (self.slots) then
 		for _, v in ipairs(self.slots) do
@@ -251,6 +252,8 @@ function PANEL:Move(newX, newY, givenInventory, bNoSend)
 			self.slots[#self.slots + 1] = slot
 		end
 	end
+
+	hook.Run("InventoryItemIconReady", givenInventory, self, self.itemTable)
 end
 
 function PANEL:PaintOver(width, height)
@@ -366,7 +369,12 @@ function PANEL:SetInventory(inventory, bFitParent)
 		local invWidth, invHeight = inventory:GetSize()
 		self.invID = inventory:GetID()
 
-		if (IsValid(ix.gui.inv1) and ix.gui.inv1.childPanels and inventory != LocalPlayer():GetCharacter():GetInventory()) then
+		local parent = self:GetParent()
+
+		if (IsValid(parent) and parent.GetInventoryIconSize) then
+			-- A scrolling inventory canvas paints its own frames and clips them to the viewport.
+			self:SetIconSize(parent:GetInventoryIconSize(invWidth))
+		elseif (IsValid(ix.gui.inv1) and ix.gui.inv1.childPanels and inventory != LocalPlayer():GetCharacter():GetInventory()) then
 			self:SetIconSize(ix.gui.inv1:GetIconSize())
 			self:SetPaintedManually(true)
 			self.bNoBackgroundBlur = true
@@ -400,6 +408,8 @@ function PANEL:SetInventory(inventory, bFitParent)
 				end
 			end
 		end
+
+		hook.Run("InventoryPanelReady", self, inventory)
 	end
 end
 
@@ -481,14 +491,19 @@ function PANEL:RebuildItems()
 	end
 end
 
+function PANEL:GetDropGrid(mouseX, mouseY, itemPanel)
+	local iconSize = self.iconSize
+	return math.ceil((mouseX - 4 - (itemPanel.gridW - 1) * iconSize / 2) / iconSize),
+		math.ceil((mouseY - self:GetPadding(2) - (itemPanel.gridH - 1) * iconSize / 2) / iconSize)
+end
+
 function PANEL:PaintDragPreview(width, height, mouseX, mouseY, itemPanel)
 	local iconSize = self.iconSize
 	local item = itemPanel:GetItemTable()
 
 	if (item) then
 		local inventory = ix.item.inventories[self.invID]
-		local dropX = math.ceil((mouseX - 4 - (itemPanel.gridW - 1) * 32) / iconSize)
-		local dropY = math.ceil((mouseY - self:GetPadding(2) - (itemPanel.gridH - 1) * 32) / iconSize)
+		local dropX, dropY = self:GetDropGrid(mouseX, mouseY, itemPanel)
 
 		local hoveredPanel = vgui.GetHoveredPanel()
 
@@ -544,15 +559,15 @@ function PANEL:PaintDragPreview(width, height, mouseX, mouseY, itemPanel)
 		end
 
 		::finish::
-		local previewColor = ColorAlpha(derma.GetColor(bEmpty and "Success" or "Error", self, Color(200, 0, 0)), 20)
-
+		local previewColor = derma.GetColor(bEmpty and "Success" or "Error", self, Color(200, 0, 0))
+		local x = (dropX - 1) * iconSize + 4
+		local y = (dropY - 1) * iconSize + self:GetPadding(2)
+		local w = itemPanel.gridW * iconSize
+		local h = itemPanel.gridH * iconSize
+		surface.SetDrawColor(previewColor.r, previewColor.g, previewColor.b, 40)
+		surface.DrawRect(x, y, w, h)
 		surface.SetDrawColor(previewColor)
-		surface.DrawRect(
-			(dropX - 1) * iconSize + 4,
-			(dropY - 1) * iconSize + self:GetPadding(2),
-			itemPanel:GetWide(),
-			itemPanel:GetTall()
-		)
+		surface.DrawOutlinedRect(x, y, w, h)
 	end
 end
 
@@ -707,6 +722,7 @@ function PANEL:AddIcon(model, x, y, w, h, skin)
 			end
 		end
 
+		hook.Run("InventoryItemIconReady", self, panel, itemTable)
 		return panel
 	end
 end
@@ -723,8 +739,7 @@ function PANEL:ReceiveDrop(panels, bDropped, menuIndex, x, y)
 		local inventory = ix.item.inventories[self.invID]
 
 		if (inventory and panel.OnDrop) then
-			local dropX = math.ceil((x - 4 - (panel.gridW - 1) * 32) / self.iconSize)
-			local dropY = math.ceil((y - self:GetPadding(2) - (panel.gridH - 1) * 32) / self.iconSize)
+			local dropX, dropY = self:GetDropGrid(x, y, panel)
 
 			panel:OnDrop(true, self, inventory, dropX, dropY)
 		end
@@ -747,13 +762,17 @@ hook.Add("CreateMenuButtons", "ixInventory", function(tabs)
 	tabs["inv"] = {
 		bDefault = true,
 		Create = function(info, container)
-			local canvas = container:Add("DTileLayout")
+			local canvas = hook.Run("CreateMenuInventoryCanvas", container)
+
+			if (!IsValid(canvas)) then
+				canvas = container:Add("DTileLayout")
+				canvas:Dock(FILL)
+			end
 			local canvasLayout = canvas.PerformLayout
 			canvas.PerformLayout = nil -- we'll layout after we add the panels instead of each time one is added
 			canvas:SetBorder(0)
 			canvas:SetSpaceX(2)
 			canvas:SetSpaceY(2)
-			canvas:Dock(FILL)
 
 			ix.gui.menuInventoryContainer = canvas
 
@@ -774,12 +793,12 @@ hook.Add("CreateMenuButtons", "ixInventory", function(tabs)
 			ix.gui.inv1 = panel
 
 			if (inventory and ix.option.Get("openBags", true)) then
-				for k, _ in inventory:Iter() do
-					if (!k.isBag) then
-						continue
-					end
+				for _, item in SortedPairs(inventory:GetItems(true)) do
+					local view = item.isBag and item.functions.View
 
-					k.functions.View.OnClick(k)
+					if (view and view.OnClick) then
+						view.OnClick(item)
+					end
 				end
 			end
 

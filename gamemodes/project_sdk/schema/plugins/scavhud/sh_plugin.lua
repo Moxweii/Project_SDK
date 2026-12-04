@@ -10,5 +10,9 @@ ix.util.Include("cl_fonts.lua")
 ix.util.Include("cl_theme.lua")
 ix.util.Include("cl_hud.lua")
 ix.util.Include("cl_menu.lua")
+ix.util.Include("cl_inventory.lua")
 
-if SERVER then resource.AddFile("resource/fonts/PressStart2P-Regular.ttf") end
+if SERVER then
+	resource.AddFile("resource/fonts/PressStart2P-Regular.ttf")
+	resource.AddFile("materials/project_sdk/ui/vignette.png")
+end
