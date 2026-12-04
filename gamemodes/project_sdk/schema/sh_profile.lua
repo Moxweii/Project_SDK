@@ -49,6 +49,7 @@ ix.char.RegisterVar("sdkBiometrics", {
 	OnDisplay = function(_, container, payload)
 		local row = container:Add("DPanel")
 		row:SetPaintBackground(false)
+		row:Dock(TOP)
 		row:SetTall(70)
 		local values = payload.sdkBiometrics or defaults()
 		payload:Set("sdkBiometrics", values)
@@ -76,9 +77,10 @@ ix.char.RegisterVar("sdkBiometrics", {
 			end
 		end
 		function row:PerformLayout(w, h)
-			local size = math.floor((w - 20) / 3)
+			local gap = math.min(10, math.floor(w / 8))
+			local size = math.max(1, math.floor((w - gap * 2) / 3))
 			for i, cell in ipairs(columns) do
-				cell:SetPos((i - 1) * (size + 10), 0)
+				cell:SetPos((i - 1) * (size + gap), 0)
 				cell:SetSize(size, h - 4)
 			end
 		end

@@ -26,31 +26,6 @@ option("scavhudMedKey", ix.type.array, tostring(KEY_H), {populate = function()
 	return keys
 end})
 
-med.font = {small = "ScavHUDSmall", normal = "ScavHUDNormal", header = "ScavHUDHeader",
-	big = "ScavHUDBig", field = "ScavHUDField", ui = "ScavHUDInterface", uiSmall = "ScavHUDInterfaceSmall",
-	uiBold = "ScavHUDInterfaceBold", uiTitle = "ScavHUDInterfaceTitle"}
-local sizes = {small = 12, normal = 16, header = 22, big = 32}
-local interfaceFonts = {ui = {17, 500, 13}, uiSmall = {14, 500, 12}, uiBold = {18, 700, 14}, uiTitle = {24, 700, 17}}
-local fontScale
-
-function med.UpdateFonts()
-	local scale = math.Clamp(ScrH() / 1080 * ix.option.Get("scavhudScale", 1), 0.45, 2)
-	med.scale = scale
-	if scale == fontScale then return end
-	fontScale = scale
-	local font = file.Exists("resource/fonts/PressStart2P-Regular.ttf", "GAME") and "Press Start 2P" or "Lucida Console"
-	for role, size in pairs(sizes) do
-		surface.CreateFont(med.font[role], {font = font, size = math.max(8, math.Round(scale * size)),
-			antialias = false, extended = true, weight = 400})
-	end
-	for role, spec in pairs(interfaceFonts) do
-		surface.CreateFont(med.font[role], {font = "Roboto", size = math.max(spec[3], math.Round(scale * spec[1])),
-			weight = spec[2], extended = true, antialias = true})
-	end
-	surface.CreateFont(med.font.field, {font = "Georgia", size = math.max(12, math.Round(scale * 17)),
-		weight = 600, italic = true, antialias = true, extended = true})
-end
-
 function med.Key()
 	return tonumber(ix.option.Get("scavhudMedKey", tostring(KEY_H))) or KEY_H
 end

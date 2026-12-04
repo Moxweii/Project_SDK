@@ -1,6 +1,6 @@
 local med = PLUGIN.medical
-local colors, fonts = med.colors, med.font
-local centralWidth, centralHeight = 220, 284
+local theme = med.theme
+local colors, fonts, ui = theme.colors, theme.fonts, theme.menu
 local wounds = {"scavBruise", "scavFracture", "scavBurn", "scavBandaged", "scavSplinted", "scavTourniquet"}
 local tabTitles = {inv = "scavInventory", you = "scavFile", scoreboard = "players", scavMedical = "scavTitle"}
 local function line(parent, phrase, height)
@@ -14,8 +14,8 @@ local function line(parent, phrase, height)
 end
 
 local function heading(parent, key)
-	local label = line(parent, "", math.max(24, math.Round(34 * med.scale)))
-	label:DockMargin(0, 0, 0, 9)
+	local label = line(parent, "", math.max(ui.capMin, math.Round(ui.cap * med.scale)))
+	label:DockMargin(0, 0, 0, ui.capGap)
 	local text = L(key)
 	function label:Paint(w, h) med.Header(text, 0, 0, w, h) end
 	return label
@@ -26,14 +26,14 @@ local function button(parent, text, callback)
 	control:SetText(text)
 	control:SetFont(fonts.ui)
 	control:SetTextColor(colors.light)
-	control:SetTall(math.max(30, math.Round(39 * med.scale)))
+	control:SetTall(math.max(ui.buttonMin, math.Round(ui.button * med.scale)))
 	control.DoClick = callback
 	return control
 end
 
 local function scanOpening(panel, started)
 	if not ix.option.Get("scavhudEffects", true) or ix.option.Get("disableAnimations", false) then return end
-	local progress = math.Clamp((RealTime() - started) / 0.25, 0, 1)
+	local progress = math.Clamp((RealTime() - started) / theme.effects.openDuration, 0, 1)
 	if progress >= 1 then return end
 	local w, h = panel:GetSize()
 	local open = math.max(1, h * progress * progress * 0.5)
@@ -55,7 +55,7 @@ local function apply(target, id, index)
 	net.Start(med.channels.treat)
 	net.WriteEntity(target or LocalPlayer())
 	net.WriteUInt(id, 32)
-	net.WriteUInt(index, 3)
+	net.WriteUInt(index, 4)
 	net.SendToServer()
 end
 
@@ -63,19 +63,19 @@ local function buildExam(parent, target)
 	local exam = parent:Add("DPanel")
 	exam:Dock(FILL)
 	exam:SetPaintBackground(false)
-	local footer = line(exam, L("scavUnavailable"), 28)
+	local footer = line(exam, L("scavUnavailable"), ui.footer)
 	footer:Dock(BOTTOM)
 	footer:DockMargin(8, 8, 8, 0)
 
 	local left = exam:Add("DPanel")
 	left:Dock(LEFT)
-	left:DockPadding(10, 10, 10, 10)
+	left:DockPadding(ui.padding, ui.padding, ui.padding, ui.padding)
 	local right = exam:Add("DPanel")
 	right:Dock(RIGHT)
-	right:DockPadding(10, 10, 10, 10)
+	right:DockPadding(ui.padding, ui.padding, ui.padding, ui.padding)
 	local center = exam:Add("DPanel")
 	center:Dock(FILL)
-	center:DockMargin(8, 0, 8, 0)
+	center:DockMargin(ui.panelGap, 0, ui.panelGap, 0)
 	function left:Paint(w, h) med.Frame(0, 0, w, h, false) end
 	right.Paint = left.Paint
 	function center:Paint(w, h) med.Frame(0, 0, w, h, true) end
@@ -89,18 +89,18 @@ local function buildExam(parent, target)
 	end
 	local detailsScroll = left:Add("DScrollPanel")
 	detailsScroll:Dock(FILL)
-	local details = line(detailsScroll, "", 100)
+	local details = line(detailsScroll, "", ui.detailMin)
 	details:SetWrap(true)
 	details:SetAutoStretchVertical(true)
 	details:SetContentAlignment(7)
-	details:DockMargin(0, 0, 0, 12)
+	details:DockMargin(0, 0, 0, ui.detailGap)
 	local monitor = detailsScroll:Add("DPanel")
 	monitor:Dock(TOP)
 	monitor:SetPaintBackground(false)
 	heading(monitor, "scavVitals")
 	local trace = monitor:Add("DPanel")
 	trace:Dock(TOP)
-	trace:DockMargin(0, 0, 0, 8)
+	trace:DockMargin(0, 0, 0, ui.traceGap)
 	local traceTitle, flatline = L("scavEKG"), L("scavAsystole")
 	function trace:Paint(w, h)
 		if self.patient then med.PaintECG(0, 0, w, h, self.patient, traceTitle, flatline) end
@@ -116,8 +116,11 @@ local function buildExam(parent, target)
 			surface.DrawRect(0, y, w, rowHeight - 1)
 			local labelY = w < entry.width and y + rowHeight * 0.26 or y + rowHeight / 2
 			local valueY = w < entry.width and y + rowHeight * 0.73 or labelY
-			draw.SimpleText(entry.label, fonts.uiSmall, 8, labelY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-			draw.SimpleText(entry.value, fonts.uiSmall, w - 8, valueY, entry.tone or colors.light,
+			draw.SimpleText(entry.label, fonts.uiSmall, ui.statsPad, labelY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			local drift = entry.tone == colors.critical and entry.value == readout.error
+				and ix.option.Get("scavhudEffects", true) and math.sin(RealTime() * theme.effects.errorFrequency)
+				* theme.effects.errorDrift or 0
+			draw.SimpleText(entry.value, fonts.uiSmall, w - ui.statsPad + drift, valueY, entry.tone or colors.light,
 				TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 		end
 	end
@@ -125,6 +128,7 @@ local function buildExam(parent, target)
 	list:Dock(FILL)
 
 	local parts, selected, state = {}, 2
+	local profile = med.Race(target and "human" or med.CharacterRace(LocalPlayer():GetCharacter()).id)
 	local nextUpdate, oldSignature = 0, nil
 	for i, definition in ipairs(med.parts) do
 		local interactive = center:Add("DButton")
@@ -133,34 +137,37 @@ local function buildExam(parent, target)
 		interactive.DoClick = function() selected, nextUpdate = i, 0 end
 		function interactive:Paint(w, h)
 			local part = state and state.parts[definition.id]
-			local warning = part and (part.bleed > 0 or part.fracture or part.burn or part.bruise or (part.hp and part.hp < 90))
-			local critical = part and (part.bleed == 2 or (part.hp and part.hp < 30))
-			local tone = critical and colors.critical or warning and colors.amber or state and med.Accent() or colors.muted
+			local warning = part and (part.bleed > 0 or part.fracture or part.burn or part.bruise or (part.hp and part.hp < 90) or (part.severity or 0) > 0)
+			local critical = part and (part.bleed == 2 or (part.hp and part.hp < 30) or part.severity == 2)
+			local tone = critical and colors.critical or warning and colors.amber or state and med.Accent(state.race) or colors.muted
 			local active = selected == i or self:IsHovered()
-			med.BodyPart(w, h, critical and colors.damage or warning and colors.bruised or colors.track, tone, active)
+			med.BodyPart(w, h, critical and colors.damage or warning and colors.bruised or colors.track, tone, active, definition.silhouette)
 			if not part then return end
 			if part.bleed > 0 then
-				draw.SimpleText("!", fonts.normal, w / 2, h * 0.26, colors.critical, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				theme.DrawIcon("warning", w / 2, h * 0.26, colors.critical)
 			end
 			if part.fracture then
-				draw.SimpleText("X", fonts.small, w / 2, h * 0.50, colors.amber, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				theme.DrawIcon("fracture", w / 2, h * 0.50, colors.amber)
 			end
 			if part.burn then
-				draw.SimpleText("^", fonts.small, w / 2, h * 0.75, colors.amber, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+				theme.DrawIcon("burn", w / 2, h * 0.75, colors.amber)
 			end
 		end
+		interactive:SetVisible(i <= #profile.parts)
 		parts[i] = interactive
 	end
 
 	function exam:PerformLayout(w)
-		left:SetWide(math.floor(w * 0.33))
-		right:SetWide(math.floor(w * 0.30))
+		left:SetWide(math.floor(w * ui.left))
+		right:SetWide(math.floor(w * ui.right))
 	end
 	function center:PerformLayout(w, h)
-		local size = math.max(0.1, math.min((w - 12) / centralWidth, (h - 12) / centralHeight))
+		local centralWidth, centralHeight = profile.silhouette.w, profile.silhouette.h
+		local size = math.max(0.1, math.min((w - ui.bodyGap) / centralWidth, (h - ui.bodyGap) / centralHeight))
 		local x, y = (w - centralWidth * size) / 2, (h - centralHeight * size) / 2
 		for i, definition in ipairs(med.parts) do
 			local control = parts[i]
+			control:SetVisible(i <= #profile.parts)
 			control:SetPos(math.Round(x + definition.x * size), math.Round(y + definition.y * size))
 			control:SetSize(math.Round(definition.w * size), math.Round(definition.h * size))
 		end
@@ -194,25 +201,43 @@ local function buildExam(parent, target)
 		if noWounds then labels[#labels + 1] = L("scavNoWounds") end
 		if not state.visual then
 			labels[#labels + 1] = ""
-			labels[#labels + 1] = L("scavPartHealth", part.hp)
+			if part.hp ~= nil then
+				labels[#labels + 1] = L("scavPartHealth", part.hp)
+			elseif part.severity ~= nil then
+				labels[#labels + 1] = L(part.severity == 2 and "scavPartCritical" or part.severity == 1 and "scavPartHurt" or "scavPartStable")
+			end
+			if state.instinct ~= nil then
+				local instinct = state.instinct == 2 and "scavInstinctStress" or state.instinct == 1 and "scavInstinctAlert" or "scavInstinctCalm"
+				labels[#labels + 1] = L("scavInstincts") .. " · " .. L(instinct)
+			end
+			if not target and state.signal ~= med.signals.ok then
+				local count = 0
+				for _, key in ipairs(med.symptoms) do
+					if med.HasSymptom(state, key) then
+						labels[#labels + 1], count = L(key), count + 1
+						if count == 3 then break end
+					end
+				end
+			end
 			local showTrace = ix.option.Get("scavhudShowECG", true)
 			trace.patient = showTrace and state or nil
 			trace:SetVisible(showTrace)
-			trace:SetTall(math.max(38, math.Round(58 * med.scale)))
+			trace:SetTall(math.max(ui.traceMin, math.Round(ui.trace * med.scale)))
 			readout.rows = med.VitalRows(state, not target and LocalPlayer())
+			readout.error = L("scavTelemetryError")
 			surface.SetFont(fonts.uiSmall)
 			local _, textHeight = surface.GetTextSize("А")
-			local rowHeight = math.max(textHeight + 4, math.Round(24 * med.scale))
+			local rowHeight = math.max(textHeight + 4, math.Round(ui.statsMax * med.scale))
 			for _, entry in ipairs(readout.rows) do
 				entry.label, entry.value, entry.tone = L(entry[1]), entry[2], entry[3]
-				entry.width = surface.GetTextSize(entry.label) + surface.GetTextSize(entry.value) + 16
+				entry.width = surface.GetTextSize(entry.label) + surface.GetTextSize(entry.value) + ui.readoutGap
 				if readout:GetWide() > 0 and readout:GetWide() < entry.width then
 					rowHeight = math.max(rowHeight, textHeight * 2 + 3)
 				end
 			end
 			readout.rowHeight = rowHeight
-			monitor:SetTall(math.max(24, math.Round(34 * med.scale)) + 9
-				+ (showTrace and trace:GetTall() + 8 or 0) + #readout.rows * readout.rowHeight)
+			monitor:SetTall(math.max(ui.capMin, math.Round(ui.cap * med.scale)) + ui.capGap
+				+ (showTrace and trace:GetTall() + ui.traceGap or 0) + #readout.rows * readout.rowHeight)
 		else
 			trace.patient = nil
 		end
@@ -255,7 +280,13 @@ local function buildExam(parent, target)
 		if now < nextUpdate then return end
 		nextUpdate = now + 0.35
 		state = dataFor(target)
-		local definition = med.parts[selected]
+		local race = state and med.Race(state.race) or profile
+		if race ~= profile then
+			profile = race
+			if not profile.parts[selected] then selected = 2 end
+			center:InvalidateLayout(true)
+		end
+		local definition = profile.parts[selected] or profile.parts[2]
 		local part = state and state.parts[definition.id]
 		updateDetails(definition, part)
 		updateSupplies(definition, part)
@@ -266,6 +297,7 @@ end
 function med.Open(target)
 	local client = LocalPlayer()
 	if not IsValid(client) or not client:GetCharacter() or IsValid(ix.gui.characterMenu) then return end
+	if med.CloseContext then med.CloseContext() end
 	if IsValid(med.window) then
 		local current = med.window.target
 		med.window:Close()
@@ -277,9 +309,9 @@ function med.Open(target)
 	frame:SetSkin("scavhud")
 	frame:SetTitle("")
 	frame:SetDraggable(false)
-	frame:SetSize(math.min(ScrW() * 0.92, 1300 * math.max(0.6, ScrH() / 1080)), math.min(ScrH() * 0.83, 720 * math.max(0.6, ScrH() / 1080)))
+	frame:SetSize(math.min(ScrW() * 0.92, ui.frameWidth * math.max(0.6, ScrH() / 1080)), math.min(ScrH() * 0.83, ui.frameHeight * math.max(0.6, ScrH() / 1080)))
 	frame:Center()
-	frame:DockPadding(16, 34, 16, 14)
+	frame:DockPadding(ui.frameMarginLeft, ui.frameMarginTop, ui.frameMarginLeft, ui.frameMargin)
 	frame:MakePopup()
 	function frame:Paint(w, h) med.Frame(0, 0, w, h, true) end
 	local start = RealTime()
@@ -322,6 +354,11 @@ function PLUGIN:CreateItemInteractionMenu(_, menu)
 end
 
 function PLUGIN:PlayerBindPress(client, bind, pressed)
+	if not IsValid(client) then return end
+	if bind == "+menu_context" or bind == "menu_context" then
+		if pressed and med.ToggleContext and med.ToggleContext() then return true end
+		return
+	end
 	if bind ~= "gm_showhelp" or not pressed or not client:GetCharacter() or IsValid(ix.gui.characterMenu) then return end
 	if IsValid(ix.gui.menu) then ix.gui.menu:Remove() else vgui.Create("ixMenu") end
 	return true
@@ -338,7 +375,7 @@ local function stylesForMenu(menu)
 			control:SetText(label, true)
 		end
 		control:SetFont(fonts.uiBold)
-		if not control.sectionParent then control:SetTall(math.max(34, math.Round(49 * med.scale))) end
+		if not control.sectionParent then control:SetTall(math.max(ui.navMin, math.Round(ui.navTall * med.scale))) end
 		control:SetTextColor(colors.light)
 		control.OnCursorEntered = function() med.Sound("hover", 0.055) end
 		control.OnCursorExited = function() end
@@ -352,11 +389,11 @@ local function stylesForMenu(menu)
 			surface.SetDrawColor(selected and accent or colors.line)
 			surface.DrawRect(0, h - 2, w, 1)
 			if selected then
-				surface.DrawRect(0, 0, 3, h - 2)
+				surface.DrawRect(0, 0, ui.navMarker, h - 2)
 				surface.DrawLine(13, h / 2 - 3, 17, h / 2)
 				surface.DrawLine(17, h / 2, 13, h / 2 + 3)
 			end
-			local x = self.sectionParent and 35 or 27
+			local x = self.sectionParent and ui.navSectionText or ui.navText
 			local title = self:GetText()
 			draw.SimpleText(title and title ~= "" and title or label, fonts.uiBold, x, h / 2,
 				self:GetDisabled() and colors.muted or colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -393,8 +430,8 @@ local function styleDirectory(container)
 			control:SetFont(fonts.ui)
 			control:SetPlaceholderText(L("scavSearch"))
 		elseif control:GetName() == "DListView" then
-			control:SetDataHeight(math.max(26, math.Round(32 * med.scale)))
-			control:SetHeaderHeight(math.max(27, math.Round(35 * med.scale)))
+			control:SetDataHeight(math.max(ui.rosterRowMin, math.Round(ui.rosterRow * med.scale)))
+			control:SetHeaderHeight(math.max(ui.rosterHeaderMin, math.Round(ui.rosterHeader * med.scale)))
 			local titles = {"scavPlayer", "scavDepartment", "scavJob", "scavPing"}
 			for i, column in ipairs(control.Columns) do
 				if titles[i] then
@@ -476,6 +513,9 @@ local function styleCharacter(container)
 		if RealTime() < (self.nextFormat or 0) then return end
 		self.nextFormat = RealTime() + 0.5
 		local state = med.Own()
+		if IsValid(info.time) then
+			info.time:SetVisible(state ~= nil and med.DisplayMode(state.signal, "time") == "numeric")
+		end
 		if state then self:SetText(med.ChipLabel(state)) end
 	end
 end
@@ -485,10 +525,9 @@ function PLUGIN:MenuSubpanelCreated(name, container)
 	local paint = container.Paint
 	function container:Paint(w, h)
 		if paint then paint(self, w, h) end
-		med.Frame(0, 0, w, h, false)
-		med.Header(title, 8, 8, w - 16, math.max(27, math.Round(31 * med.scale)))
+		theme.DrawPanel(0, 0, w, h, title)
 	end
-	container:DockPadding(12, math.max(43, math.Round(49 * med.scale)), 12, 12)
+	container:DockPadding(ui.layoutInset, math.max(ui.layoutTopMin, math.Round(ui.layoutTop * med.scale)), ui.layoutInset, ui.layoutInset)
 	if name == "scoreboard" then
 		styleDirectory(container)
 	elseif name == "you" then

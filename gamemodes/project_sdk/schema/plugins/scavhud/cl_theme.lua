@@ -1,4 +1,29 @@
 local med = PLUGIN.medical
+local Theme = {
+	frame = {cut = 7, inset = 3, innerCut = 5, header = 30, pad = 10, line = 1, bodyCut = 8},
+	effects = {gridSize = 12, gridAlpha = 8, scanStep = 2, scanAlpha = 11, scanFlicker = 4,
+		scanFrequency = 37, vignetteAlpha = 84, glitchMin = 8, glitchMax = 15, glitchDuration = 0.032,
+		openDuration = 0.25, extinguish = 216, errorDrift = 2, errorFrequency = 27,
+		painBase = 66, painSwing = 11, painFrequency = 5, blurAdd = 0.13, blurAmount = 0.19, blurFrame = 0.018},
+	hud = {monitorWidth = 278, monitorTall = 72, instinctTall = 92, noteWidth = 252, noteTall = 72,
+		inset = 11, noteInset = 17, noteHeader = 19, noteStart = 36, row = 17, minRow = 14,
+		margin = 24, minMargin = 12, toastGap = 24, toastRow = 19, marker = 23, tagY = 16,
+		ruleY = 29, barY = 41, barLabelY = 44, barX = 63, warningY = 61, instinctY = 81},
+	menu = {cap = 34, capMin = 24, capGap = 9, button = 39, buttonMin = 30,
+		bodyGap = 12, panelGap = 8, padding = 10, detailGap = 12, footer = 28, left = 0.33, right = 0.30,
+		navTall = 49, navMin = 34, navText = 27, navSectionText = 35, navMarker = 3,
+		frameWidth = 1300, frameHeight = 720, frameMargin = 14, headerTall = 31, headerMin = 27,
+		statsMin = 17, statsMax = 24, statsPad = 8, trace = 58, traceMin = 38, traceGap = 8,
+		readoutGap = 16, detailMin = 100, layoutInset = 12, layoutTop = 49, layoutTopMin = 43,
+		frameMarginLeft = 16, frameMarginTop = 34, bodyCorners = 2,
+		rosterRow = 32, rosterRowMin = 26, rosterHeader = 35, rosterHeaderMin = 27},
+	inventory = {gap = 10, pad = 11, header = 34, headerMin = 30, metric = 55, metricMin = 45,
+		tileMin = 46, tileMax = 88, gearWidth = 0.36, imageHeight = 0.52, gearRow = 49, gearRowMin = 38},
+	context = {width = 740, height = 625, inset = 15, gap = 9, header = 42, headerTop = 46, row = 37,
+		label = 23, slider = 9, sliderPadding = 7, column = 0.5, maxScale = 1.5, minScale = 0.7,
+		distanceMax = 100, distanceDefault = 50, shoulderMax = 30, confirmCash = 1000}
+}
+med.theme = Theme
 med.colors = {
 	background = Color(13, 16, 14), dim = Color(13, 16, 14), glass = Color(19, 23, 19, 248),
 	line = Color(62, 70, 65), muted = Color(174, 184, 177), light = Color(235, 238, 230),
@@ -12,9 +37,44 @@ med.colors = {
 	tray = Color(26, 32, 34, 253), tile = Color(32, 39, 42), tileAlt = Color(37, 45, 47),
 	nav = Color(22, 27, 29, 250), navHover = Color(39, 48, 51), navSelected = Color(56, 64, 60),
 	steel = Color(125, 146, 154), copper = Color(202, 166, 112), slotEdge = Color(65, 77, 80),
-	darkWash = Color(3, 5, 6), lightWash = Color(150, 178, 191, 23)
+	darkWash = Color(3, 5, 6), lightWash = Color(150, 178, 191, 23),
+	grid = Color(157, 177, 139, 8), blackout = Color(0, 0, 0, 247), faint = Color(0, 0, 0, 105),
+	human = Color(157, 177, 139), tailed = Color(158, 194, 198),
+	previewTop = Color(219, 224, 214), previewSide = Color(108, 132, 145)
 }
 local colors = med.colors
+Theme.colors = colors
+colors.bg, colors.main, colors.warn, colors.crit = colors.background, colors.green, colors.amber, colors.critical
+colors.rad, colors.info, colors.off = colors.radiation, colors.blue, colors.muted
+
+med.font = {small = "ScavHUDSmall", normal = "ScavHUDNormal", header = "ScavHUDHeader",
+	big = "ScavHUDBig", field = "ScavHUDField", ui = "ScavHUDInterface", uiSmall = "ScavHUDInterfaceSmall",
+	uiBold = "ScavHUDInterfaceBold", uiTitle = "ScavHUDInterfaceTitle"}
+local sizes = {small = 12, normal = 16, header = 22, big = 32}
+local interfaceFonts = {ui = {17, 500, 13}, uiSmall = {14, 500, 12}, uiBold = {18, 700, 14}, uiTitle = {24, 700, 17}}
+local fontScale
+
+function med.UpdateFonts()
+	local scale = math.Clamp(ScrH() / 1080 * ix.option.Get("scavhudScale", 1), 0.45, 2)
+	med.scale = scale
+	if scale == fontScale then return end
+	fontScale = scale
+	local font = file.Exists("resource/fonts/PressStart2P-Regular.ttf", "GAME") and "Press Start 2P" or "Lucida Console"
+	for role, size in pairs(sizes) do
+		surface.CreateFont(med.font[role], {font = font, size = math.max(8, math.Round(scale * size)),
+			antialias = false, extended = true, weight = 400})
+	end
+	for role, spec in pairs(interfaceFonts) do
+		surface.CreateFont(med.font[role], {font = "Roboto", size = math.max(spec[3], math.Round(scale * spec[1])),
+			weight = spec[2], extended = true, antialias = true})
+	end
+	surface.CreateFont(med.font.field, {font = "Georgia", size = math.max(12, math.Round(scale * 17)),
+		weight = 600, italic = true, antialias = true, extended = true})
+end
+
+Theme.fonts = med.font
+med.font.S12, med.font.M16, med.font.L22, med.font.XL32 = med.font.small, med.font.normal, med.font.header, med.font.big
+
 local corner = {{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0}}
 local gradientDown = Material("vgui/gradient-d")
 local gradientUp = Material("vgui/gradient-u")
@@ -26,8 +86,9 @@ local sounds = {open = "buttons/button15.wav", hover = "buttons/lightswitch2.wav
 	alarm = "buttons/blip1.wav", tick = "player/geiger1.wav",
 	head = "ambient/alarms/klaxon1.wav"}
 
-function med.Accent()
-	return colors[ix.option.Get("scavhudColor", "green")] or colors.green
+function med.Accent(race)
+	local selected = ix.option.Get("scavhudColor", "green")
+	return selected == "green" and colors[med.Race(race).accent] or colors[selected] or colors.main
 end
 
 function med.Sound(kind, volume)
@@ -72,19 +133,20 @@ end
 
 function med.Texture(x, y, w, h, crt)
 	local accent = med.Accent()
-	local cell = math.max(7, math.Round(12 * med.scale))
-	surface.SetDrawColor(accent.r, accent.g, accent.b, 8)
+	local fx = Theme.effects
+	local cell = math.max(7, math.Round(fx.gridSize * med.scale))
+	surface.SetDrawColor(accent.r, accent.g, accent.b, fx.gridAlpha)
 	for i = x + cell, x + w - 1, cell do surface.DrawLine(i, y, i, y + h) end
 	for i = y + cell, y + h - 1, cell do surface.DrawLine(x, i, x + w, i) end
 	if not crt or not ix.option.Get("scavhudEffects", true) then return end
 
 	local now = RealTime()
-	surface.SetDrawColor(0, 0, 0, 11 + math.floor(math.sin(now * 37) * 4))
-	local step = math.max(2, math.Round(2 * med.scale))
+	surface.SetDrawColor(0, 0, 0, fx.scanAlpha + math.floor(math.sin(now * fx.scanFrequency) * fx.scanFlicker))
+	local step = math.max(2, math.Round(fx.scanStep * med.scale))
 	for i = y + 1, y + h - 1, step do surface.DrawLine(x, i, x + w, i) end
-	med.Vignette(x, y, w, h, colors.dim, 84)
+	med.Vignette(x, y, w, h, colors.dim, fx.vignetteAlpha)
 	if now >= glitchAt then
-		glitchAt, glitchEnd, glitchHeight = now + math.Rand(8, 15), now + 0.032, math.Rand(0.19, 0.86)
+		glitchAt, glitchEnd, glitchHeight = now + math.Rand(fx.glitchMin, fx.glitchMax), now + fx.glitchDuration, math.Rand(0.19, 0.86)
 	end
 	if now < glitchEnd then
 		local line = math.Round(y + h * glitchHeight)
@@ -99,12 +161,13 @@ function med.Frame(x, y, w, h, detailed, accent)
 	if w <= 9 or h <= 9 then return end
 	accent = accent or med.Accent()
 	surface.SetDrawColor(colors.glass)
-	cut(x, y, w, h, 7, true)
+	cut(x, y, w, h, Theme.frame.cut, true)
 	if detailed then med.Texture(x + 4, y + 4, w - 8, h - 8, true) end
 	surface.SetDrawColor(accent.r, accent.g, accent.b, 111)
-	cut(x, y, w - 1, h - 1, 7)
+	cut(x, y, w - Theme.frame.line, h - Theme.frame.line, Theme.frame.cut)
 	surface.SetDrawColor(colors.line)
-	cut(x + 3, y + 3, w - 7, h - 7, 5)
+	local inset = Theme.frame.inset
+	cut(x + inset, y + inset, w - inset * 2 - 1, h - inset * 2 - 1, Theme.frame.innerCut)
 end
 
 function med.Header(label, x, y, w, h, font)
@@ -144,8 +207,41 @@ function med.InventoryIconCaption(w, h, tone, hovered)
 	surface.DrawRect(2, 2, math.min(18, w - 4), 2)
 end
 
-function med.BodyPart(w, h, fill, border, active)
-	local cornerSize = math.min(8 * med.scale, w / 3, h / 3)
+local silhouetteCache = setmetatable({}, {__mode = "k"})
+local function silhouetteLines(shape, w, h)
+	local previous = silhouetteCache[shape]
+	if previous and previous.w == w and previous.h == h then return previous.lines end
+	local lines = {}
+	for y = 0, h - 1 do
+		local intersections = {}
+		local row = y / h
+		for i, point in ipairs(shape) do
+			local nextPoint = shape[i % #shape + 1]
+			if (point[2] <= row and nextPoint[2] > row) or (nextPoint[2] <= row and point[2] > row) then
+				intersections[#intersections + 1] = point[1] + (row - point[2]) * (nextPoint[1] - point[1]) / (nextPoint[2] - point[2])
+			end
+		end
+		table.sort(intersections)
+		for i = 1, #intersections - 1, 2 do lines[#lines + 1] = {intersections[i] * w, y, intersections[i + 1] * w} end
+	end
+	silhouetteCache[shape] = {w = w, h = h, lines = lines}
+	return lines
+end
+
+function med.BodyPart(w, h, fill, border, active, silhouette)
+	if silhouette then
+		surface.SetDrawColor(fill)
+		for _, line in ipairs(silhouetteLines(silhouette, w, h)) do
+			surface.DrawLine(line[1], line[2], line[3], line[2])
+		end
+		surface.SetDrawColor(active and med.Accent("tailed") or border)
+		for i, point in ipairs(silhouette) do
+			local nextPoint = silhouette[i % #silhouette + 1]
+			surface.DrawLine(point[1] * w, point[2] * h, nextPoint[1] * w, nextPoint[2] * h)
+		end
+		return
+	end
+	local cornerSize = math.min(Theme.frame.bodyCut * med.scale, w / 3, h / 3)
 	surface.SetDrawColor(fill)
 	cut(1, 1, w - 2, h - 2, cornerSize, true)
 	surface.SetDrawColor(border)
@@ -175,6 +271,20 @@ function med.Track(x, y, w, h, fraction, color, blocks)
 	end
 end
 
+function Theme.DrawPanel(x, y, w, h, title)
+	med.Frame(x, y, w, h, false)
+	if title then med.Header(title, x + Theme.frame.cut, y + Theme.frame.cut, w - Theme.frame.cut * 2, Theme.frame.header) end
+end
+
+function Theme.DrawSegBar(x, y, w, h, fraction, tone)
+	med.Track(x, y, w, h, fraction, tone, true)
+end
+
+local icons = {camera = "◉", cash = "₽", voice = "»", body = "+", hud = "▣", warning = "!", fracture = "X", burn = "^"}
+function Theme.DrawIcon(name, x, y, tone)
+	draw.SimpleText(icons[name] or "", med.font.uiBold, x, y, tone or colors.main, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+end
+
 local helix = derma.GetNamedSkin("helix")
 local skin = {Base = "helix", Colours = table.Copy(helix.Colours)}
 skin.Colours.Info, skin.Colours.Success = colors.blue, colors.green
@@ -194,7 +304,7 @@ function skin:PaintMenuBackground(panel, w, h, alpha)
 	if worldVignette:IsError() then
 		med.Vignette(0, 0, w, h, colors.darkWash, 215)
 	else
-		surface.SetDrawColor(0, 0, 0, 216)
+		surface.SetDrawColor(0, 0, 0, Theme.effects.extinguish)
 		gradient(worldVignette, 0, 0, w, h)
 	end
 end

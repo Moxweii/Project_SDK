@@ -47,6 +47,11 @@ if CLIENT then
         if text:Trim():match("^[/%.%[]") then return end
         if tab == "Фракция" then return "/f " .. text end
         if tab == "OOC" then return "// " .. text end
+        if tab == "РП" then
+            local mode = LocalPlayer():GetLocalVar("scavVoice", 2)
+            if mode == 1 then return "/w " .. text end
+            if mode == 3 then return "/y " .. text end
+        end
     end
 end
 
@@ -144,6 +149,17 @@ if SERVER then
         if not a or not b or not speaker:Alive() or not ix.config.Get("allowVoice") then return false end
         local radio = speaker.sdkRadio
         if radio and radio.id == a:GetID() and radio.group == a:GetFaction() then return sameFaction(a, b), false end
-        return speaker:EyePos():DistToSqr(listener:EyePos()) <= ix.config.Get("voiceDistance", 600)^2, true
+        local mode = speaker:GetLocalVar("scavVoice", 2)
+        local factor = mode == 1 and 0.4 or mode == 3 and 1.65 or 1
+        return speaker:EyePos():DistToSqr(listener:EyePos()) <= (ix.config.Get("voiceDistance", 600) * factor)^2, true
     end
 end
+
+ix.command.Add("ScavVoice", {
+    description = "Установить громкость местной речи от 1 до 3.",
+    arguments = ix.type.number,
+    OnRun = function(_, client, mode)
+        if not client:GetCharacter() or not ix.config.Get("allowVoice", true) or mode % 1 ~= 0 or mode < 1 or mode > 3 then return end
+        if client:GetLocalVar("scavVoice", 2) ~= mode then client:SetLocalVar("scavVoice", mode) end
+    end
+})

@@ -135,8 +135,12 @@ end
 
 local function writeIndicators(session)
 	local health = med.Get(session.patientChar)
-	net.WriteUInt(math.Round(health.pulse), 8)
-	net.WriteUInt(math.Round(health.blood), 13)
+	local _, status = med.ReadChip(session.patientChar)
+	local signal = med.ChipSignal(status, CurTime(), session.patientChar:GetID())
+	local available = med.DisplayMode(signal, "ecg") == "numeric"
+	net.WriteBool(available)
+	if available then net.WriteUInt(math.Round(health.pulse), 8) end
+	net.WriteUInt(med.Race(health.race).index, 1)
 end
 
 local function start(session, complication, now)

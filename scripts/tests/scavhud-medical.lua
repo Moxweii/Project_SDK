@@ -74,8 +74,10 @@ function ix.item.Register(id)
 	return def
 end
 
+dofile(root .. "sh_races.lua")
 dofile(root .. "sh_medical.lua")
 dofile(root .. "sh_chips.lua")
+dofile(root .. "sh_chip.lua")
 dofile(root .. "sh_extraction.lua")
 dofile(root .. "sv_medical.lua")
 dofile(root .. "sv_extraction.lua")
@@ -103,6 +105,7 @@ local function addPlayer(id, x)
 	function client:Name() return "Admin" end
 	function client:Alive() return self.hp > 0 end
 	function client:Health() return self.hp end
+	function client:GetLocalVar(_, default) return default end
 	function client:SetHealth(hp) self.hp = hp end
 	function client:GetMaxHealth() return 100 end
 	function client:GetCharacter() return self.overrideCharacter or char end
@@ -167,19 +170,19 @@ local function latestObservation(client)
 			for j = 1, values[1] do
 				local observing, id = values[offset], values[offset + 1]
 				if id == 0 then return {id = id} end
-				local visual, mask, count = values[offset + 3], values[offset + 4], 0
+				local visual, mask, count = values[offset + 3], values[offset + 7], 0
 				for k = 0, #med.fields + #med.parts - 1 do
 					if bit.band(mask, 2 ^ k) ~= 0 then count = count + 1 end
 				end
 				if observing then return {id = id, visual = visual, mask = mask, count = count} end
-				offset = offset + 5 + count
+				offset = offset + 8 + count
 			end
 		end
 	end
 end
 
 at(0)
-assert(#sent == 3 and health.blood < 5000 and health.loss == 900)
+assert(#sent == 3 and health.blood < 4500 and health.loss == 900)
 at(0.25)
 at(0.5)
 assert(#sent == 3, "unchanged states must send nothing")
@@ -188,7 +191,7 @@ read = {target}
 handlers[med.channels.inspect](MAX_EDICT_BITS, doctor)
 at(1)
 local visual = latestObservation(doctor)
-assert(visual and visual.visual and visual.mask % 2 ^ #med.fields == 0 and visual.count == #med.parts)
+assert(visual and visual.visual and visual.mask % 2 ^ #med.fields == 0 and visual.count == #med.RACE_PROFILES.tailed.parts)
 
 doctor.skill = 35
 med.Get(doctorChar).pain = 4
@@ -218,10 +221,10 @@ local function bandage()
 end
 local item = bandage()
 read = {target, item.id, 4}
-handlers[med.channels.treat](MAX_EDICT_BITS + 34, doctor)
+handlers[med.channels.treat](MAX_EDICT_BITS + 35, doctor)
 assert(not doctor.action)
 read = {other, item.id, 4}
-handlers[med.channels.treat](MAX_EDICT_BITS + 35, doctor)
+handlers[med.channels.treat](MAX_EDICT_BITS + 36, doctor)
 assert(not doctor.action and not item.consumed and otherChar:GetData("medical"))
 at(2.5)
 itemAccess = false
@@ -251,25 +254,25 @@ at(8)
 assert(item.consumed and health.parts.l_arm.bleed == 1 and health.parts.l_arm.bandage)
 assert(doctor.skill == 35.25)
 
-health.blood = 3250
+health.blood = 3050
 health.parts.l_leg.fracture = true
 assert(med.MoveFactor(health) < 0.65)
-health.blood = 2300
+health.blood = 2200
 at(9)
 assert(health.conscious == 0 and med.MoveFactor(health) == 0)
-health.blood = 1450
+health.blood = 1250
 at(10)
 assert(not target:Alive() and health.dead == 1 and health.pulse == 0)
 target:SetHealth(100)
 PLUGIN:PlayerSpawn(target)
-assert(med.Get(targetChar).blood == 5000 and targetChar:GetData("medical") ~= health)
+assert(med.Get(targetChar).blood == 4500 and targetChar:GetData("medical") ~= health)
 local function latestChip(character, client)
 	for i = #sent, 1, -1 do
 		local packet = sent[i]
 		if packet.name == med.channels.state and packet.client == client then
 			local values = packet.values
 			if values[2] == false and values[3] == character:GetID() then
-				local mask, cursor = values[6], 7
+				local mask, cursor = values[9], 10
 				local code, status
 				for index, field in ipairs(med.fields) do
 					if bit.band(mask, 2 ^ (index - 1)) ~= 0 then
@@ -303,7 +306,7 @@ assert(code == 5 and status == med.chipStatus.removed, "healing and character re
 commands.MedSet.OnRun(nil, doctor, targetChar, "chip", 1)
 at(12.5)
 code, status = latestChip(targetChar, target)
-assert(code == nil and status == med.chipStatus.active, "legacy command must restore the assigned model")
+assert(code == 5 and status == med.chipStatus.active, "legacy command must restore the assigned model")
 print("ScavHUD: chip issuance, lifecycle and audit, trauma, deltas, privacy, treatment, shock and respawn passed.")
 
 local extraction = med.extraction
@@ -402,3 +405,81 @@ for key, value in pairs(payload.data) do targetChar:SetData(key, value, true) en
 assert(Schema:GetResidentProfile(targetChar).age == 38 and Schema:GetResidentProfile(targetChar).weight == 82)
 assert(Schema:GetResidentProfile(otherChar).height >= 165)
 print("Resident profile: validation, initial persistence and existing characters passed.")
+
+local function projected(client, character, when)
+	PLUGIN:PlayerLoadedCharacter(client)
+	at(when)
+	for i = #sent, 1, -1 do
+		local packet = sent[i]
+		if packet.name == med.channels.state and packet.client == client and packet.values[2] == false then
+			local v = packet.values
+			assert(v[3] == character:GetID())
+			local mask, cursor = v[9], 10
+			local result = {signal = v[6], dosimeter = v[7], race = v[8], parts = {}}
+			for index, field in ipairs(med.fields) do
+				if bit.band(mask, 2 ^ (index - 1)) ~= 0 then
+					result[field[1]], cursor = v[cursor], cursor + 1
+				end
+			end
+			for index, part in ipairs(med.parts) do
+				if bit.band(mask, 2 ^ (#med.fields + index - 1)) ~= 0 then
+					result.parts[part.id], cursor = v[cursor], cursor + 1
+				end
+			end
+			return result
+		end
+	end
+	error("own telemetry packet not found")
+end
+
+local function verifyPrivacy(view)
+	for _, field in ipairs({"blood", "loss", "pulse", "sys", "dia", "temp", "spo", "breath", "pain",
+		"conscious", "condition", "food", "water", "infection", "toxins"}) do
+		assert(view[field] == nil, field .. " must not be sent")
+	end
+	if not view.dosimeter then assert(view.dose == nil, "dose requires a chip or a dosimeter") end
+	assert(view.load == 0 or view.load == 1, "only a rough load band may leave the server")
+	assert(view.parts.head % 128 <= 2, "numeric part HP must not be sent")
+end
+
+for _, match in ipairs({{doctor, doctorChar, "human"}, {target, targetChar, "tailed"}}) do
+	local client, character, race = unpack(match)
+	local profile = med.Race(race)
+	local health = med.Get(character)
+	assert(health.race == race and (health.parts.tail ~= nil) == (race == "tailed"))
+	health.parts.head.hp = 42
+	health.dose = 123456
+	med.SetChip(doctor, character, "default", "ok")
+	local view = projected(client, character, clock + 1)
+	assert(view.signal == med.signals.ok and view.race == profile.index and view.dose == 123456)
+	assert(view.parts.head % 128 == 42 and view.blood and view.temp and view.pulse and view.spo)
+	assert(view.load >= 65536, "normal telemetry includes the numeric carry limit")
+	assert((view.parts.tail ~= nil) == (race == "tailed"))
+
+	med.SetChip(doctor, character, "none", "removed")
+	view = projected(client, character, clock + 1)
+	assert(view.signal == med.signals.none and view.symptoms ~= nil and view.motion ~= nil)
+	verifyPrivacy(view)
+	local items = character:GetInventory():GetItems()
+	items[55] = {uniqueID = "scav_dosimeter"}
+	view = projected(client, character, clock + 1)
+	assert(view.dosimeter and view.dose == 123456)
+	verifyPrivacy(view)
+	items[55] = nil
+
+	med.SetChip(doctor, character, "default", "damaged")
+	local phase = math.ceil((clock + character:GetID() % 9) / 9) * 9 - character:GetID() % 9 + 3
+	view = projected(client, character, phase)
+	assert(view.signal == med.signals.damaged and view.pulse and view.sys and view.dia)
+	assert(view.blood == nil and view.temp == nil and view.spo == nil and view.dose == nil and view.parts.head % 128 == 1)
+	view = projected(client, character, phase + 7)
+	assert(view.signal == med.signals.offline)
+	verifyPrivacy(view)
+end
+
+local sync = {data = {medical = med.Get(doctorChar), name = "owner data"}}
+local original = sync.data
+PLUGIN:FilterCharacterSyncData(doctorChar, sync)
+assert(sync.data.medical == nil and sync.data.name == "owner data" and original.medical,
+	"whole character sync must not leak private data or mutate saved data")
+print("Telemetry: human and tailed, three chip states, interrupted signal, dosimeter and full-sync privacy passed.")

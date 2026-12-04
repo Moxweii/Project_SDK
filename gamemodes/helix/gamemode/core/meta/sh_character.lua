@@ -113,6 +113,7 @@ if (SERVER) then
 				end
 			end
 
+			hook.Run("FilterCharacterSyncData", self, data, receiver)
 			net.Start("ixCharacterInfo")
 				net.WriteTable(data)
 				net.WriteUInt(self:GetID(), 32)

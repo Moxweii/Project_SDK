@@ -1,7 +1,6 @@
 local med = PLUGIN.medical
-local colors, fonts = med.colors, med.font
-local headLight = Color(219, 224, 214)
-local sideLight = Color(108, 132, 145)
+local theme = med.theme
+local colors, fonts, ui = theme.colors, theme.fonts, theme.inventory
 local previewAngles = Angle(0, 152, 0)
 local equipmentKinds = {scavOutfit = 1, scavMainWeapon = 2, scavSidearm = 3, scavWeapon = 4, scavUnassigned = 5}
 
@@ -17,7 +16,7 @@ local function heading(parent, key)
 	local panel = parent:Add("DPanel")
 	local title = L(key)
 	panel:Dock(TOP)
-	panel:SetTall(math.max(30, math.Round(34 * med.scale)))
+	panel:SetTall(math.max(ui.headerMin, math.Round(ui.header * med.scale)))
 	panel:DockMargin(0, 0, 0, 8)
 	function panel:Paint(w, h) med.Header(title, 0, 0, w, h) end
 	return panel
@@ -25,7 +24,7 @@ end
 
 local function tray(parent)
 	local panel = parent:Add("DPanel")
-	panel:DockPadding(11, 11, 11, 11)
+	panel:DockPadding(ui.pad, ui.pad, ui.pad, ui.pad)
 	function panel:Paint(w, h) med.InventorySurface(w, h) end
 	return panel
 end
@@ -53,7 +52,7 @@ local function makeEquipmentRow(parent, item)
 	local row = parent:Add("DButton")
 	row:Dock(TOP)
 	row:DockMargin(0, 0, 0, 5)
-	row:SetTall(math.max(38, math.Round(49 * med.scale)))
+	row:SetTall(math.max(ui.gearRowMin, math.Round(ui.gearRow * med.scale)))
 	row:SetText("")
 	row:SetHelixTooltip(function(tooltip) ix.hud.PopulateItemTooltip(tooltip, item) end)
 	function row:DoRightClick()
@@ -100,8 +99,8 @@ local function portrait(gear, client)
 	local model = frame:Add("DModelPanel")
 	model:Dock(FILL)
 	model:SetFOV(32)
-	model:SetAmbientLight(sideLight)
-	model:SetDirectionalLight(BOX_TOP, headLight)
+	model:SetAmbientLight(colors.previewSide)
+	model:SetDirectionalLight(BOX_TOP, colors.previewTop)
 	model:SetMouseInputEnabled(false)
 	model:SetKeyboardInputEnabled(false)
 	function model:LayoutEntity(entity) entity:SetAngles(previewAngles) end
@@ -171,7 +170,7 @@ function PLUGIN:CreateMenuInventoryCanvas(container)
 	content:SetPaintBackground(false)
 	local gear = tray(content)
 	gear:Dock(LEFT)
-	gear:DockMargin(0, 0, 10, 0)
+	gear:DockMargin(0, 0, ui.gap, 0)
 	heading(gear, "scavEquipment")
 	local photo = portrait(gear, client)
 	local equipment = gear:Add("DScrollPanel")
@@ -182,7 +181,7 @@ function PLUGIN:CreateMenuInventoryCanvas(container)
 	heading(storage, "scavPockets")
 	local stats = storage:Add("DPanel")
 	stats:Dock(TOP)
-	stats:SetTall(math.max(45, math.Round(55 * med.scale)))
+	stats:SetTall(math.max(ui.metricMin, math.Round(ui.metric * med.scale)))
 	stats:DockMargin(0, 0, 0, 9)
 	stats:SetPaintBackground(false)
 	local weightCard, weightValue = metric(stats, "scavLoad")
@@ -203,7 +202,7 @@ function PLUGIN:CreateMenuInventoryCanvas(container)
 	function canvas:GetInventoryIconSize(columns)
 		local available = self:GetWide()
 		if available < 48 then available = math.floor(container:GetWide() * 0.60) - 48 end
-		local cap = math.Clamp(math.Round(ScrH() / 14), 46, 88)
+		local cap = math.Clamp(math.Round(ScrH() / 14), ui.tileMin, ui.tileMax)
 		return math.Clamp(math.floor((available - 10) / math.max(1, columns)), 1, cap)
 	end
 
@@ -216,25 +215,25 @@ function PLUGIN:CreateMenuInventoryCanvas(container)
 		if IsValid(main) then
 			resizeGrid(main, self:GetInventoryIconSize(main.gridW))
 			main:SetPos(0, 0)
-			y = main:GetTall() + 10
+			y = main:GetTall() + ui.gap
 		end
 		for _, grid in ipairs(self:GetChildren()) do
 			if grid.gridW and grid ~= main and grid:IsVisible() then
 				resizeGrid(grid, self:GetInventoryIconSize(grid.gridW))
 				local gw, gh = grid:GetSize()
 				if x > 0 and x + gw > w then
-					x, y, rowHeight = 0, y + rowHeight + 10, 0
+					x, y, rowHeight = 0, y + rowHeight + ui.gap, 0
 				end
 				grid:SetPos(x, y)
-				x, rowHeight = x + gw + 10, math.max(rowHeight, gh)
+				x, rowHeight = x + gw + ui.gap, math.max(rowHeight, gh)
 			end
 		end
 		self:SetTall(math.max(1, y + rowHeight))
 	end
 
 	function content:PerformLayout(w, h)
-		gear:SetWide(math.floor(w * 0.36))
-		photo:SetTall(math.floor(h * 0.52))
+		gear:SetWide(math.floor(w * ui.gearWidth))
+		photo:SetTall(math.floor(h * ui.imageHeight))
 	end
 
 	local previous, itemsShown = {}, {}
@@ -244,12 +243,12 @@ function PLUGIN:CreateMenuInventoryCanvas(container)
 		nextUpdate = RealTime() + 0.4
 		photo:UpdatePlayer()
 		inventory = char:GetInventory()
-		local weight, limit = med.Weight(char)
 		local money = char:GetMoney()
-		if previous.weight ~= weight or previous.limit ~= limit then
-			weightValue:SetText(L("scavKilos", weight, limit))
-			weightValue:SetTextColor(weight > limit and colors.critical or colors.light)
-			previous.weight, previous.limit = weight, limit
+		local weightLabel, overloaded = med.LoadLabel(med.Own())
+		if previous.weightLabel ~= weightLabel or previous.overloaded ~= overloaded then
+			weightValue:SetText(weightLabel)
+			weightValue:SetTextColor(overloaded and colors.critical or colors.light)
+			previous.weightLabel, previous.overloaded = weightLabel, overloaded
 		end
 		if previous.money ~= money then
 			cashValue:SetText(ix.currency.Get(money))

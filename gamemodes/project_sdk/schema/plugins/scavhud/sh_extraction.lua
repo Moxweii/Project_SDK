@@ -1,6 +1,6 @@
 local med = PLUGIN.medical
 local game = {
-	input = "scavChipExtractionInput", output = "scavChipExtraction",
+	input = "scavChipExtractionInput", output = "scavChipExtractionV2",
 	request = 0, consent = 1, move = 2, abort = 3,
 	invite = 0, waiting = 1, start = 2, progress = 3, result = 4,
 	columns = 8, rows = 5, minInterval = 0.18,

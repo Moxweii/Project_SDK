@@ -29,7 +29,7 @@ ix.char.RegisterVar("projectSDKSpecies", {
 	bNoNetworking = true,
 	bNotModifiable = true,
 	OnGet = function(character)
-		local id = character:GetData("projectSDKSpecies", "human")
+		local id = character:GetData("race", character:GetData("projectSDKSpecies", "human"))
 		return byID[id] and id or "human"
 	end,
 	OnValidate = function(_, value)
@@ -40,6 +40,7 @@ ix.char.RegisterVar("projectSDKSpecies", {
 	OnAdjust = function(_, _, _, value, adjusted)
 		adjusted.data = adjusted.data or {}
 		adjusted.data.projectSDKSpecies = value
+		adjusted.data.race = value
 	end
 })
 

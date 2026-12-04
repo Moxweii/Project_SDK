@@ -23,7 +23,7 @@ function med.Get(character)
 	if not character then return end
 	local state = states[character]
 	if not state then
-		state = med.New(character:GetData("medical"))
+		state = med.New(character:GetData("medical"), med.CharacterRace(character).id)
 		states[character] = state
 		-- Сохранение штатным механизмом Helix. Живые изменения идут отдельными пакетами.
 		character:SetData("medical", state, true)
@@ -60,25 +60,61 @@ function med.HasTreatment(client)
 	return clients[client] and clients[client].action ~= nil
 end
 
-local function delta(character, state, sent, visual)
-	local id = character:GetID()
-	if sent.id ~= id or sent.visual ~= visual then
-		table.Empty(sent)
-		sent.id, sent.visual = id, visual
+-- Helix обычно синхронизирует всю таблицу GetData владельцу при входе.
+function PLUGIN:FilterCharacterSyncData(_, payload)
+	if not payload.data or payload.data.medical == nil then return end
+	local filtered = {}
+	for key, value in pairs(payload.data) do
+		if key ~= "medical" then filtered[key] = value end
 	end
+	payload.data = filtered
+end
+
+local function carriesDosimeter(items)
+	for _, item in pairs(items) do
+		if item.uniqueID == "scav_dosimeter" then return true end
+	end
+	return false
+end
+
+local empty = {}
+local function delta(character, state, sent, visual, viewer, now, owner)
+	local id, profile = character:GetID(), med.Race(state.race)
+	local code, status = med.ReadChip(character)
+	local signal = visual and med.signals.none or med.ChipSignal(status, now, id)
+	local inventory = not visual and viewer:GetCharacter():GetInventory()
+	local items = inventory and inventory:GetItems() or empty
+	local dosimeter = not visual and carriesDosimeter(items)
 	local mask = 0
+	if sent.id ~= id or sent.visual ~= visual or sent.signal ~= signal or sent.dosimeter ~= dosimeter
+		or sent.race ~= profile.index then
+		table.Empty(sent)
+		sent.id, sent.visual, sent.signal, sent.dosimeter, sent.race = id, visual, signal, dosimeter, profile.index
+	end
 	if not visual then
-		state.chipType, state.chipStatus = med.ReadChip(character)
+		local symptoms = med.SymptomMask(state, owner and viewer:GetLocalVar("stm", 100) or 100)
+		local instinct = #profile.panels > 0 and (state.conscious <= 0 or state.pain >= 48) and 2
+			or #profile.panels > 0 and (state.pain >= 15 or state.loss > 0) and 1 or 0
+		local derived = {chipType = code, chipStatus = status, symptoms = symptoms,
+			motion = med.MoveFactor(state) * 100, instinct = instinct,
+			load = owner and med.EncodeLoad(character, items, signal) or 0}
 		for i, field in ipairs(med.fields) do
-			local value = math.Clamp(math.Round(state[field[1]]), 0, 2 ^ field[2] - 1)
-			if value ~= sent[i] then
-				sent[i] = value
-				mask = bit.bor(mask, bit.lshift(1, i - 1))
+			local key = field[1]
+			local group = med.telemetryGroups[key]
+			if (not group or med.DisplayMode(signal, group, dosimeter) == "numeric")
+				and ((key ~= "motion" and key ~= "load") or owner)
+				and (key ~= "instinct" or owner and #profile.panels > 0) then
+				local value = math.Clamp(math.Round(derived[key] or state[key]), 0, 2 ^ field[2] - 1)
+				if value ~= sent[i] then
+					sent[i] = value
+					mask = bit.bor(mask, bit.lshift(1, i - 1))
+				end
 			end
 		end
 	end
-	for i, definition in ipairs(med.parts) do
-		local value = med.PartCode(state.parts[definition.id], visual)
+	local showHP = not visual and med.DisplayMode(signal, "hp") == "numeric"
+	for i, definition in ipairs(profile.parts) do
+		local value = med.PartCode(state.parts[definition.id], not showHP, not visual and not showHP)
 		local index = fieldCount + i
 		if value ~= sent[index] then
 			sent[index] = value
@@ -93,6 +129,9 @@ local function writeDelta(target, sent, mask, observing)
 	net.WriteUInt(sent.id, 32)
 	net.WriteEntity(target)
 	net.WriteBool(sent.visual)
+	net.WriteUInt(sent.signal, 2)
+	net.WriteBool(sent.dosimeter)
+	net.WriteUInt(sent.race, 1)
 	net.WriteUInt(mask, maskSize)
 	for i, field in ipairs(med.fields) do
 		if bit.band(mask, bit.lshift(1, i - 1)) ~= 0 then net.WriteUInt(sent[i], field[2]) end
@@ -178,14 +217,14 @@ function med.BeginTreatment(client, target, item, partIndex)
 	local patient = getPatient(target)
 	local definition = med.parts[partIndex]
 	local treatment = item and med.treatments[item.uniqueID]
-	if not permitted(client, target, "treat")
+	if not character or not patient or not permitted(client, target, "treat")
 		or not definition or not treatment or not itemIn(character, item)
 		or hook.Run("CanPlayerInteractItem", client, "scavTreat", item) == false then
 		notify(client, "scavDenied")
 		return
 	end
 	local health, id = med.Get(patient), definition.id
-	if not treatment.can(health, health.parts[id], id) then
+	if not health.parts[id] or not treatment.can(health, health.parts[id], id) then
 		notify(client, "scavDenied")
 		return
 	end
@@ -195,10 +234,10 @@ function med.BeginTreatment(client, target, item, partIndex)
 end
 
 net.Receive(med.channels.treat, function(length, client)
-	if not active or length ~= MAX_EDICT_BITS + 35 then return end
+	if not active or length ~= MAX_EDICT_BITS + 36 then return end
 	local target = net.ReadEntity()
 	local id = net.ReadUInt(32)
-	local part = net.ReadUInt(3)
+	local part = net.ReadUInt(4)
 	med.BeginTreatment(client, target, ix.item.instances[id], part)
 end)
 
@@ -254,6 +293,13 @@ function PLUGIN:PostEntityTakeDamage(client, damage, applied)
 	local hit = hits[client]
 	hits[client] = nil
 	local part = hit and hit.tick == engine.TickCount() and hit.attacker == damage:GetAttacker() and hit.part or "chest"
+	if health.parts.tail and damage.GetDamagePosition and (part == "chest" or part == "stomach") then
+		local point = damage:GetDamagePosition()
+		if point:LengthSqr() > 0 then
+			local offset = client:WorldToLocal(point)
+			if offset.x < -11 and math.abs(offset.y) < 14 and offset.z >= 18 and offset.z <= 43 then part = "tail" end
+		end
+	end
 	if damage:IsDamageType(DMG_RADIATION) then
 		health.dose = math.min(20000000, health.dose + amount * 8500)
 	elseif damage:IsDamageType(DMG_FALL) then
@@ -272,8 +318,9 @@ function PLUGIN:PostEntityTakeDamage(client, damage, applied)
 end
 
 local function tickBody(client, state, health, now)
+	local profile = med.Race(health.race)
 	med.Step(health, 1, now)
-	if health.blood < 1500 then client:Kill() return end
+	if health.blood < profile.blood * 0.3 then client:Kill() return end
 	local rArm, lArm = health.parts.r_arm, health.parts.l_arm
 	if (rArm.fracture and not rArm.splint) or (lArm.fracture and not lArm.splint) then
 		client:ViewPunch(Angle(math.Rand(-0.55, 0.55), math.Rand(-0.7, 0.7), 0))
@@ -281,16 +328,16 @@ local function tickBody(client, state, health, now)
 		local shake = (health.pain - 55) * 0.018
 		client:ViewPunch(Angle(math.Rand(-shake, shake), math.Rand(-shake, shake), 0))
 	end
-	if health.dose >= 240000 and now >= (state.nextNausea or 0) then
-		state.nextNausea = now + (health.dose >= 700000 and 15 or 28)
-		notify(client, health.dose >= 700000 and "scavVomit" or "scavNausea")
-		if health.dose >= 700000 then
+	if health.dose >= profile.rad.warn and now >= (state.nextNausea or 0) then
+		state.nextNausea = now + (health.dose >= profile.rad.critical and 15 or 28)
+		notify(client, health.dose >= profile.rad.critical and "scavVomit" or "scavNausea")
+		if health.dose >= profile.rad.critical then
 			health.water = math.max(0, health.water - 3)
 			client:ViewPunch(Angle(3, 0, 0))
 			if PLAYERANIMEVENT_FLINCH_HEAD then client:DoAnimationEvent(PLAYERANIMEVENT_FLINCH_HEAD) end
 		end
 	end
-	if health.dose >= 700000 or health.food <= 0 or health.water <= 0 then
+	if health.dose >= profile.rad.critical or health.food <= 0 or health.water <= 0 then
 		state.medicalDamage = true
 		client:TakeDamage(health.dose >= 1500000 and 4 or 1, game.GetWorld(), game.GetWorld())
 		state.medicalDamage = nil
@@ -321,7 +368,7 @@ function PLUGIN:Think()
 			end
 			health.condition = math.Clamp(client:Health() * 100 / math.max(1, client:GetMaxHealth()), 0, 100)
 			updateAction(client, state, now)
-			local ownMask = delta(character, health, state.own, false)
+			local ownMask = delta(character, health, state.own, false, client, now, true)
 			local otherMask = 0
 
 			if state.target then
@@ -330,7 +377,7 @@ function PLUGIN:Think()
 				if not patient or patient:GetID() ~= state.targetID or not permitted(client, target, "examine") then
 					forgetObservation(state)
 				else
-					otherMask = delta(patient, med.Get(patient), state.other, not diagnostic(client, target, character))
+					otherMask = delta(patient, med.Get(patient), state.other, not diagnostic(client, target, character), client, now, false)
 				end
 			end
 
@@ -353,7 +400,7 @@ function PLUGIN:Think()
 end
 
 function PLUGIN:SetupMove(client, movement)
-	local factor = med.MoveFactor(med.Get(client:GetCharacter()))
+	local factor = math.Round(med.MoveFactor(med.Get(client:GetCharacter())) * 100) / 100
 	if factor >= 1 then return end
 	movement:SetMaxClientSpeed(movement:GetMaxClientSpeed() * factor)
 	movement:SetMaxSpeed(movement:GetMaxSpeed() * factor)
@@ -379,7 +426,7 @@ function PLUGIN:PlayerSpawn(client)
 	local character = client:GetCharacter()
 	local health = med.Get(character)
 	if health and health.dead == 1 then
-		states[character] = med.New()
+		states[character] = med.New(nil, med.CharacterRace(character).id)
 		character:SetData("medical", states[character], true)
 	end
 end
@@ -424,7 +471,7 @@ ix.command.Add("MedSet", {
 		end
 		local health = med.Get(character)
 		if field == "temp" then value = value * 10 end
-		health[field] = math.Clamp(value, field == "temp" and 250 or 0, editable[field])
+		health[field] = math.Clamp(value, field == "temp" and 250 or 0, field == "blood" and med.Race(health.race).blood or editable[field])
 		notify(client, "scavUpdated")
 	end
 })
@@ -433,7 +480,7 @@ ix.command.Add("MedHeal", {
 	OnRun = function(_, client, character)
 		local target = character:GetPlayer()
 		if not IsValid(target) or not target:Alive() then notify(client, "scavInvalid") return end
-		states[character] = med.New()
+		states[character] = med.New(nil, med.CharacterRace(character).id)
 		character:SetData("medical", states[character], true)
 		target:SetHealth(target:GetMaxHealth())
 		notify(client, "scavUpdated")

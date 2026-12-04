@@ -209,6 +209,11 @@ local function start(id, seconds, errors, route, telemetry)
 	end
 end
 
+local function indicators()
+	local pulse = net.ReadBool() and net.ReadUInt(8) or nil
+	return {dead = 0, pulse = pulse, race = med.Race(net.ReadUInt(1)).id}
+end
+
 net.Receive(game.output, function()
 	local event, id = net.ReadUInt(3), net.ReadUInt(32)
 	if event == game.invite then
@@ -218,12 +223,12 @@ net.Receive(game.output, function()
 	elseif event == game.start then
 		local seconds, errors, route = net.ReadUInt(6), net.ReadUInt(3), {}
 		for i = 1, game.columns do route[i] = net.ReadUInt(6) end
-		start(id, seconds, errors, route, {dead = 0, pulse = net.ReadUInt(8), blood = net.ReadUInt(13)})
+		start(id, seconds, errors, route, indicators())
 	elseif event == game.progress and IsValid(frame) and frame.procedureID == id and frame.extractionData then
 		local data = frame.extractionData
 		local sequence, step, errors = net.ReadUInt(8), net.ReadUInt(4), net.ReadUInt(3)
 		if not data.pending or sequence ~= data.pending.sequence then return end
-		data.telemetry.pulse, data.telemetry.blood = net.ReadUInt(8), net.ReadUInt(13)
+		data.telemetry = indicators()
 		data.sequence, data.step, data.errors = sequence, step, errors
 		data.pending, data.ready = nil, RealTime() + game.minInterval + 0.04
 	elseif event == game.result then

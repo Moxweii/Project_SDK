@@ -1,6 +1,26 @@
 local med = PLUGIN.medical
 
 local ru = {
+	scavTail = "Хвост", scavPartStable = "Без заметных повреждений", scavPartHurt = "Замечено повреждение",
+	scavPartCritical = "Тяжёлое повреждение", scavInstincts = "ИНСТИНКТЫ", scavInstinctCalm = "Спокойствие",
+	scavInstinctAlert = "Настороженность", scavInstinctStress = "Стресс",
+	scavNoSignal = "НЕТ СИГНАЛА", scavChipAbsent = "БЕЗ ЧИПА", scavChipDamaged = "ЧИП ПОВРЕЖДЁН",
+	scavChipOffline = "СИГНАЛ ПРЕРВАН", scavTelemetryError = "ERR", scavWeightLight = "Лёгкая нагрузка",
+	scavFeelBloodNormal = "Кровопотеря не ощущается", scavFeelPulseNormal = "Пульс прощупывается",
+	scavFeelTempNormal = "Озноба нет", scavFeelBreathNormal = "Дыхание ровное",
+	scavWeightHeavy = "Тяжёлая нагрузка", scavDosimeter = "Дозиметр", scavDosimeterDesc = "Позволяет читать дозу без телеметрии чипа.",
+	scavContextTitle = "ИНТЕРФЕЙС УПРАВЛЕНИЯ", scavContextCamera = "Камера",
+	scavContextThirdPerson = "Третье лицо", scavContextDistance = "Дистанция", scavContextShoulder = "Плечо",
+	scavContextCameraLocked = "Камера отключена сервером", scavContextVehicle = "Камера занята транспортом",
+	scavContextCameraHint = "Смещение плеча влево и вправо", scavContextMoney = "Деньги",
+	scavContextAmount = "Введите сумму в рублях", scavContextFunds = "Недостаточно наличных",
+	scavContextDrop = "Выбросить деньги", scavContextConfirm = "Выбросить %s?", scavContextCancel = "Отмена",
+	scavContextVoice = "Речь", scavContextVoiceHint = "Громкость местной речи",
+	scavContextVoiceLocked = "Голос отключён сервером", scavContextWhisper = "Шёпот",
+	scavContextNormal = "Обычная речь", scavContextYell = "Крик", scavContextCondition = "Состояние",
+	scavContextLower = "Опустить оружие", scavContextAlreadyLowered = "Оружие уже опущено",
+	scavContextHands = "Действие недоступно в текущем состоянии", scavContextHud = "Настройки HUD",
+	scavContextHudToggle = "Показывать HUD",
 	scavCategory = "Терминал / ScavHUD", scavTitle = "МЕДИЦИНСКИЙ ОСМОТР",
 	scavMonitor = "МЕДБЛОК / МОНИТОР", scavBody = "ОСМОТР", scavApply = "ПРИМЕНИТЬ",
 	scavHead = "Голова", scavChest = "Грудь", scavStomach = "Живот",
@@ -17,7 +37,7 @@ local ru = {
 	scavChipDescription = "%s «%s» / %s", scavChipTag = "%s / №%d",
 	scavChipSet = "Выдать, снять или изменить состояние учётного чипа.",
 	scavChipUpdated = "Учётная запись чипа обновлена.",
-	scavChipInvalid = "Коды: g1, g2, bio, s1, s2, s3, default, none. Состояния: active, locked, jammed.",
+	scavChipInvalid = "Коды: g1, g2, bio, s1, s2, s3, default, none. Состояния: ok, damaged, locked, jammed.",
 	scavChipWait = "ОЖИДАНИЕ СИГНАЛА", scavChipLine = "СОСТ.",
 	scavSignalOK = "Критических отметок нет", scavSignalBlood = "Потеря крови",
 	scavSignalVitals = "Отклонение показателей", scavSignalDose = "Повышенная доза",
@@ -94,33 +114,26 @@ local ru = {
 ix.lang.AddTable("russian", ru)
 ix.lang.AddTable("english", ru)
 
-med.parts = {
-	{id = "head", label = "scavHead", x = 89, y = 18, w = 42, h = 47},
-	{id = "chest", label = "scavChest", x = 75, y = 68, w = 70, h = 52},
-	{id = "stomach", label = "scavStomach", x = 80, y = 123, w = 60, h = 40},
-	{id = "l_arm", label = "scavLeftArm", x = 149, y = 73, w = 28, h = 87, limb = true},
-	{id = "r_arm", label = "scavRightArm", x = 43, y = 73, w = 28, h = 87, limb = true},
-	{id = "l_leg", label = "scavLeftLeg", x = 113, y = 168, w = 29, h = 101, limb = true},
-	{id = "r_leg", label = "scavRightLeg", x = 78, y = 168, w = 29, h = 101, limb = true}
-}
 med.fields = {
 	{"blood", 13, 5000}, {"loss", 13, 0}, {"temp", 10, 366}, {"pulse", 8, 78},
 	{"sys", 8, 120}, {"dia", 8, 80}, {"spo", 7, 100}, {"breath", 6, 16}, {"dose", 25, 0},
 	{"pain", 7, 0}, {"conscious", 7, 100}, {"food", 7, 100}, {"water", 7, 100}, {"toxins", 7, 0},
-	{"infection", 7, 0}, {"condition", 7, 100}, {"dead", 1, 0}, {"chipType", 3, 0}, {"chipStatus", 2, 0}
+	{"infection", 7, 0}, {"condition", 7, 100}, {"dead", 1, 0}, {"chipType", 3, 0}, {"chipStatus", 3, 0},
+	{"symptoms", 16, 0}, {"motion", 7, 100}, {"instinct", 2, 0}, {"load", 32, 0}
 }
 med.flags = {{"bruise", "scavBruise"}, {"fracture", "scavFracture"}, {"burn", "scavBurn"},
 	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}}
-med.channels = {state = "scavhudStateV2", resync = "scavhudResync", treat = "scavhudApply", inspect = "scavhudInspect"}
+med.channels = {state = "scavhudStateV3", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
 
-function med.New(saved)
+function med.New(saved, race)
 	saved = istable(saved) and saved or {}
-	local state = {parts = {}}
+	local profile = med.Race(race)
+	local state = {parts = {}, race = profile.id}
 	for _, field in ipairs(med.fields) do
 		local id, bits, initial = unpack(field)
-		state[id] = math.Clamp(tonumber(saved[id]) or initial, 0, 2 ^ bits - 1)
+		state[id] = math.Clamp(tonumber(saved[id]) or profile[id] or initial, 0, 2 ^ bits - 1)
 	end
-	for index, definition in ipairs(med.parts) do
+	for _, definition in ipairs(profile.parts) do
 		local old = istable(saved.parts) and saved.parts[definition.id]
 		old = istable(old) and old or {}
 		local part = {hp = math.Clamp(tonumber(old.hp) or 100, 0, 100), bleed = math.Clamp(math.floor(tonumber(old.bleed) or 0), 0, 2)}
@@ -130,22 +143,25 @@ function med.New(saved)
 	return state
 end
 
-function med.PartCode(part, visual)
+function med.PartCode(part, visual, descriptive)
 	local bits = 0
 	for i, flag in ipairs(med.flags) do
 		if part[flag[1]] then bits = bits + 2 ^ (i - 1) end
 	end
-	return (visual and 0 or math.Round(part.hp)) + part.bleed * 128 + bits * 512
+	local health = visual and (descriptive and (part.hp < 30 and 2 or part.hp < 90 and 1 or 0) or 0) or math.Round(part.hp)
+	return health + part.bleed * 128 + bits * 512
 end
 
-function med.DecodePart(part, code, visual)
+function med.DecodePart(part, code, visual, descriptive)
 	part.hp = not visual and code % 128 or nil
+	part.severity = descriptive and code % 128 or nil
 	part.bleed = math.floor(code / 128) % 4
 	for i, flag in ipairs(med.flags) do part[flag[1]] = bit.band(code, 2 ^ (8 + i)) ~= 0 end
 end
 
 function med.Hurt(state, id, amount, kind)
 	local part = state.parts[id]
+	if not part then return end
 	part.hp = math.max(0, part.hp - amount * 0.75)
 	state.pain = math.min(100, state.pain + amount * 0.5)
 	if kind == "burn" then part.burn = true end
@@ -160,6 +176,7 @@ function med.Hurt(state, id, amount, kind)
 end
 
 function med.Step(state, dt, now)
+	local profile = med.Race(state.race)
 	local loss, open = 0, 0
 	for _, part in pairs(state.parts) do
 		if part.bleed > 0 and not part.tourniquet then
@@ -168,24 +185,60 @@ function med.Step(state, dt, now)
 		end
 	end
 	state.loss = loss
-	state.blood = math.Clamp(state.blood + (loss == 0 and 1 or -loss / 60) * dt, 0, 5000)
+	state.blood = math.Clamp(state.blood + (loss == 0 and 1 or -loss / 60) * dt, 0, profile.blood)
 	state.food = math.max(0, state.food - dt / 150)
 	state.water = math.max(0, state.water - dt / 95)
-	state.toxins = math.Clamp(state.toxins + (state.dose >= 240000 and 0.022 or -0.024) * dt, 0, 100)
+	state.toxins = math.Clamp(state.toxins + (state.dose >= profile.rad.warn and 0.022 or -0.024) * dt, 0, 100)
 	state.infection = math.Clamp(state.infection + open * 0.013 * dt, 0, 100)
 	state.pain = math.max(0, state.pain - dt * (now < (state.analgesiaUntil or 0) and 1.8 or 0.08))
 
-	local deficit = (5000 - state.blood) / 5000
+	local deficit = math.max(0, 1 - state.blood / profile.blood)
 	local shock = deficit >= 0.5
 	local chest = (100 - state.parts.chest.hp) / 100
-	state.temp = math.Approach(state.temp, 366 + state.infection * 0.36 - deficit * 18, dt * 0.4)
-	state.pulse = math.Clamp(78 + deficit * 110 + state.pain * 0.25 + (shock and math.sin(now * 3) * 13 or 0), 30, 210)
+	state.temp = math.Approach(state.temp, profile.temp + state.infection * 0.36 - deficit * 18, dt * 0.4)
+	state.pulse = math.Clamp(profile.pulse + deficit * 110 + state.pain * 0.25 + (shock and math.sin(now * 3) * 13 or 0), 30, 210)
 	state.sys = math.max(28, 120 - deficit * 103)
 	state.dia = math.max(16, 80 - deficit * 73)
 	state.spo = math.Clamp(100 - deficit * 24 - chest * 21 - state.toxins * 0.12, 35, 100)
 	state.breath = math.Clamp(16 + deficit * 20 + chest * 9 + state.infection * 0.06, 8, 48)
 	state.conscious = shock and (now < (state.stimulantUntil or 0) and 35 or 0)
 		or math.Clamp(100 - deficit * 76 - state.toxins * 0.18, 30, 100)
+end
+
+med.symptoms = {"scavFeelDead", "scavFeelBlackout", "scavFeelFaint", "scavFeelBlood", "scavFeelBreath",
+	"scavFeelLimp", "scavFeelHead", "scavFeelPain", "scavFeelArm", "scavFeelBurn", "scavFeelSick",
+	"scavFeelChills", "scavFeelWeak", "scavFeelThirst", "scavFeelHunger", "scavFeelTired"}
+local symptomBits = {}
+for i, key in ipairs(med.symptoms) do symptomBits[key] = 2 ^ (i - 1) end
+
+function med.HasSymptom(state, key)
+	return bit.band(state.symptoms or 0, symptomBits[key]) ~= 0
+end
+
+function med.SymptomMask(state, stamina)
+	if state.dead == 1 then return symptomBits.scavFeelDead end
+	if state.conscious <= 0 then return symptomBits.scavFeelBlackout end
+	local profile, parts, mask = med.Race(state.race), state.parts, 0
+	local function mark(key, yes)
+		if yes then mask = mask + symptomBits[key] end
+	end
+	mark("scavFeelFaint", state.blood < profile.blood * 0.7)
+	mark("scavFeelBlood", state.loss > 0)
+	mark("scavFeelBreath", state.spo < 92)
+	mark("scavFeelLimp", (parts.l_leg.fracture and not parts.l_leg.splint) or (parts.r_leg.fracture and not parts.r_leg.splint))
+	mark("scavFeelHead", parts.head.hp < 68)
+	mark("scavFeelPain", state.pain > 39)
+	mark("scavFeelArm", (parts.l_arm.fracture and not parts.l_arm.splint) or (parts.r_arm.fracture and not parts.r_arm.splint))
+	for _, part in pairs(parts) do
+		if part.burn then mark("scavFeelBurn", true) break end
+	end
+	mark("scavFeelSick", state.dose >= profile.rad.warn or state.toxins > 24)
+	mark("scavFeelChills", math.abs(state.temp - profile.temp) >= 13 or state.infection >= 36)
+	mark("scavFeelWeak", state.condition < 70)
+	mark("scavFeelThirst", state.water < 45)
+	mark("scavFeelHunger", state.food < 40)
+	mark("scavFeelTired", stamina < 35)
+	return mask
 end
 
 local function limb(id)
@@ -206,20 +259,20 @@ med.treatments = {
 		can = function(s, p) return (p.hp and p.hp < 100 or p.bruise) and not p.fracture and p.bleed < 2 end,
 		apply = function(s, p) p.hp, p.bruise = math.min(100, p.hp + 25), false end, engineHealth = 15},
 	scav_painkiller = {name = "scavPainName", desc = "scavPainDesc", time = 2, weight = 0.06, systemic = true,
-		can = function(s) return s.pain >= 5 end,
+		can = function(s) return s.pain ~= nil and s.pain >= 5 end,
 		apply = function(s, p, now) s.pain, s.analgesiaUntil = math.max(0, s.pain - 42), now + 55 end},
 	scav_antibiotic = {name = "scavAntibioticName", desc = "scavAntibioticDesc", time = 3, weight = 0.08, systemic = true,
-		can = function(s) return s.infection >= 2 end,
+		can = function(s) return s.infection ~= nil and s.infection >= 2 end,
 		apply = function(s) s.infection = math.max(0, s.infection - 50) end},
 	scav_antirad = {name = "scavAntiradName", desc = "scavAntiradDesc", time = 3, weight = 0.1, systemic = true,
-		can = function(s) return s.dose >= 1000 end,
+		can = function(s) return s.dose ~= nil and s.dose >= 1000 end,
 		apply = function(s) s.dose, s.toxins = math.max(0, s.dose - 150000), math.max(0, s.toxins - 25) end},
 	scav_adrenaline = {name = "scavAdrenalineName", desc = "scavAdrenalineDesc", time = 2, weight = 0.07, systemic = true,
-		can = function(s) return s.conscious < 65 end,
+		can = function(s) return s.conscious ~= nil and s.conscious < 65 end,
 		apply = function(s, p, now) s.stimulantUntil = now + 25 end},
 	scav_saline = {name = "scavSalineName", desc = "scavSalineDesc", time = 7, weight = 0.55, systemic = true,
-		can = function(s) return s.blood < 4800 or s.water < 88 end,
-		apply = function(s) s.blood, s.water = math.min(5000, s.blood + 480), math.min(100, s.water + 15) end},
+		can = function(s) return (s.blood and s.blood < med.Race(s.race).blood * 0.96) or (s.water and s.water < 88) end,
+		apply = function(s) s.blood, s.water = math.min(med.Race(s.race).blood, s.blood + 480), math.min(100, s.water + 15) end},
 	scav_surgical = {name = "scavSurgeryName", desc = "scavSurgeryDesc", time = 12, weight = 0.9,
 		can = function(s, p) return p.burn or p.fracture or p.tourniquet or p.bleed == 2 end,
 		apply = function(s, p)
@@ -233,7 +286,7 @@ local legs = {"l_leg", "r_leg"}
 function med.MoveFactor(state)
 	if not state or state.dead == 1 then return 1 end
 	if state.conscious <= 0 then return 0 end
-	local factor = state.blood < 3500 and 0.76 or 1
+	local factor = state.blood < med.Race(state.race).blood * 0.7 and 0.76 or 1
 	for _, id in ipairs(legs) do
 		local part = state.parts[id]
 		if part.fracture then factor = factor * (part.splint and 0.91 or 0.67) end
@@ -265,7 +318,7 @@ local function register(id, treatment)
 			local client = instance.player
 			local state = med.Get(client:GetCharacter())
 			if not state then return false end
-			for i, definition in ipairs(med.parts) do
+			for i, definition in ipairs(med.Race(state.race).parts) do
 				if treatment.can(state, state.parts[definition.id], definition.id) then
 					med.BeginTreatment(client, client, instance, i)
 					return false
@@ -279,4 +332,5 @@ end
 function PLUGIN:InitializedPlugins()
 	for id, treatment in pairs(med.treatments) do register(id, treatment) end
 	register("scav_medscanner", {name = "scavScannerName", desc = "scavScannerDesc", weight = 0.75})
+	register("scav_dosimeter", {name = "scavDosimeter", desc = "scavDosimeterDesc", weight = 0.22})
 end
