@@ -40,6 +40,13 @@ for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_sch
     fi
 done
 
+for path in sh_plugin.lua cl_hud.lua cl_menu.lua sv_medical.lua sh_medical.lua cl_fonts.lua cl_theme.lua attributes/sh_medical.lua; do
+    if [[ ! -r "$schema_dir/schema/plugins/scavhud/$path" || ! -s "$schema_dir/schema/plugins/scavhud/$path" ]]; then
+        printf 'Плагин ScavHUD неполный: %s.\n' "$path" >&2
+        exit 1
+    fi
+done
+
 for image in "${menu_images[@]}" "${portraits[@]}"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then
         printf 'Иллюстрация меню отсутствует, недоступна или пуста: %s\n' "$image" >&2
