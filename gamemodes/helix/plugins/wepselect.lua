@@ -29,6 +29,10 @@ if (CLIENT) then
 	end
 
 	function PLUGIN:HUDPaint()
+		if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then
+			self.alpha, self.alphaDelta = 0, 0
+			return
+		end
 		local frameTime = FrameTime()
 
 		self.alphaDelta = Lerp(frameTime * 10, self.alphaDelta, self.alpha)
@@ -122,6 +126,7 @@ if (CLIENT) then
 	end
 
 	function PLUGIN:PlayerBindPress(client, bind, pressed)
+		if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return end
 		bind = bind:lower()
 
 		if (!pressed or !bind:find("invprev") and !bind:find("invnext")

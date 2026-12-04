@@ -58,6 +58,7 @@ if (CLIENT) then
 	local traceMax = Vector(10, 10, 10)
 
 	function playerMeta:CanOverrideView()
+		if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return false end
 		local entity = Entity(self:GetLocalVar("ragdoll", 0))
 
 		if (IsValid(ix.gui.characterMenu) and !ix.gui.characterMenu:IsClosing() and ix.gui.characterMenu:IsVisible()) then

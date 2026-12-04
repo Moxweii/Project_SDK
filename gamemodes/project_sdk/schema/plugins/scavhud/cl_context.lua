@@ -229,6 +229,7 @@ function med.ContextOpen()
 end
 
 function med.ToggleContext(openOnly)
+	if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return false end
 	local client = LocalPlayer()
 	local character = IsValid(client) and client:GetCharacter()
 	if not character or IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) or IsValid(med.window) then return false end

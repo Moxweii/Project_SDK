@@ -1,27 +1,61 @@
-local registry = ix.cityRegistry
+local registry, plugin = ix.cityRegistry, PLUGIN
+local state = registry.states
 local terminals, sessions, attempts, records = {}, {}, {}, {}
-local pins = {}
-local nextTick = 0
+local pins, serial = {}, 0
+local nextTick, nextPoll = 0, 0
 local recordFields = {"loyalty", "violation", "shifts", "rations"}
+local private = {city78Registry = true, city78RegistryGrade = true, city78RegistryApprovals = true}
 
 util.AddNetworkString(registry.state)
 util.AddNetworkString(registry.input)
 
-ix.log.AddType("wagtailPINLock", function(client, name)
-	return string.format("%s / терминал %s / три неверных PIN.", client:Name(), name)
-end)
-ix.log.AddType("wagtailRegistryOpen", function(client, name, id)
-	return string.format("%s / терминал %s / вход персонажа #%d.", client:Name(), name, id)
+ix.log.AddType("wagtailRegistryAccess", function(client, name, entityID, charID, detail)
+	return string.format("%s / %s #%d / персонаж #%d / %s.", client:Name(), name, entityID, charID, detail)
 end)
 
-local function allows(client, department)
-	local char = IsValid(client) and client:IsPlayer() and client:Alive() and client:GetCharacter()
-	if not char or client:IsRestricted() then return false end
-	if client:IsSuperAdmin() then return true end
-	local role = registry.roles[department]
+local function medical()
+	local pluginData = ix.plugin.Get("scavhud")
+	return pluginData and pluginData.medical
+end
+
+local function operator(client)
+	if not IsValid(client) or not client:IsPlayer() or not client:Alive() or client:IsRestricted()
+		or (client.InVehicle and client:InVehicle()) then return end
+	local char = client:GetCharacter()
+	if not char then return end
+	local faction = char:GetFaction()
 	local class = ix.class.Get(char:GetClass())
-	if role == "gsr" then return char:GetFaction() == ix.faction.GetIndex("gsr") end
-	return role and class and class.department == role and class.faction == char:GetFaction()
+	local department = class and class.faction == faction and class.department
+	local assignment = ix.staffRoster and char:GetData(ix.staffRoster.dataKey, {}) or {}
+	local rank = istable(assignment) and isstring(assignment.rank) and assignment.rank or ""
+	local grade = math.Clamp(math.floor(tonumber(char:GetData("city78RegistryGrade")) or 0), 0, 9)
+	return char, department, faction == ix.faction.GetIndex("gsr"), rank, grade,
+		department and faction == ix.faction.GetIndex("gs") and rank:utf8lower() == "оснкш"
+end
+
+local function route(client, conf)
+	local char, department, gsr, rank, grade, osnksh = operator(client)
+	if not char then return end
+	local direct = conf.chip[department] or gsr and conf.chip.gsr
+	local guest = conf.pin[department] or gsr and conf.pin.gsr or osnksh and conf.pin.osnksh
+	if not direct and not guest then return "denied", 1 end
+	if grade < conf.grade then return "denied", 7 end
+	if direct then return "chip" end
+	if conf.approval and conf.approval[department] then
+		local approvals = char:GetData("city78RegistryApprovals", {})
+		if not istable(approvals) or not approvals[conf.id] then return "denied", 6 end
+	end
+	return "pin"
+end
+
+local function chipProblem(character)
+	local med = medical()
+	if not med then return 2 end
+	local code, status = med.ReadChip(character)
+	if not med.chips[code] or status == med.chipStatus.removed then return 2 end
+	if status == med.chipStatus.jammed then return 5 end
+	if status == med.chipStatus.locked then return 4 end
+	if status ~= med.chipStatus.active then return 3 end
 end
 
 local function nearby(client, entity)
@@ -32,49 +66,105 @@ end
 
 local function valid(client, session)
 	local entity = session.entity
-	return IsValid(client) and IsValid(entity) and entity:GetDepartment() == session.department
-		and allows(client, session.department) and client:GetCharacter() == session.character and nearby(client, entity)
+	return operator(client) == session.character and IsValid(entity) and entity:GetDepartment() == session.department
+		and nearby(client, entity)
 end
 
-local function send(client, entity, status, duration)
+local function beginMessage(session, status)
 	net.Start(registry.state)
-	net.WriteUInt(status, 3)
-	net.WriteEntity(entity or NULL)
-	if status == 3 then net.WriteUInt(duration, 7) end
+	net.WriteUInt(status, 4)
+	net.WriteEntity(session.entity)
+	net.WriteUInt(session.id, 32)
+end
+
+local function send(client, session, status, value)
+	beginMessage(session, status)
+	if status == state.locked then
+		net.WriteUInt(value, 10)
+		net.WriteBool(session.mode == "pin" and not session.cosign)
+	end
+	if status == state.denied then net.WriteUInt(value, 4) end
+	if status == state.reading or status == state.waiting then net.WriteFloat(value) end
 	net.Send(client)
 end
 
 local function endSession(client)
+	local session = sessions[client]
 	sessions[client] = nil
-	if IsValid(client) then send(client, nil, 0) end
+	if session and IsValid(client) then send(client, session, state.closed) end
 end
 
-local function lockKey(client, department)
-	return client:SteamID64() .. "/" .. department
+local function lockKey(client, session)
+	return client:SteamID64() .. "/" .. session.conf.id
+end
+
+local function audit(client, session, detail)
+	ix.log.Add(client, "wagtailRegistryAccess", session.conf.name, session.entity:EntIndex(), session.character:GetID(), detail)
+end
+
+local function denied(client, session, reason, pin)
+	local now, key = CurTime(), lockKey(client, session)
+	local failure = attempts[key]
+	if failure and failure.locked and failure.untilTime > now then
+		send(client, session, state.locked, math.ceil(failure.untilTime - now))
+		return
+	end
+	if not failure or now >= failure.untilTime then failure = {count = 0, untilTime = now + 60} end
+	attempts[key] = failure
+	failure.count = failure.count + 1
+	audit(client, session, pin and "отказ / неверный PIN" or "отказ / " .. registry.reasons[reason])
+	if failure.count == 3 then
+		failure.untilTime, failure.locked = now + session.conf.lock, true
+		session.expires = failure.untilTime + 20
+		audit(client, session, "вход заблокирован")
+		for _, guard in player.Iterator() do
+			local _, department = operator(guard)
+			if department == "ms" then guard:Notify("МС / блокировка терминала " .. session.conf.name .. ".") end
+		end
+		send(client, session, state.locked, session.conf.lock)
+	else
+		send(client, session, pin and state.deniedPIN or state.denied, reason)
+	end
+end
+
+local function pending(client, session)
+	for requester, current in pairs(sessions) do
+		if requester ~= client and current.entity == session.entity and current.secondUntil
+			and CurTime() < current.secondUntil and valid(requester, current)
+			and requester:SteamID64() ~= client:SteamID64()
+			and route(requester, current.conf) == "pin" then return requester, current end
+	end
 end
 
 function registry.Open(client, entity)
 	if not IsValid(entity) or entity:GetClass() ~= registry.entity then return end
 	local department = entity:GetDepartment()
-	if not allows(client, department) or not nearby(client, entity) then
-		if IsValid(client) and client:IsPlayer() then client:Notify("Терминал недоступен для вашей должности.") end
-		return
-	end
+	local conf = registry.departments[department]
+	local character, _, _, _, _, secondKey = operator(client)
+	if not conf or not character or not nearby(client, entity) then return end
+	local now = CurTime()
 	local previous = sessions[client]
-	if previous and previous.entity == entity and previous.nextUse > CurTime() then return end
-	local session = {entity = entity, department = department, character = client:GetCharacter(),
-		nextUse = CurTime() + 0.7, expires = CurTime() + 60}
+	if previous and now < previous.nextUse then return end
+	if previous then endSession(client) end
+	local mode, reason = route(client, conf)
+	serial = (serial % 4294967295) + 1
+	local session = {entity = entity, department = department, conf = conf, character = character,
+		id = serial, mode = mode, nextUse = now + 1, expires = now + 65}
 	sessions[client] = session
-	local locked = attempts[lockKey(client, department)]
-	if not pins[department] then
-		send(client, entity, 4)
-	elseif locked and locked.untilTime and locked.untilTime > CurTime() then
-		send(client, entity, 3, math.ceil(locked.untilTime - CurTime()))
+	local locked = attempts[lockKey(client, session)]
+	if locked and locked.locked and locked.untilTime > now then
+		session.expires = locked.untilTime + 20
+		send(client, session, state.locked, math.ceil(locked.untilTime - now))
+	elseif secondKey and conf.cosign == "osnksh" and mode ~= "denied" and pending(client, session) then
+		session.cosign = true
+		send(client, session, state.second)
+	elseif mode == "pin" then
+		send(client, session, pins[department] and state.pin or state.unset)
 	else
-		send(client, entity, 1)
+		session.readAt, session.reason = now + registry.scanTime, reason
+		send(client, session, state.reading, session.readAt)
 	end
 end
-
 local function track()
 	local plugin = ix.plugin.Get("scavhud")
 	if not plugin or not plugin.medical then return end
@@ -122,100 +212,155 @@ local function snapshot(client, session)
 	local rows = {}
 	for _, entry in pairs(records) do rows[#rows + 1] = entry end
 	table.sort(rows, function(a, b)
-		if a.status ~= b.status then return a.status > b.status end
-		if (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
+		if session.conf.signal and a.status ~= b.status then return a.status > b.status end
+		if session.conf.signal and (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
 		return a.id < b.id
 	end)
 
 	local count = math.min(#rows, registry.entries)
-	net.Start(registry.state)
-	net.WriteUInt(5, 3)
-	net.WriteEntity(session.entity)
+	beginMessage(session, state.records)
 	net.WriteUInt(count, 6)
 	for i = 1, count do
 		local row = rows[i]
 		net.WriteUInt(row.id, 32)
 		net.WriteString(row.name)
 		net.WriteString(row.model)
-		net.WriteUInt(row.status, 3)
-		net.WriteBool(row.seen ~= nil)
-		if row.seen then
-			net.WriteInt(math.Clamp(row.x, -32768, 32767), 16)
-			net.WriteInt(math.Clamp(row.y, -32768, 32767), 16)
-			net.WriteUInt(math.min(65535, math.floor(CurTime() - row.seen)), 16)
+		if session.conf.signal then
+			net.WriteUInt(row.status, 3)
+			net.WriteBool(row.seen ~= nil)
+			if row.seen then
+				net.WriteInt(math.Clamp(row.x, -32768, 32767), 16)
+				net.WriteInt(math.Clamp(row.y, -32768, 32767), 16)
+				net.WriteUInt(math.min(65535, math.floor(CurTime() - row.seen)), 16)
+			end
 		end
-		for _, key in ipairs(recordFields) do
-			net.WriteUInt(math.Clamp(math.floor(tonumber(row.log[key]) or 0), 0, 65535), 16)
+		if session.conf.ledger then
+			for _, key in ipairs(recordFields) do
+				net.WriteUInt(math.Clamp(math.floor(tonumber(row.log[key]) or 0), 0, 65535), 16)
+			end
 		end
 	end
 	net.Send(client)
 end
 
-local function digest(department, pin)
-	return util.SHA256("wagtail/registry/" .. game.GetMap() .. "/" .. department .. "/" .. pin)
+local function grant(client, session, detail)
+	local char, department, gsr, rank, grade, osnksh = operator(client)
+	if not char then return end
+	attempts[lockKey(client, session)] = nil
+	session.authorized, session.secondUntil = true, nil
+	session.expires, session.snapshotAt = CurTime() + 75, CurTime() + 1.15
+	audit(client, session, detail)
+	beginMessage(session, state.granted)
+	net.WriteString(char:GetName():utf8sub(1, 42))
+	net.WriteString(rank:utf8sub(1, 42))
+	net.WriteString(osnksh and "ОСНКШ" or department and department:upper() or gsr and "ГСР" or "")
+	net.WriteUInt(grade, 4)
+	net.WriteBool(session.mode == "chip")
+	net.Send(client)
+end
+
+local function digest(department, pin, salt)
+	local prefix = "wagtail/registry/" .. game.GetMap() .. "/" .. department .. "/"
+	return util.SHA256(prefix .. (salt and salt .. "/" or "") .. pin)
+end
+
+local function storePin(department, pin)
+	local salt = util.SHA256(string.format("%s/%.10f/%d/%d", game.GetMap(), SysTime(), os.time(), math.random(1, 1000000000)))
+	pins[department] = {salt = salt, hash = digest(department, pin, salt)}
+	plugin:SaveData()
 end
 
 net.Receive(registry.input, function(length, client)
 	local session = sessions[client]
-	if not session or length < 1 then return end
-	if not valid(client, session) or CurTime() >= session.expires then endSession(client) return end
-	local submitting = net.ReadBool()
-	if not submitting and length == 1 then endSession(client) return end
-	if not submitting or length ~= 17 or session.authorized or CurTime() < session.nextUse then return end
-	session.nextUse = CurTime() + 1
-	local key = lockKey(client, session.department)
-	local failure = attempts[key]
-	if failure and failure.untilTime and failure.untilTime > CurTime() then
-		send(client, session.entity, 3, math.ceil(failure.untilTime - CurTime()))
+	if not session or length < 34 then return end
+	local action, serialID = net.ReadUInt(2), net.ReadUInt(32)
+	if serialID ~= session.id then return end
+	local now = CurTime()
+	if not valid(client, session) or now >= session.expires then endSession(client) return end
+	if action == 0 and length == 34 then endSession(client) return end
+	if session.authorized or now < session.nextUse or route(client, session.conf) ~= session.mode then return end
+	session.nextUse = now + 1
+	local failure = attempts[lockKey(client, session)]
+	if failure and failure.locked and failure.untilTime > now then
+		send(client, session, state.locked, math.ceil(failure.untilTime - now))
 		return
 	end
-	local code = net.ReadUInt(16)
-	local configured = pins[session.department]
-	if not configured then send(client, session.entity, 4) return end
-	if code <= 9999 and configured == digest(session.department, string.format("%04d", code)) then
-		attempts[key] = nil
-		session.authorized, session.expires = true, CurTime() + 75
-		ix.log.Add(client, "wagtailRegistryOpen", registry.titles[session.department], session.character:GetID())
-		track()
-		snapshot(client, session)
+
+	if action == 2 and length == 34 and session.cosign then
+		local requester, target = pending(client, session)
+		if not requester then denied(client, session, 8) return end
+		local problem = chipProblem(session.character)
+		if problem then denied(client, session, problem) return end
+		audit(client, session, "подтверждён второй ключ")
+		endSession(client)
+		grant(requester, target, "вход по двум ключам")
+		return
+	end
+
+	if action ~= 1 or length ~= 54 or session.mode ~= "pin" or session.cosign or session.secondUntil then return end
+	local code = net.ReadUInt(20)
+	local configured, digits = pins[session.department], session.conf.digits
+	if not configured then send(client, session, state.unset) return end
+	local pin = string.format("%0" .. digits .. "d", code)
+	local clean = #pin == digits
+	local accepted = clean and (istable(configured) and digest(session.department, pin, configured.salt) == configured.hash
+		or isstring(configured) and digest(session.department, pin) == configured)
+	if not accepted then denied(client, session, nil, true) return end
+	if isstring(configured) then storePin(session.department, pin) end
+
+	if session.conf.cosign then
+		session.secondUntil, session.expires = now + registry.confirmTime, now + registry.confirmTime + 4
+		audit(client, session, "принят PIN / ожидание второго ключа")
+		send(client, session, state.waiting, session.secondUntil)
 	else
-		local now = CurTime()
-		if not failure or now >= failure.reset then failure = {count = 0, reset = now + 60} end
-		attempts[key] = failure
-		failure.count = failure.count + 1
-		if failure.count >= 3 then
-			failure.untilTime = now + 60
-			failure.reset = failure.untilTime
-			session.expires = failure.untilTime + 20
-			ix.log.Add(client, "wagtailPINLock", registry.titles[session.department])
-			for _, guard in player.Iterator() do
-				local char = guard:GetCharacter()
-				local job = char and ix.class.Get(char:GetClass())
-				if job and job.department == "ms" then
-					guard:Notify("МС / блокировка терминала " .. registry.titles[session.department] .. ".")
-				end
-			end
-			send(client, session.entity, 3, 60)
-		else
-			send(client, session.entity, 2)
-		end
+		grant(client, session, "вход по PIN")
 	end
 end)
 
 function PLUGIN:Think()
 	local now = CurTime()
 	if now < nextTick then return end
-	nextTick = now + 2
-	track()
+	nextTick = now + 0.15
+	local poll = now >= nextPoll
+	if poll then
+		nextPoll = now + 2
+		track()
+	end
 	for client, session in pairs(sessions) do
 		if not valid(client, session) or now >= session.expires then
 			endSession(client)
+		elseif session.readAt and now >= session.readAt then
+			session.readAt = nil
+			local mode, reason = route(client, session.conf)
+			local problem = mode == "chip" and chipProblem(session.character) or reason
+			if mode == "chip" and not problem and session.mode == "chip" then
+				grant(client, session, "вход по чипу")
+			else
+				denied(client, session, problem or 1)
+			end
+		elseif session.secondUntil and now >= session.secondUntil then
+			session.secondUntil = nil
+			denied(client, session, 8)
 		elseif session.authorized then
-			snapshot(client, session)
+			if route(client, session.conf) ~= session.mode or session.mode == "chip" and chipProblem(session.character) then
+				endSession(client)
+			elseif now >= session.snapshotAt and (poll or not session.sent) then
+				session.sent = true
+				snapshot(client, session)
+			end
 		end
 	end
-	for key, entry in pairs(attempts) do
-		if now >= entry.reset then attempts[key] = nil end
+	if poll then
+		for key, entry in pairs(attempts) do
+			if now >= entry.untilTime then attempts[key] = nil end
+		end
+	end
+end
+
+function PLUGIN:StartCommand(client, command)
+	if sessions[client] then
+		command:ClearMovement()
+		command:ClearButtons()
 	end
 end
 
@@ -224,12 +369,16 @@ function PLUGIN:PlayerDisconnected(client)
 end
 
 function PLUGIN:FilterCharacterSyncData(_, payload)
-	if not payload.data or not payload.data.city78Registry then return end
-	local filtered = table.Copy(payload.data)
-	filtered.city78Registry = nil
-	payload.data = filtered
+	if not payload.data then return end
+	for key in pairs(private) do
+		if payload.data[key] ~= nil then
+			local filtered = table.Copy(payload.data)
+			for hidden in pairs(private) do filtered[hidden] = nil end
+			payload.data = filtered
+			return
+		end
+	end
 end
-
 local function spawn(department, pos, angles)
 	local entity = ents.Create(registry.entity)
 	if not IsValid(entity) then return end
@@ -245,7 +394,7 @@ function PLUGIN:LoadData()
 	local data = self:GetData({})
 	pins = data.pins or {}
 	for _, terminal in ipairs(data.terminals or {}) do
-		if registry.roles[terminal.department] then spawn(terminal.department, terminal.pos, terminal.angles) end
+		if registry.departments[terminal.department] then spawn(terminal.department, terminal.pos, terminal.angles) end
 	end
 end
 
@@ -264,32 +413,29 @@ function PLUGIN:OnUnload()
 	for _, entity in ipairs(terminals) do if IsValid(entity) then entity:Remove() end end
 end
 
-local function departmentIndex(key)
-	for index, department in ipairs(registry.roles) do if key == department then return index end end
-end
-
-local plugin = PLUGIN
 concommand.Add("ix_wagtail_registry_pin", function(client, _, args)
 	if IsValid(client) and not client:IsSuperAdmin() then return end
-	local department, pin = departmentIndex((args[1] or ""):lower()), args[2]
-	if not department or not pin or not pin:match("^%d%d%d%d$") then
-		print("ix_wagtail_registry_pin <kvd|gik|gsr> <четыре цифры>")
+	local department = registry.byID[(args[1] or ""):lower()]
+	local pin = args[2]
+	local conf = department and registry.departments[department]
+	if not conf or not pin or #pin ~= conf.digits or not pin:match("^%d+$") then
+		print(conf and ("Для " .. conf.name .. " нужен PIN из " .. conf.digits .. " цифр.")
+			or "ix_wagtail_registry_pin <kvd|gik|gsr|nkt|nkz|ors|gph|schop> <PIN>")
 		return
 	end
-	pins[department] = digest(department, pin)
+	storePin(department, pin)
 	for viewer, session in pairs(sessions) do
 		if session.department == department then endSession(viewer) end
 	end
-	plugin:SaveData()
 	if IsValid(client) then client:Notify("PIN сохранён.") else print("PIN сохранён.") end
 end)
 
 ix.command.Add("RegistryPlace", {
 	adminOnly = true, arguments = ix.type.string,
-	description = "Поставить ведомственный терминал КВД, ГИК или ГСР.",
+	description = "Поставить ведомственный терминал.",
 	OnRun = function(_, client, role)
-		local department = departmentIndex(role:lower())
-		if not department then return "Укажите kvd, gik или gsr." end
+		local department = registry.byID[role:lower()]
+		if not department then return "Укажите kvd, gik, gsr, nkt, nkz, ors, gph или schop." end
 		local trace = client:GetEyeTraceNoCursor()
 		if not trace.HitWorld or trace.HitNormal.z < 0.5 or client:GetPos():DistToSqr(trace.HitPos) > 250 ^ 2 then
 			return "Наведите прицел на пол рядом с собой."
@@ -324,5 +470,29 @@ ix.command.Add("RegistryRecord", {
 		character:SetData("city78Registry", {loyalty = loyalty, violation = violation, shifts = shifts, rations = rations}, true)
 		character:Save()
 		return "Реестр обновлён."
+	end
+})
+
+ix.command.Add("RegistryGrade", {
+	adminOnly = true, arguments = {ix.type.character, ix.type.number}, description = "Установить уровень допуска в реестр.",
+	OnRun = function(_, _, character, grade)
+		if grade < 0 or grade > 9 or grade % 1 ~= 0 then return "Допуск — целое число от 0 до 9." end
+		character:SetData("city78RegistryGrade", grade, true)
+		character:Save()
+		return "Уровень допуска обновлён."
+	end
+})
+
+ix.command.Add("RegistryApproval", {
+	adminOnly = true, arguments = {ix.type.character, ix.type.string, ix.type.bool},
+	description = "Подтвердить или отозвать заявку на гостевой доступ.",
+	OnRun = function(_, _, character, terminal, approved)
+		local id = terminal:lower()
+		if not registry.byID[id] then return "Терминал не найден." end
+		local approvals = character:GetData("city78RegistryApprovals", {})
+		approvals[id] = approved and true or nil
+		character:SetData("city78RegistryApprovals", approvals, true)
+		character:Save()
+		return approved and "Заявка подтверждена." or "Заявка отозвана."
 	end
 })

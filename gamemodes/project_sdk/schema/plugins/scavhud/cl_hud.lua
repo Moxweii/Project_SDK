@@ -12,6 +12,7 @@ local hidden = {CHudHealth = true, CHudBattery = true, CHudAmmo = true, CHudSeco
 local notices, oldNotify, notifyWrapper = {}, nil, nil
 
 local function isActive()
+	if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return false end
 	local client = LocalPlayer()
 	return ix.option.Get("scavhudEnabled", true) and IsValid(client) and client:GetCharacter() ~= nil
 end

@@ -363,6 +363,7 @@ function PLUGIN:CreateItemInteractionMenu(_, menu)
 end
 
 function PLUGIN:PlayerBindPress(client, bind, pressed)
+	if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return end
 	if not IsValid(client) then return end
 	if bind == "+menu_context" or bind == "menu_context" then
 		if pressed and med.ToggleContext and med.ToggleContext() then return true end

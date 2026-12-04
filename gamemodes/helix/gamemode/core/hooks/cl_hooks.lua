@@ -555,7 +555,12 @@ end
 local mathApproach = math.Approach
 local surface = surface
 
+local function registryFocused()
+	return ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused()
+end
+
 function GM:HUDPaintBackground()
+	if registryFocused() then return end
 	local client = LocalPlayer()
 
 	if (!client:GetCharacter()) then
@@ -657,6 +662,7 @@ function GM:PostDrawOpaqueRenderables(bDepth, bSkybox)
 end
 
 function GM:PostDrawHUD()
+	if registryFocused() then return end
 	cam.Start2D()
 		ix.hud.DrawAll()
 

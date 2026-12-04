@@ -46,6 +46,7 @@ local traceMin = Vector(-4, -4, -4)
 local traceMax = Vector(4, 4, 4)
 
 function PLUGIN:CalcView(client, origin)
+	if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return end
 	local enterAngle = client:GetNetVar("actEnterAngle")
 	local fraction = self.cameraFraction
 	local offset = self.bIdle and forwardOffset or backwardOffset

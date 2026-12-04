@@ -189,53 +189,129 @@ assert(patient:Alive())
 print("Wagtail arrest: staged death, rescue and cancel, civilian restrictions, service chip and no-chip cases passed.")
 
 PLUGIN = {SetData = function(self, data) self.data = data end}
+function SysTime() return time + 0.00001 end
+function isstring(value) return type(value) == "string" end
+function istable(value) return type(value) == "table" end
+function string:utf8lower() return self == "ОСНКШ" and "оснкш" or self:lower() end
+resource = {AddFile = function() end}
+ix.staffRoster = {dataKey = "projectSDKAssignment"}
+local workerClasses = {nkt = true, nkz = true, ors = true, gph = true}
+ix.class.Get = function(role)
+	return role and {department = role, faction = workerClasses[role] and 2 or 1}
+end
+ix.faction.GetIndex = function(id) return id == "gsr" and 2 or 1 end
+ix.type.bool = 4
+ix.util.Include = function(file)
+	if file ~= "cl_plugin.lua" then dofile(root .. "city78_registry/" .. file) end
+end
 dofile(root .. "city78_registry/sh_plugin.lua")
-local registry, service = ix.cityRegistry, PLUGIN
+local registry, service, states = ix.cityRegistry, PLUGIN, ix.cityRegistry.states
 local function terminal(role)
 	return {
 		GetDepartment = function() return role end, GetPos = function() return Vector() end,
-		WorldSpaceCenter = function() return Vector() end, GetClass = function() return registry.entity end
+		WorldSpaceCenter = function() return Vector() end, GetClass = function() return registry.entity end,
+		EntIndex = function() return role + 100 end
 	}
 end
 local kvd, gik, gsr = terminal(1), terminal(2), terminal(3)
+local nkt, nkz, ors, gph, node = terminal(4), terminal(5), terminal(6), terminal(7), terminal(8)
+local labour = addClient(31, 1, 1, "nkt", 2)
+local distro = addClient(32, 1, 1, "ors", 2)
+local utility = addClient(33, 1, 1, "gph", 2)
+local military = addClient(34, 1, 1, "schop", 1)
+local investigator = addClient(35, 1, 1, "kpgb", 1)
+local reservist, reservistChar = addClient(36, 1, 1, "bsms", 1)
+local keyholder, keyholderChar = addClient(37, 1, 1, "gik", 1)
+local cosigner, cosignerChar = addClient(38, 1, 1, "gik", 1)
+keyholderChar.data.projectSDKAssignment, cosignerChar.data.projectSDKAssignment = {rank = "ОСНКШ"}, {rank = "ОСНКШ"}
 record.chip, record.status = 1, 1
 patient.pos = Vector(512, -256, 0)
+medic.character.chip, medic.character.status, medic.character.faction = 1, 1, 2
+workers.character.chip, workers.character.status = 1, 1
+guard.character.chip, guard.character.status = 1, 1
+agent.character.chip, agent.character.status = 1, 1
+local function latest(client) return last(client, registry.state) end
+local function lastState(client) return latest(client)[1] end
+local function enterPIN(client, value, id)
+	request(registry.input, 54, client, 1, id or latest(client)[3], value)
+end
+local function think(seconds)
+	advance(seconds)
+	service:Think()
+end
+
 console.ix_wagtail_registry_pin(nil, nil, {"kvd", "0042"})
 console.ix_wagtail_registry_pin(nil, nil, {"gik", "0043"})
-console.ix_wagtail_registry_pin(nil, nil, {"gsr", "0044"})
-registry.Open(guard, kvd)
-assert(not last(guard, registry.state))
-registry.Open(council, kvd)
-assert(not last(council, registry.state))
-registry.Open(agent, kvd)
-registry.Open(council, gik)
-registry.Open(workers, gsr)
-assert(last(agent, registry.state)[1] == 1 and last(council, registry.state)[1] == 1 and last(workers, registry.state)[1] == 1)
-for _ = 1, 3 do
-	advance(2)
-	request(registry.input, 17, agent, true, 1234)
+console.ix_wagtail_registry_pin(nil, nil, {"schop", "0099"})
+assert(istable(service.data.pins[1]) and service.data.pins[1].salt and service.data.pins[1].hash)
+
+for _, entry in ipairs({{agent,kvd}, {guard,kvd}, {investigator,kvd}, {workers,gsr}, {labour,nkt},
+	{medic,nkz}, {distro,ors}, {utility,gph}, {military,node}}) do
+	registry.Open(entry[1], entry[2])
+	assert(lastState(entry[1]) == states.reading)
 end
-assert(last(agent, registry.state)[1] == 3 and guard.notification:find("МС", 1, true))
-request(registry.input, 17, agent, true, 42)
-assert(last(agent, registry.state)[1] == 3, "the correct PIN must not bypass lockout")
-request(registry.input, 17, council, true, 43)
-request(registry.input, 17, workers, true, 44)
-assert(last(council, registry.state)[1] == 5 and last(workers, registry.state)[1] == 5)
-advance(61)
-registry.Open(agent, kvd)
-advance(1)
-request(registry.input, 17, agent, true, 42)
-local row = last(agent, registry.state)
-assert(row[1] == 5 and row[3] == 1 and row[4] == 11 and row[7] == 1 and row[9] == 2 and row[10] == -1)
-assert(row[12] == 10 and row[15] == 6)
+think(1.4)
+assert(lastState(agent) == states.reading, "chip must finish its reading window")
+think(0.2)
+assert(lastState(agent) == states.granted and latest(agent)[8] == true and lastState(labour) == states.granted)
+think(2.2)
+assert(lastState(agent) == states.records and lastState(workers) == states.records)
+assert(#latest(labour) == 4 + latest(labour)[4] * 7, "ledger does not send sectors")
+local rowWidth = #latest(medic)
+assert(rowWidth < #latest(agent), "a signal-only terminal does not receive ledger fields")
+
+registry.Open(council, kvd)
+assert(lastState(council) == states.pin)
+local visitorID = latest(council)[3]
+think(1)
+enterPIN(council, 42, visitorID - 1)
+assert(lastState(council) == states.pin, "stale session IDs must not submit a PIN")
+for i = 1, 3 do
+	enterPIN(council, 1234)
+	assert(lastState(council) == (i == 3 and states.locked or states.deniedPIN))
+	think(1.1)
+end
+assert(guard.notification:find("МС", 1, true))
+enterPIN(council, 42)
+assert(lastState(council) == states.locked, "the correct PIN must not bypass lockout")
+think(61)
+enterPIN(council, 42)
+assert(lastState(council) == states.granted and latest(council)[8] == false)
+think(2.2)
+assert(lastState(council) == states.records)
+
+registry.Open(reservist, kvd)
+think(1.6)
+assert(lastState(reservist) == states.denied and latest(reservist)[4] == 6)
+reservistChar.data.city78RegistryApprovals = {kvd = true}
+registry.Open(reservist, kvd)
+assert(lastState(reservist) == states.pin)
+guard.character.status = 2
+registry.Open(guard, kvd)
+think(1.6)
+assert(lastState(guard) == states.denied and latest(guard)[4] == 4)
+guard.character.status = 1
+
+registry.Open(keyholder, node)
+think(1.05)
+enterPIN(keyholder, 99)
+assert(lastState(keyholder) == states.waiting)
+registry.Open(cosigner, node)
+assert(lastState(cosigner) == states.second)
+think(1.05)
+request(registry.input, 34, cosigner, 2, latest(cosigner)[3])
+assert(lastState(keyholder) == states.granted and lastState(cosigner) == states.closed)
+think(2.2)
+assert(lastState(keyholder) == states.records)
+
+-- После ухода носителя сохраняется его последний сектор, а уход оператора закрывает экран.
 patient.removed = true
 clients[1] = {GetCharacter = function() end}
-advance(2)
-service:Think()
-row = last(agent, registry.state)
-assert(row[7] == 5 and row[9] == 2 and row[10] == -1 and row[11] >= 2)
-agent.pos = Vector(300)
-advance(2)
-service:Think()
-assert(last(agent, registry.state)[1] == 0)
-print("Wagtail registry: all departments, role enforcement, PIN/lockout, last-known sector and distance revocation passed.")
+think(2.2)
+local row = latest(council)
+assert(row[1] == states.records and row[5] == 11 and row[8] == 5 and row[10] == 2 and row[11] == -1)
+assert(row[13] == 10 and row[16] == 6)
+council.pos = Vector(300)
+think(2.2)
+assert(lastState(council) == states.closed)
+print("Wagtail registry: all departments, chip/PIN/approval, lockout, double key, role data and last-known sector passed.")

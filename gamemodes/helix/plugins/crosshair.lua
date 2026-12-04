@@ -55,6 +55,7 @@ if (CLIENT) then
 
 	-- luacheck: globals g_ContextMenu
 	function PLUGIN:PostDrawHUD()
+		if ix.cityRegistry and ix.cityRegistry.IsFocused and ix.cityRegistry.IsFocused() then return end
 		local client = LocalPlayer()
 		if (!client:GetCharacter() or !client:Alive()) then
 			return
