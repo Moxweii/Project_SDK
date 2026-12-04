@@ -4,7 +4,7 @@ local upward = Vector(0, 0, 16384)
 local forecast, forecastAt
 local function exposure(client, character, state, now)
 	local ambient, raining = hook.Run("ScavHUDGetExposure", client, character)
-	if isnumber(ambient) then return math.Clamp(ambient, -40, 50), raining == true end
+	if isnumber(ambient) then return math.Clamp(ambient, -40, 50), isnumber(raining) and math.Clamp(raining, 0, 1) or raining == true end
 	if now >= (state.nextShelterCheck or 0) then
 		state.nextShelterCheck = now + 3
 		local origin = client:EyePos()

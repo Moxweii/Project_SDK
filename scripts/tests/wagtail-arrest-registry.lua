@@ -199,13 +199,21 @@ local workerClasses = {nkt = true, nkz = true, ors = true, gph = true}
 ix.class.Get = function(role)
 	return role and {department = role, faction = workerClasses[role] and 2 or 1}
 end
-ix.faction.GetIndex = function(id) return id == "gsr" and 2 or 1 end
+local factionIDs = {gs = 1, gsr = 2, vdk = 3, pack = 4, resident = 5}
+ix.faction.GetIndex = function(id) return factionIDs[id] end
 ix.type.bool = 4
+local spawnable = {}
+scripted_ents = {Register = function(spec, class) spawnable[class] = spec end}
 ix.util.Include = function(file)
 	if file ~= "cl_plugin.lua" then dofile(root .. "city78_registry/" .. file) end
 end
 dofile(root .. "city78_registry/sh_plugin.lua")
 local registry, service, states = ix.cityRegistry, PLUGIN, ix.cityRegistry.states
+assert(#registry.departments == 10)
+for index, department in ipairs(registry.departments) do
+	local spec = spawnable[registry.entity .. "_" .. department.id]
+	assert(spec.Base == registry.entity and spec.WagtailDepartment == index and spec.Spawnable and spec.AdminOnly)
+end
 local function terminal(role)
 	return {
 		GetDepartment = function() return role end, GetPos = function() return Vector() end,
@@ -223,6 +231,9 @@ local investigator = addClient(35, 1, 1, "kpgb", 1)
 local reservist, reservistChar = addClient(36, 1, 1, "bsms", 1)
 local keyholder, keyholderChar = addClient(37, 1, 1, "gik", 1)
 local cosigner, cosignerChar = addClient(38, 1, 1, "gik", 1)
+local vdk, pack = terminal(9), terminal(10)
+local partisan = addClient(39, 1, 1, nil, 3)
+local free = addClient(40, 1, 1, nil, 4)
 keyholderChar.data.projectSDKAssignment, cosignerChar.data.projectSDKAssignment = {rank = "ОСНКШ"}, {rank = "ОСНКШ"}
 record.chip, record.status = 1, 1
 patient.pos = Vector(512, -256, 0)
@@ -246,7 +257,7 @@ console.ix_wagtail_registry_pin(nil, nil, {"schop", "0099"})
 assert(istable(service.data.pins[1]) and service.data.pins[1].salt and service.data.pins[1].hash)
 
 for _, entry in ipairs({{agent,kvd}, {guard,kvd}, {investigator,kvd}, {workers,gsr}, {labour,nkt},
-	{medic,nkz}, {distro,ors}, {utility,gph}, {military,node}}) do
+	{medic,nkz}, {distro,ors}, {utility,gph}, {military,node}, {partisan,vdk}, {free,pack}}) do
 	registry.Open(entry[1], entry[2])
 	assert(lastState(entry[1]) == states.reading)
 end
@@ -259,6 +270,11 @@ assert(lastState(agent) == states.records and lastState(workers) == states.recor
 assert(#latest(labour) == 4 + latest(labour)[4] * 7, "ledger does not send sectors")
 local rowWidth = #latest(medic)
 assert(rowWidth < #latest(agent), "a signal-only terminal does not receive ledger fields")
+assert(lastState(partisan) == states.records and latest(partisan)[4] == 1 and latest(partisan)[5] == 39)
+assert(lastState(free) == states.records and latest(free)[4] == 1 and latest(free)[5] == 40)
+registry.Open(partisan, pack)
+think(1.6)
+assert(lastState(partisan) == states.denied and latest(partisan)[4] == 1)
 
 registry.Open(council, kvd)
 assert(lastState(council) == states.pin)

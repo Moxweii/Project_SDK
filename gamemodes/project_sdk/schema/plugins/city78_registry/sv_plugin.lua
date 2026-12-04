@@ -2,6 +2,7 @@ local registry, plugin = ix.cityRegistry, PLUGIN
 local state = registry.states
 local terminals, sessions, attempts, records = {}, {}, {}, {}
 local pins, serial = {}, 0
+local loading, unloading = false, false
 local nextTick, nextPoll = 0, 0
 local recordFields = {"loyalty", "violation", "shifts", "rations"}
 local private = {city78Registry = true, city78RegistryGrade = true, city78RegistryApprovals = true}
@@ -24,7 +25,12 @@ local function operator(client)
 	local char = client:GetCharacter()
 	if not char then return end
 	local faction = char:GetFaction()
+	local roster = ix.staffRoster
 	local class = ix.class.Get(char:GetClass())
+	if roster and roster.GetAssignment then
+		local _, assigned = roster.GetAssignment(char)
+		class = assigned
+	end
 	local department = class and class.faction == faction and class.department
 	local assignment = ix.staffRoster and char:GetData(ix.staffRoster.dataKey, {}) or {}
 	local rank = istable(assignment) and isstring(assignment.rank) and assignment.rank or ""
@@ -37,6 +43,7 @@ local function route(client, conf)
 	local char, department, gsr, rank, grade, osnksh = operator(client)
 	if not char then return end
 	local direct = conf.chip[department] or gsr and conf.chip.gsr
+		or conf.cohort and char:GetFaction() == ix.faction.GetIndex(conf.cohort)
 	local guest = conf.pin[department] or gsr and conf.pin.gsr or osnksh and conf.pin.osnksh
 	if not direct and not guest then return "denied", 1 end
 	if grade < conf.grade then return "denied", 7 end
@@ -137,7 +144,7 @@ local function pending(client, session)
 end
 
 function registry.Open(client, entity)
-	if not IsValid(entity) or entity:GetClass() ~= registry.entity then return end
+	if not registry.IsEntity(entity) then return end
 	local department = entity:GetDepartment()
 	local conf = registry.departments[department]
 	local character, _, _, _, _, secondKey = operator(client)
@@ -183,6 +190,7 @@ local function track()
 				records[id], online[id] = record, true
 				record.name, record.model = char:GetName():utf8sub(1, 38), med.chips[code].mark
 				record.log = char:GetData("city78Registry", {})
+				record.faction = char:GetFaction()
 				record.goneAt = nil
 				if signal == med.signals.ok or signal == med.signals.damaged then
 					local pos = client:GetPos()
@@ -210,7 +218,11 @@ end
 
 local function snapshot(client, session)
 	local rows = {}
-	for _, entry in pairs(records) do rows[#rows + 1] = entry end
+	for _, entry in pairs(records) do
+		if not session.conf.cohort or entry.faction == ix.faction.GetIndex(session.conf.cohort) then
+			rows[#rows + 1] = entry
+		end
+	end
 	table.sort(rows, function(a, b)
 		if session.conf.signal and a.status ~= b.status then return a.status > b.status end
 		if session.conf.signal and (a.seen or 0) ~= (b.seen or 0) then return (a.seen or 0) > (b.seen or 0) end
@@ -379,6 +391,16 @@ function PLUGIN:FilterCharacterSyncData(_, payload)
 		end
 	end
 end
+function registry.Track(entity)
+	if terminals[entity] then return end
+	terminals[entity] = true
+	entity:CallOnRemove("wagtailRegistryPersistence", function(removed)
+		terminals[removed] = nil
+		if not unloading then timer.Create("wagtailRegistrySave", 0.5, 1, function() plugin:SaveData() end) end
+	end)
+	if not loading then timer.Create("wagtailRegistrySave", 0.5, 1, function() plugin:SaveData() end) end
+end
+
 local function spawn(department, pos, angles)
 	local entity = ents.Create(registry.entity)
 	if not IsValid(entity) then return end
@@ -386,21 +408,22 @@ local function spawn(department, pos, angles)
 	entity:SetAngles(angles)
 	entity:SetDepartment(department)
 	entity:Spawn()
-	terminals[#terminals + 1] = entity
 	return entity
 end
 
 function PLUGIN:LoadData()
 	local data = self:GetData({})
 	pins = data.pins or {}
+	loading = true
 	for _, terminal in ipairs(data.terminals or {}) do
 		if registry.departments[terminal.department] then spawn(terminal.department, terminal.pos, terminal.angles) end
 	end
+	loading = false
 end
 
 function PLUGIN:SaveData()
 	local data = {}
-	for _, entity in ipairs(terminals) do
+	for entity in pairs(terminals) do
 		if IsValid(entity) then
 			data[#data + 1] = {department = entity:GetDepartment(), pos = entity:GetPos(), angles = entity:GetAngles()}
 		end
@@ -409,8 +432,10 @@ function PLUGIN:SaveData()
 end
 
 function PLUGIN:OnUnload()
+	unloading = true
+	if timer then timer.Remove("wagtailRegistrySave") end
 	for client in pairs(sessions) do endSession(client) end
-	for _, entity in ipairs(terminals) do if IsValid(entity) then entity:Remove() end end
+	for entity in pairs(terminals) do if IsValid(entity) then entity:Remove() end end
 end
 
 concommand.Add("ix_wagtail_registry_pin", function(client, _, args)
@@ -451,7 +476,7 @@ ix.command.Add("RegistryRemove", {
 	adminOnly = true, description = "Убрать ведомственный терминал под прицелом.",
 	OnRun = function(_, client)
 		local target = client:GetEyeTraceNoCursor().Entity
-		if not IsValid(target) or target:GetClass() ~= registry.entity or not nearby(client, target) then
+		if not registry.IsEntity(target) or not nearby(client, target) then
 			return "Наведите прицел на терминал рядом."
 		end
 		target:Remove()

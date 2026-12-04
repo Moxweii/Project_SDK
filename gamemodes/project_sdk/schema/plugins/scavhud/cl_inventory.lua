@@ -340,7 +340,7 @@ function PLUGIN:InventoryItemIconReady(grid, icon, item)
 	function icon:Paint(w, h)
 		if not inInventory(self) then return paint(self, w, h) end
 		med.InventoryIconSurface(w, h, tone, self:IsHovered())
-		self:ExtraPaint(w, h)
+		if not hook.Run("WagtailDrawItemIcon", item.uniqueID, w, h) then self:ExtraPaint(w, h) end
 	end
 	function icon:PaintOver(w, h)
 		if inInventory(self) and w >= 28 and h >= 30 then

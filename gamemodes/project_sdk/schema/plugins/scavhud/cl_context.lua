@@ -203,6 +203,12 @@ local function condition(panel)
 end
 
 local function hud(panel)
+	if ix.wagtailSocial and ix.wagtailSocial.Open then
+		addRow(panel, "scavContextStress").DoClick = function()
+			med.CloseContext()
+			ix.wagtailSocial.Open()
+		end
+	end
 	option(panel, "scavContextHudToggle", "scavhudEnabled", true)
 	option(panel, "optScavhudEffects", "scavhudEffects", true)
 	option(panel, "optScavhudSounds", "scavhudSounds", true)

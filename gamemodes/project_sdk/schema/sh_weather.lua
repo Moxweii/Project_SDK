@@ -1,21 +1,16 @@
-local winter = {
-	{"Мороз и ясно", -27, "Для долгой смены на улице возьмите тёплую одежду.", "sun"},
-	{"Снег", -18, "На заводской дороге может быть скользко. Выходите заранее.", "snow"},
-	{"Метель", -32, "В лесу плохая видимость. Договоритесь о встрече у укрытия.", "snow"},
-	{"Пасмурно", -13, "Если идёте за периметр, уточните время возвращения.", "clouds"}
-}
-
-local summer = {
-	{"Ясно", 16, "Перед долгой сменой проверьте запас воды.", "sun"},
-	{"Дождь", 9, "На площади скользко. Заложите время на доставку.", "rain"},
-	{"Туман", 6, "Договоритесь с получателем, у какого входа встретитесь.", "cloudy"},
-	{"Пасмурно", 12, "Сверьте накладную перед выходом со склада.", "clouds"},
-	{"Жарко", 29, "На длинной смене делайте остановки в тени и берите воду.", "sun"}
+-- Состояние из одного расписания используется погодой, меню и температурой тела.
+Schema.wagtailWinter = {
+	{"Пурга", -29, "Укройтесь под крышей. Открытые участки быстро заметает.", "snow", 0.84, 1000, 0.66},
+	{"Буран", -36, "На ветру опасно задерживаться. Держите котельную в работе.", "snow", 1.00, 640, 0.89},
+	{"Вьюга", -24, "Порывы несут снег поперёк улиц. Проверьте одежду перед выходом.", "snow", 0.67, 1500, 0.50},
+	{"Низовая метель", -21, "Снег стелется вдоль земли. У входов снова растут сугробы.", "snow", 0.70, 1800, 0.79, true},
+	{"Позёмка", -17, "Слабый перенос снега. Самое время расчистить проходы.", "snow", 0.36, 2400, 0.35, true}
 }
 
 function Schema:GetLocalForecast(date)
-	date = date or ix.date.Get()
-	local day, month, year = date:getday(), date:getmonth(), date:getyear()
-	local season = (month <= 4 or month >= 10) and winter or summer
-	return season[(year + month + day) % #season + 1]
+	local index = GetGlobalInt and GetGlobalInt("wagtailWinterForecast", 0) or 0
+	if self.wagtailWinter[index] then return self.wagtailWinter[index] end
+	date = date or ix and ix.date and ix.date.current and ix.date.Get()
+	local seed = date and date:getyear() + date:getmonth() + date:getday() or 2014
+	return self.wagtailWinter[seed % #self.wagtailWinter + 1]
 end

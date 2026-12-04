@@ -58,6 +58,7 @@ med.CanInteract = permitted
 
 function med.HasTreatment(client)
 	return (med.IsResuscitating and med.IsResuscitating(client)) or (clients[client] and clients[client].action ~= nil)
+		or (ix.wagtailWinter and ix.wagtailWinter.IsBusy and ix.wagtailWinter.IsBusy(client))
 end
 
 -- Helix обычно синхронизирует всю таблицу GetData владельцу при входе.

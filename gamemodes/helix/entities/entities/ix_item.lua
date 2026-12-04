@@ -276,7 +276,7 @@ else
 	end
 
 	function ENT:Draw()
-		self:DrawModel()
+		if not hook.Run("WagtailDrawItemModel", self, self:GetItemID()) then self:DrawModel() end
 	end
 end
 

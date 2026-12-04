@@ -20,7 +20,7 @@ function PLUGIN:UpdateCharacterInfo(panel, character)
     if not IsValid(panel) or not panel.sdkStaffRows then return end
     local data = character:GetData(roster.dataKey, {})
     local department = roster.departments[data.department]
-    local job = ix.class.Get(character:GetClass())
+    local _, job = roster.GetAssignment(character)
     local values = {department and department.name or "Нет", job and job.name or "Не назначена",
         data.rank or "Не присвоено"}
     for i, row in ipairs(panel.sdkStaffRows) do
@@ -64,6 +64,10 @@ net.Receive("sdkStaffOpen", function()
     post:DockPadding(8, 8, 8, 8)
     local department = field(post, "Подразделение", "DComboBox")
     local jobs = field(post, "Профессия", "DComboBox")
+    local duty = post:Add("DLabel")
+    duty:Dock(TOP)
+    duty:SetWrap(true)
+    duty:SetTall(49)
     local rank = field(post, "Звание или квалификация", "DTextEntry")
     rank:SetPlaceholderText("Например: механик 4-го разряда")
     local apply = frame:Add("DButton")
@@ -92,7 +96,12 @@ net.Receive("sdkStaffOpen", function()
         rank:SetText("")
         populateJobs(dept, "")
     end
-    jobs.OnSelect = function(_, _, _, id) frame.job = id end
+    jobs.OnSelect = function(_, _, _, id)
+        frame.job = id
+        local entry = roster.jobs[id]
+        duty:SetText(entry and entry[2] or "")
+        rank:SetPlaceholderText(entry and entry[1] or "Звание присваивается отдельно")
+    end
     target.OnSelect = function(_, _, _, id)
         frame.target = id
         frame.version = nil

@@ -325,12 +325,22 @@ function registry.Draw(entity)
 	local active = session and session.entity == entity and session
 	local fading = closing and closing.entity == entity and not active
 	local data = active or fading and closing.data
+	local now = RealTime()
+	local dt = math.min(now - (entity.wagtailLightTime or now), 0.1)
+	entity.wagtailLightTime = now
+	local client = LocalPlayer()
+	local near = active or fading or IsValid(client) and client:GetPos():DistToSqr(entity:GetPos()) <= registry.lightRange ^ 2
+	local light = math.Approach(entity.wagtailLight or 0, near and 1 or 0, dt / registry.fadeIn)
+	entity.wagtailLight = light
+	if light <= 0.005 then return end
 	local mx, my
 	if active then mx, my = cursor(entity) end
 
 	local pos, angles = registry.Surface(entity)
 	cam.Start3D2D(pos, angles, registry.scale)
-	local previous = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+	local original = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
+	local previous = original * light
+	surface.SetAlphaMultiplier(previous)
 	cut(0, 0, width, height, 12, paper, true)
 	cut(0, 0, width, height, 12, accent, false)
 	rect(7, 9, width - 14, 43, glass)
@@ -379,6 +389,7 @@ function registry.Draw(entity)
 			end
 		end
 	end
+	surface.SetAlphaMultiplier(original)
 	cam.End3D2D()
 end
 
@@ -388,7 +399,7 @@ net.Receive(registry.state, function()
 		if session and session.id == id then close(false) end
 		return
 	end
-	if id == dismissed or not IsValid(entity) or entity:GetClass() ~= registry.entity then return end
+	if id == dismissed or not registry.IsEntity(entity) then return end
 	local conf = registry.departments[entity:GetDepartment()]
 	if not conf then return end
 	local now = RealTime()

@@ -109,7 +109,8 @@ function med.StepSurvival(state, dt, activity, ambient, soaking, raining)
 		s.wet = math.min(100, s.wet + dt * 11)
 	else
 		local drying = ambient > 16 and 0.55 or 0.18
-		s.wet = math.Clamp(s.wet + dt * (math.max(0, s.sweat - 14) * 0.022 + (raining and 0.46 or 0) - drying), 0, 100)
+		local precipitation = type(raining) == "number" and raining * 0.46 or (raining and 0.46 or 0)
+		s.wet = math.Clamp(s.wet + dt * (math.max(0, s.sweat - 14) * 0.022 + precipitation - drying), 0, 100)
 	end
 
 	local chilled = math.max(0, (12 - ambient) * (0.32 + s.wet * 0.018) - s.warmth * 0.35 - activity * 8)

@@ -277,6 +277,13 @@ function med.VitalRows(state, client)
 		end
 	end
 	if client then
+		local ambient = client:GetLocalVar("wagtailAmbient")
+		if ambient ~= nil then rows[#rows + 1] = {"scavAmbient", L("scavDegrees", ambient), ambient <= 5 and colors.amber} end
+		local stress = client:GetLocalVar("wagtailStress")
+		if stress ~= nil then
+			rows[#rows + 1] = {"scavStress", L(stress >= 80 and "scavStressCritical" or stress >= 40 and "scavStressConcern" or "scavStressCalm"),
+				stress >= 80 and colors.amber}
+		end
 		row("scavStamina", "vitals", L("scavPct", math.Round(client:GetLocalVar("stm", 100))))
 		local load, overloaded = med.LoadLabel(state)
 		rows[#rows + 1] = {"scavWeight", load, overloaded and colors.critical}

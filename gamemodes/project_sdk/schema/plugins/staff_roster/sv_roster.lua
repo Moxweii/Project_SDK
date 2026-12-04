@@ -1,5 +1,8 @@
 local roster = ix.staffRoster
 local key = roster.dataKey
+ix.log.AddType("wagtailAppointment", function(actor, id, label)
+    return string.format("%s / назначение #%d / %s", actor:Name(), id, label)
+end)
 for _, name in ipairs({"sdkStaffOpen", "sdkStaffInspect", "sdkStaffRecord", "sdkStaffApply"}) do
     util.AddNetworkString(name)
 end
@@ -28,9 +31,14 @@ function roster.Open(admin)
 end
 
 net.Receive("sdkStaffInspect", function(_, admin)
-    if not admin:IsAdmin() then return end
+    if not roster.CanManage(admin) then return end
     local character = activeCharacter(net.ReadUInt(32))
     if not character then return admin:Notify("Персонаж вышел или сменился.") end
+    if not admin:IsAdmin() then
+        local _, class = roster.GetAssignment(admin:GetCharacter())
+        local data = character:GetData(key, {})
+        if character == admin:GetCharacter() or (data.department and not roster.authority[class.uniqueID][data.department]) then return end
+    end
     sendRecord(admin, character)
 end)
 
@@ -79,7 +87,7 @@ function PLUGIN:PlayerLoadedCharacter(client, character)
 end
 
 net.Receive("sdkStaffApply", function(_, admin)
-    if not admin:IsAdmin() then return end
+    if not roster.CanManage(admin) then return end
     local character = activeCharacter(net.ReadUInt(32))
     if not character then return admin:Notify("Персонаж вышел или сменился.") end
     local version = net.ReadUInt(32)
@@ -87,6 +95,9 @@ net.Receive("sdkStaffApply", function(_, admin)
     local jobID = net.ReadString()
     local rank = string.Trim(net.ReadString())
     local previous = character:GetData(key, {})
+    if not admin:IsAdmin() and (rank:utf8lower() == "оснкш" or (previous.rank or ""):utf8lower() == "оснкш") then
+        return admin:Notify("Звание ОСНКШ меняет администратор.")
+    end
     if (previous.version or 0) ~= version then
         sendRecord(admin, character)
         return admin:Notify("Назначение уже изменилось. Проверьте обновлённую карточку.")
@@ -100,6 +111,9 @@ net.Receive("sdkStaffApply", function(_, admin)
     if #rank > 120 or rank:find("%c") then return admin:Notify("Недопустимое звание.") end
     local faction = ix.faction.Get(department and department.faction or "resident")
     if not faction or (job and job.faction ~= faction.index) then return end
+    if not roster.CanAssign(admin, character, departmentID ~= "" and departmentID, job) then
+        return admin:Notify("Вы не можете выдать это назначение.")
+    end
 
     local oldClass = character:GetClass()
     local newClass = job and job.index
@@ -116,5 +130,6 @@ net.Receive("sdkStaffApply", function(_, admin)
     if rank ~= "" then summary = summary .. " · " .. rank end
     character:GetPlayer():Notify("Ваше назначение: " .. summary)
     admin:Notify(character:GetName() .. " — " .. summary)
+    ix.log.Add(admin, "wagtailAppointment", character:GetID(), summary)
     sendRecord(admin, character)
 end)

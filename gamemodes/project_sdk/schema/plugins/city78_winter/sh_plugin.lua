@@ -1,0 +1,82 @@
+PLUGIN.name = "Зима Нижнелесогравийска"
+PLUGIN.author = "Project SDK"
+PLUGIN.description = "Метель, уборка снега, котельные и отопление."
+
+ix.wagtailWinter = {
+	definitions = {
+		{class = "wagtail_snowdrift", title = "Сугроб", model = "models/props_junk/garbage_bag001a.mdl", kind = "snow"},
+		{class = "wagtail_boiler", title = "Котёл котельной", model = "models/props_c17/oildrum001.mdl", kind = "boiler"},
+		{class = "wagtail_radiator", title = "Батарея отопления", model = "models/props_c17/radiator01a.mdl", kind = "radiator"}
+	},
+	range = 106, pipeRange = 880, fuelTime = 600
+}
+local winter = ix.wagtailWinter
+local function spawn(_, client, trace, class)
+	if not client:IsAdmin() or not trace.Hit or trace.HitNormal.z < 0.55 then return end
+	local entity = ents.Create(class)
+	if not IsValid(entity) then return end
+	entity:SetPos(trace.HitPos + Vector(0, 0, class == "wagtail_boiler" and 24 or 0))
+	entity:SetAngles(Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0))
+	entity:Spawn()
+	return entity
+end
+
+for _, definition in ipairs(winter.definitions) do
+	local ent = {
+		Type = "anim", Base = "base_anim", PrintName = definition.title, Category = "Project Wagtail",
+		Spawnable = true, AdminOnly = true, WinterKind = definition.kind
+	}
+	function ent:SetupDataTables()
+		self:NetworkVar("Float", 0, "SnowDepth")
+		self:NetworkVar("Bool", 0, "Heating")
+	end
+	if SERVER then
+		ent.SpawnFunction = spawn
+		function ent:Initialize()
+			self:SetModel(definition.model)
+			self:SetUseType(SIMPLE_USE)
+			self:SetMoveType(MOVETYPE_NONE)
+			if definition.kind == "snow" then
+				local mins, maxs = Vector(-22, -19, 0), Vector(22, 19, 15)
+				self:SetSolid(SOLID_BBOX)
+				self:SetCollisionBounds(mins, maxs)
+				self:SetNotSolid((self.winterSavedDepth or 42) <= 5)
+				self:SetSnowDepth(self.winterSavedDepth or 42)
+			else
+				self:PhysicsInit(SOLID_VPHYSICS)
+				self:SetSolid(SOLID_VPHYSICS)
+				local physics = self:GetPhysicsObject()
+				if IsValid(physics) then physics:EnableMotion(false) end
+			end
+			winter.Track(self)
+		end
+		function ent:Use(client) winter.Use(self, client) end
+	else
+		function ent:Initialize()
+			if definition.kind == "snow" then self:SetRenderBounds(Vector(-28, -24, -4), Vector(28, 24, 21)) end
+		end
+		function ent:PopulateEntityInfo(tooltip) winter.Tooltip(self, tooltip) end
+		function ent:Draw()
+			if definition.kind == "snow" then winter.DrawSnow(self) else self:DrawModel() end
+		end
+	end
+	scripted_ents.Register(ent, definition.class)
+end
+
+ix.util.Include("sv_plugin.lua")
+ix.util.Include("cl_plugin.lua")
+
+function PLUGIN:InitializedPlugins()
+	local items = {
+		wagtail_shovel = {"Лопата для снега", "Складской инвентарь для расчистки проходов. Подойдите к сугробу и нажмите E.", "models/props_junk/shovel01a.mdl", 42, 1.7},
+		wagtail_coal = {"Мешок угля", "Топливо для дежурного котла. При работающем котле греются подключённые батареи.", "models/props_junk/garbage_bag001a.mdl", 28, 3.2}
+	}
+	for id, data in pairs(items) do
+		local prior = ITEM
+		local item = ix.item.Register(id, nil, false, nil, true)
+		ITEM = prior
+		item.name, item.description, item.model, item.price, item.weight = unpack(data)
+		if not util.IsValidModel(item.model) then item.model = "models/props_lab/box01a.mdl" end
+		item.category = "Коммунальное хозяйство"
+	end
+end

@@ -27,7 +27,11 @@ registry.departments = {
 		grade = 0, digits = 4, lock = 60, ledger = true},
 	{id = "schop", name = "СЧОП", caption = "ЗАКРЫТЫЙ УЗЕЛ", color = salmon,
 		chip = {schop = true}, pin = {osnksh = true}, cosign = "osnksh",
-		grade = 0, digits = 4, lock = 60, signal = true}
+		grade = 0, digits = 4, lock = 60, signal = true},
+	{id = "vdk", name = "ВДК", caption = "РЕЕСТР ЯЧЕЕК", color = Color(142, 175, 129),
+		chip = {}, pin = {}, cohort = "vdk", grade = 0, digits = 4, lock = 60, signal = true},
+	{id = "pack", name = "СТАЯ", caption = "СВЯЗЬ ПОСЕЛЕНИЯ", color = Color(182, 170, 212),
+		chip = {}, pin = {}, cohort = "pack", grade = 0, digits = 4, lock = 60, signal = true}
 }
 registry.byID = {}
 for index, department in ipairs(registry.departments) do
