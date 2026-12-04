@@ -58,6 +58,7 @@ ix.char.RegisterVar("sdkAppearance", {
 
 function Schema:AdjustCreationPayload(client, payload, adjusted)
     adjusted.model = payload.sdkAppearance
+    payload.sdkBiometrics = nil
 end
 
 function Schema:CanPlayerCreateCharacter(client, payload)
@@ -82,6 +83,7 @@ if CLIENT then
         local appearance = box:Add("DComboBox")
         appearance:Dock(BOTTOM)
         appearance:SetTall(30)
+        appearance:SetFont("ProjectSDKMenuBody")
         local function preview(path)
             payload:Set("sdkAppearance", path)
             local wizard = container:GetParent():GetParent()

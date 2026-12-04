@@ -109,6 +109,25 @@ end
 
 local skin = {Base = "helix", Colours = table.Copy(derma.GetNamedSkin("helix").Colours)}
 skin.Colours.SegmentedProgress.Bar = palette.accent
+if skin.Colours.Button then
+	skin.Colours.Button.Normal = palette.text
+	skin.Colours.Button.Hover = palette.text
+	skin.Colours.Button.Down = palette.accent
+end
+
+function skin:PaintComboBox(panel, width, height)
+	surface.SetDrawColor(palette.ink)
+	surface.DrawRect(0, 0, width, height)
+	surface.SetDrawColor(panel:IsHovered() and palette.accent or palette.line)
+	surface.DrawOutlinedRect(0, 0, width, height)
+end
+
+function skin:PaintComboDownArrow(_, width, height)
+	local x, y = width / 2, height / 2
+	surface.SetDrawColor(palette.accent)
+	surface.DrawLine(x - 4, y - 2, x, y + 2)
+	surface.DrawLine(x, y + 2, x + 4, y - 2)
+end
 
 function skin:PaintCharacterCreateBackground(panel, width, height)
 	drawDossierBackdrop(panel, width, height, 1)

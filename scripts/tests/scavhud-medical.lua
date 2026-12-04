@@ -41,7 +41,7 @@ hook = {Run = function(name)
 	if name == "CanPlayerInteractItem" then return itemAccess end
 end}
 engine = {TickCount = function() return math.floor(clock * 66) end}
-game = {GetWorld = function() return {} end}
+game = {GetWorld = function() return {} end, GetMap = function() return "rp_test" end}
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
 player = {Iterator = function() return ipairs(players) end}
 local current
@@ -53,13 +53,16 @@ net = {
 		assert(value == math.floor(value) and value >= 0 and value < 2 ^ bits)
 		write(value)
 	end,
-	WriteBool = write, WriteEntity = write,
+	WriteBool = write, WriteEntity = write, WriteString = write,
 	ReadUInt = function() return table.remove(read, 1) end,
 	ReadEntity = function() return table.remove(read, 1) end,
+	ReadBool = function() return table.remove(read, 1) end,
 	Send = function(client) current.client = client; sent[#sent + 1] = current end
 }
 ix = {
 	lang = {AddTable = function() end}, item = {instances = {}, list = {}},
+	config = {Add = function() end, Get = function(_, default) return default end},
+	class = {Get = function(id) return id == 1 and {uniqueID = "nkz_doctor"} or nil end},
 	type = {character = 1, string = 2, number = 3, optional = 16},
 	command = {Add = function(name, data) commands[name] = data end},
 	log = {AddType = function(name, callback) logTypes[name] = callback end,
@@ -73,7 +76,9 @@ end
 
 dofile(root .. "sh_medical.lua")
 dofile(root .. "sh_chips.lua")
+dofile(root .. "sh_extraction.lua")
 dofile(root .. "sv_medical.lua")
+dofile(root .. "sv_extraction.lua")
 PLUGIN:InitializedPlugins()
 local med = PLUGIN.medical
 assert(ix.item.list.scav_medscanner and ix.item.list.scav_surgical.functions.scavTreat)
@@ -86,6 +91,7 @@ local function addPlayer(id, x)
 	local char = {
 		GetID = function() return id end, GetName = function() return "Patient" end,
 		GetPlayer = function() return client end, GetInventory = function() return inv end,
+		GetClass = function() return client.class end,
 		GetData = function(_, key, default) local value = saved[key]; if value == nil then return default end; return value end,
 		SetData = function(_, key, value, silent) saved[key] = value; assert(silent) end,
 		Save = function(self) self.saves = (self.saves or 0) + 1 end,
@@ -299,3 +305,100 @@ at(12.5)
 code, status = latestChip(targetChar, target)
 assert(code == nil and status == med.chipStatus.active, "legacy command must restore the assigned model")
 print("ScavHUD: chip issuance, lifecycle and audit, trauma, deltas, privacy, treatment, shock and respawn passed.")
+
+local extraction = med.extraction
+local function input(bits, client, ...)
+	read = {...}
+	handlers[extraction.input](bits, client)
+end
+local function ask()
+	at(clock + 4)
+	input(2 + MAX_EDICT_BITS, doctor, extraction.request, target)
+	assert(sent[#sent].name == extraction.output and sent[#sent].values[1] == extraction.waiting)
+	return sent[#sent].values[2]
+end
+local function approve(id, risk)
+	input(35, target, extraction.consent, id, risk)
+	assert(sent[#sent - 1].client == doctor and sent[#sent - 1].values[1] == extraction.start)
+	return sent[#sent - 1].values
+end
+local function step(id, sequence, cell)
+	at(clock + 0.3)
+	input(48, doctor, extraction.move, id, sequence, cell)
+end
+doctor.class = 1
+local kit = bandage()
+kit.uniqueID = "scav_surgical"
+input(2 + MAX_EDICT_BITS, doctor, extraction.request, target)
+assert(not med.ExtractionBusy(doctor) and doctor.lastNotice == "scavExtractChipDenied", "service chips are excluded")
+med.SetChip(doctor, targetChar, "bio", "active")
+doctor.class = nil
+at(16)
+input(2 + MAX_EDICT_BITS, doctor, extraction.request, target)
+assert(not med.ExtractionBusy(doctor) and doctor.lastNotice == "scavExtractDoctorDenied")
+doctor.class = 1
+
+local id = ask()
+local previousPackets = #sent
+input(35, doctor, extraction.consent, id, true)
+input(48, doctor, extraction.move, id, 1, 1)
+assert(#sent == previousPackets, "only the patient may consent and no move may precede consent")
+approve(id, true)
+commands.ChipAbort.OnRun(nil, target)
+assert(not kit.consumed and med.Get(targetChar).parts.head.bleed == 0 and not med.ExtractionBusy(doctor))
+
+id = ask()
+local route = approve(id, false)
+step(id, 1, route[5])
+assert(sent[#sent].values[4] == 2 and sent[#sent].values[5] == 2)
+previousPackets = #sent
+input(48, doctor, extraction.move, id, 1, route[5])
+input(48, doctor, extraction.move, id, 2, route[6])
+assert(#sent == previousPackets, "replayed and too-fast moves must not change progress")
+for i = 2, extraction.columns do step(id, i, route[4 + i]) end
+local _, state = med.ReadChip(targetChar)
+assert(kit.consumed and state == med.chipStatus.removed and not med.ExtractionBusy(target))
+
+kit = bandage()
+kit.uniqueID = "scav_surgical"
+med.SetChip(doctor, targetChar, "bio", "active")
+for _, consent in ipairs({false, true}) do
+	id = ask()
+	approve(id, consent)
+	for i = 1, 3 do step(id, i, 1) end
+	local _, chipState = med.ReadChip(targetChar)
+	assert(chipState == med.chipStatus.active and not kit.consumed)
+	assert(med.Get(targetChar).parts.head.bleed == (consent and 1 or 0), "complications require explicit consent")
+end
+id = ask()
+approve(id, true)
+inventory[kit.id] = nil
+at(clock + 1)
+assert(not med.ExtractionBusy(target) and not kit.consumed, "losing the tool cancels the scene")
+inventory[kit.id] = kit
+id = ask()
+at(clock + 19)
+assert(not med.ExtractionBusy(doctor) and not kit.consumed, "unanswered invitation expires")
+assert(chipLog[#chipLog]:find("rp_test", 1, true))
+print("ScavHUD extraction: role and kit, civilian targets, consent, cancellation, replay, success, failure and expiry passed.")
+
+local profile
+Schema = {}
+ix.char = {RegisterVar = function(name, registration)
+	assert(name == "sdkBiometrics")
+	profile = registration
+end}
+dofile("gamemodes/project_sdk/schema/sh_profile.lua")
+local data = profile:OnValidate({height = 188, weight = 82, age = 38, ignored = 77})
+assert(data.height == 188 and data.weight == 82 and data.age == 38 and data.ignored == nil)
+assert(profile:OnValidate({height = "188", weight = 82, age = 38}) == false)
+assert(profile:OnValidate({height = 188, weight = 82.3, age = 38}) == false)
+assert(profile:OnValidate({height = 188, weight = 82, age = 16}) == false)
+assert(profile:OnValidate(nil).height == 175)
+local payload = {data = {projectSDKSpecies = "tailed"}}
+profile:OnAdjust(nil, {sdkBiometrics = data}, data, payload)
+assert(payload.data.projectSDKSpecies == "tailed" and payload.data.weight == 82)
+for key, value in pairs(payload.data) do targetChar:SetData(key, value, true) end
+assert(Schema:GetResidentProfile(targetChar).age == 38 and Schema:GetResidentProfile(targetChar).weight == 82)
+assert(Schema:GetResidentProfile(otherChar).height >= 165)
+print("Resident profile: validation, initial persistence and existing characters passed.")

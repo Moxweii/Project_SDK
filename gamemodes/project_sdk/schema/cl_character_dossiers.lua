@@ -76,21 +76,25 @@ local function split(page, left, right, title, leftShare, palette, previewOnLeft
 	page:InvalidateLayout(true)
 end
 
+local function styleInput(control, palette)
+	control:SetFont("ProjectSDKMenuBody")
+	function control:Paint(width, height)
+		surface.SetDrawColor(palette.ink)
+		surface.DrawRect(0, 0, width, height)
+		surface.SetDrawColor(self:HasFocus() and palette.accent or palette.line)
+		surface.DrawOutlinedRect(0, 0, width, height)
+		self:DrawTextEntryText(palette.text, palette.accent, palette.text)
+	end
+end
+
 local function styleFormContent(panel, palette)
 	for _, control in ipairs(panel.repopulatePanels) do
 		if IsValid(control) then
-			if control.SetUpdateOnType and control.DrawTextEntryText then
-				local height = control:GetTall()
-				control:SetFont("ProjectSDKMenuBody")
-				control:SetTall(math.max(height, 34))
-
-				function control:Paint(width, height)
-					surface.SetDrawColor(palette.ink)
-					surface.DrawRect(0, 0, width, height)
-					surface.SetDrawColor(self:HasFocus() and palette.accent or palette.line)
-					surface.DrawOutlinedRect(0, 0, width, height)
-					self:DrawTextEntryText(palette.text, palette.accent, palette.text)
-				end
+			if control.sdkProfileInputs then
+				for _, input in ipairs(control.sdkProfileInputs) do styleInput(input, palette) end
+			elseif control.SetUpdateOnType and control.DrawTextEntryText then
+				control:SetTall(math.max(control:GetTall(), 34))
+				styleInput(control, palette)
 			elseif control:GetName() == "DLabel" then
 				control:SetFont("ProjectSDKMenuLabel")
 				control:SetTextColor(palette.muted)

@@ -82,6 +82,11 @@ local function buildExam(parent, target)
 
 	heading(left, "scavBody")
 	heading(right, "scavApply")
+	if IsValid(target) and med.RequestExtraction and med.CanExtractChip(LocalPlayer(), LocalPlayer():GetCharacter()) then
+		local extract = button(right, L("scavExtractTitle"), function() med.RequestExtraction(target) end)
+		extract:Dock(TOP)
+		extract:DockMargin(0, 0, 0, 8)
+	end
 	local detailsScroll = left:Add("DScrollPanel")
 	detailsScroll:Dock(FILL)
 	local details = line(detailsScroll, "", 100)
@@ -172,10 +177,9 @@ local function buildExam(parent, target)
 		local labels = {}
 		local char = not target and LocalPlayer():GetCharacter()
 		if char then
-			local id = char:GetID()
 			labels[1] = char:GetName()
-			labels[2] = L("scavIDLine", tonumber(char:GetData("height")) or (165 + id % 28),
-				tonumber(char:GetData("age")) or (19 + id % 24), id)
+			local profile = Schema:GetResidentProfile(char)
+			labels[2] = L("scavIDLine", profile.height, profile.weight, profile.age, char:GetID())
 			labels[3] = ""
 		end
 		labels[#labels + 1] = L(definition.label)

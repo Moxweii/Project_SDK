@@ -54,6 +54,12 @@ local function permitted(client, target, action)
 		and hook.Run("ScavHUDCanInteract", client, target, action) ~= false
 end
 
+med.CanInteract = permitted
+
+function med.HasTreatment(client)
+	return clients[client] and clients[client].action ~= nil
+end
+
 local function delta(character, state, sent, visual)
 	local id = character:GetID()
 	if sent.id ~= id or sent.visual ~= visual then
@@ -163,6 +169,7 @@ end
 
 function med.BeginTreatment(client, target, item, partIndex)
 	if not active then return end
+	if med.ExtractionBusy and (med.ExtractionBusy(client) or med.ExtractionBusy(target)) then return end
 	local state = session(client)
 	local now = CurTime()
 	if now < (state.nextAction or 0) or state.action then return end
@@ -302,6 +309,7 @@ function PLUGIN:Think()
 	local now = CurTime()
 	if now < nextUpdate then return end
 	nextUpdate = now + actionRate
+	if med.ExtractionTick then med.ExtractionTick(now) end
 	for _, client in player.Iterator() do
 		local character = client:GetCharacter()
 		local state = session(client)
@@ -360,6 +368,7 @@ function PLUGIN:StartCommand(client, command)
 end
 
 function PLUGIN:PlayerDeath(client)
+	if med.CancelExtraction then med.CancelExtraction(client) end
 	local health = med.Get(client:GetCharacter())
 	if health then health.dead, health.conscious, health.pulse, health.condition = 1, 0, 0, 0 end
 	local state = clients[client]
@@ -376,6 +385,7 @@ function PLUGIN:PlayerSpawn(client)
 end
 
 function PLUGIN:PlayerLoadedCharacter(client)
+	if med.CancelExtraction then med.CancelExtraction(client) end
 	local state = session(client)
 	clearAction(client, state)
 	table.Empty(state.own)
@@ -384,11 +394,13 @@ function PLUGIN:PlayerLoadedCharacter(client)
 end
 
 function PLUGIN:PlayerDisconnected(client)
+	if med.CancelExtraction then med.CancelExtraction(client) end
 	clients[client], hits[client] = nil, nil
 end
 
 function PLUGIN:OnUnload()
 	active = false
+	if med.CloseExtractions then med.CloseExtractions() end
 	for client, state in pairs(clients) do clearAction(client, state) end
 	table.Empty(clients)
 	table.Empty(hits)

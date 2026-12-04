@@ -86,6 +86,7 @@ function PLUGIN:OnLoaded()
 end
 
 function PLUGIN:OnUnload()
+	if med.CloseExtractionUI then med.CloseExtractionUI() end
 	if ix.util.Notify == notifyWrapper then ix.util.Notify = oldNotify end
 	local panel = med.window
 	if IsValid(panel) then panel:Remove() end
