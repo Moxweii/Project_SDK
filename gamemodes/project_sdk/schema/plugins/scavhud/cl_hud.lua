@@ -4,38 +4,19 @@ local fieldCount, maskSize = #med.fields, #med.fields + #med.parts
 med.snapshots = {}
 local snapshots = med.snapshots
 local history, ringSize, cursor = {}, 120, 0
-local nextVitals, nextRequest, nextWeight, nextSample = 0, 0, 0, 0
+local nextVitals, nextRequest, nextSample = 0, 0, 0
 local nextAlarm, nextClick, nextHead = 0, 0, 0
-local view = {title = "", ident = "", date = "", ammo = "", bleed = ""}
-local blankRows = {
-	{"scavCondition", "condition", 100, {"..##.##.", ".#######", ".#######", "..#####.", "...###..", "....#..."}},
-	{"scavBlood", "blood", 5000, {"...#....", "..###...", "..###...", ".#####..", ".#####..", "..###..."}},
-	{"scavTemp", "temp", 420, {"...##...", "...##...", "...##...", "..####..", "..####..", "...##..."}},
-	{"scavFood", "food", 100, {"....##..", "...###..", ".#####..", "######..", "######..", ".####..."}},
-	{"scavWater", "water", 100, {"....#...", "...###..", "..#####.", "..##.##.", "...###..", "....#..."}},
-	{"scavWeight", "weight", 25, {"...##...", "..#..#..", ".######.", ".######.", "########", "########"}},
-	{"scavStamina", "stamina", 100, {"....##..", "...##...", "..####..", "....##..", "...##...", "..##...."}},
-	{"scavRadiation", "dose", 700000, {"##....##", ".##..##.", "..####..", "....#...", "...###..", "..#####."}},
-	{"scavBreath", "spo", 100, {"..#..#..", ".##..##.", "###..###", "###..###", "###..###", ".##..##."}},
-	{"scavPulse", "pulse", 185, {"........", "...#....", "..###.#.", "###.###.", "....#...", "........"}}
-}
-for _, row in ipairs(blankRows) do
-	local points = {}
-	for y, line in ipairs(row[4]) do
-		for x = 1, #line do
-			if line:sub(x, x) == "#" then points[#points + 1] = {x - 1, y - 1} end
-		end
-	end
-	row.points, row.value, row.display = points, 0, 0
-end
-local keys = {"scavPct","scavLitres","scavDegrees","scavPct","scavPct","scavKilos",
-	"scavPct","scavDose","scavBreathValue","scavPulseValue"}
+local view = {date = "", ammo = "", symptoms = {}, condition = 0}
 local hidden = {CHudHealth = true, CHudBattery = true, CHudAmmo = true, CHudSecondaryAmmo = true}
 local notices, oldNotify, notifyWrapper = {}, nil, nil
 
 local function isActive()
 	local client = LocalPlayer()
 	return ix.option.Get("scavhudEnabled", true) and IsValid(client) and client:GetCharacter() ~= nil
+end
+
+local function menuOpen()
+	return IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) or IsValid(med.window)
 end
 
 function med.Own()
@@ -88,10 +69,11 @@ function med.Weight(char)
 end
 
 local function catchNotice(message)
-	if not isActive() or ix.option.Get("chatNotices", false) or IsValid(ix.gui.characterMenu) then
+	if not isActive() or ix.option.Get("chatNotices", false) or menuOpen() then
 		return oldNotify(message)
 	end
-	local text = L("scavRecord", tostring(message):utf8sub(1, 150))
+	local text = tostring(message):utf8sub(1, 150)
+	if med.ChipOperational(med.Own()) then text = L("scavRecord", text) end
 	table.insert(notices, 1, {text = text, start = RealTime(), count = 0, lines = {}})
 	if #notices > 3 then table.remove(notices) end
 end
@@ -109,72 +91,124 @@ function PLUGIN:OnUnload()
 	if IsValid(panel) then panel:Remove() end
 end
 
-local function writeVitals(client, char, state, now)
+local function updateSymptoms(client, state)
+	local symptoms = view.symptoms
+	table.Empty(symptoms)
+	if state.dead == 1 then
+		symptoms[1] = L("scavFeelDead")
+		return
+	end
+	if state.conscious <= 0 then
+		symptoms[1] = L("scavFeelBlackout")
+		return
+	end
+
+	-- Приоритет по тому, что персонаж замечает без терминала. Чисел здесь нет.
+	local parts = state.parts
+	local function feel(test, key)
+		if test and #symptoms < 3 then symptoms[#symptoms + 1] = L(key) end
+	end
+	feel(state.blood < 3500, "scavFeelFaint")
+	feel(state.loss > 0, "scavFeelBlood")
+	feel(state.spo < 92, "scavFeelBreath")
+	feel((parts.l_leg.fracture and not parts.l_leg.splint) or (parts.r_leg.fracture and not parts.r_leg.splint), "scavFeelLimp")
+	feel(parts.head.hp < 68, "scavFeelHead")
+	feel(state.pain > 39, "scavFeelPain")
+	feel((parts.l_arm.fracture and not parts.l_arm.splint) or (parts.r_arm.fracture and not parts.r_arm.splint), "scavFeelArm")
+	for _, definition in ipairs(med.parts) do
+		if parts[definition.id].burn then feel(true, "scavFeelBurn") break end
+	end
+	feel(state.dose >= 240000 or state.toxins > 24, "scavFeelSick")
+	feel(math.abs(state.temp - 366) >= 13 or state.infection >= 36, "scavFeelChills")
+	feel(state.condition < 70, "scavFeelWeak")
+	feel(state.water < 45, "scavFeelThirst")
+	feel(state.food < 40, "scavFeelHunger")
+	feel(client:GetLocalVar("stm", 100) < 35, "scavFeelTired")
+	if #symptoms == 0 then symptoms[1] = L("scavFeelStill") end
+end
+
+function med.ConditionMessage(state)
+	if state.dead == 1 then return "scavAsystole", colors.critical end
+	if state.conscious <= 0 then return "scavSignalUnconscious", colors.critical end
+	if state.loss > 0 then
+		return "scavSignalBlood", (state.blood < 3500 or state.loss >= 900) and colors.critical or colors.amber
+	end
+	if state.condition < 28 or state.spo < 83 or state.blood < 2700 then return "scavSignalCritical", colors.critical end
+	if state.dose >= 240000 then return "scavSignalDose", colors.radiation end
+	if state.spo <= 92 or math.abs(state.temp - 366) >= 12 or state.pain >= 35 or state.blood < 3500 then
+		return "scavSignalVitals", colors.amber
+	end
+	return "scavSignalOK", colors.muted
+end
+
+local function writeHUD(client, state)
 	med.UpdateFonts()
-	view.title = char:GetName():utf8sub(1, 29)
-	view.ident = L("scavIDLine", tonumber(char:GetData("height")) or (165 + char:GetID() % 28),
-		tonumber(char:GetData("age")) or (19 + char:GetID() % 24), char:GetID())
-	view.unavailable = not state and L("scavUnavailable") or nil
-	view.date = ix.date.current and ix.date.GetFormatted("%d.%m.%Y  %H:%M") or ""
-	view.ecg = L("scavEKG")
-	view.asystole = L("scavAsystole")
+	local key = input.GetKeyName(med.Key())
+	view.exam = L("scavExamKey", key and key:upper() or "H")
+	view.pending = L("scavChipWait")
+	view.self = L("scavSelf")
+	view.monitor = L("scavChipLine")
+	local scale = med.scale
+	surface.SetFont(fonts.small)
+	local examWidth = surface.GetTextSize(view.exam)
+	view.pendingWidth = surface.GetTextSize(view.pending)
 	view.look = L("scavLook")
 	view.lookTarget = nil
 	local target = client:GetEyeTraceNoCursor().Entity
 	if IsValid(target) and (target:IsPlayer() or target:GetClass() == "ix_item")
 		and client:GetPos():DistToSqr(target:GetPos()) <= 128 ^ 2 then view.lookTarget = target end
-	view.ammo = ""
-	local weapon = client:GetActiveWeapon()
-	if IsValid(weapon) and weapon:GetPrimaryAmmoType() >= 0 then
-		local count = client:GetAmmoCount(weapon:GetPrimaryAmmoType())
-		local name = language.GetPhrase(weapon:GetPrintName()):utf8sub(1, 26)
-		view.ammo = weapon:Clip1() >= 0 and L("scavAmmo", name, weapon:Clip1(), count) or L("scavReserve", name, count)
-	end
 	if not state then return end
+
 	if view.id ~= state.id then
 		view.id = state.id
 		table.Empty(history)
-		cursor, nextWeight = 0, 0
+		cursor, view.condition = 0, state.condition
 	end
-	if now >= nextWeight then
-		nextWeight = now + 1
-		view.weight, view.capacity = med.Weight(char)
-	end
-	local stamina = client:GetLocalVar("stm", 100)
-	for i, row in ipairs(blankRows) do
-		row.label = L(row[1])
-		local value = state[row[2]]
-		local format = keys[i]
-		row.tone = nil
-		if i == 2 then
-			row.text = L(format, value / 1000)
-			row.tone = value < 2500 and colors.critical or value < 3500 and colors.amber or nil
-		elseif i == 3 then
-			row.text = L(format, value / 10)
-			local difference = math.abs(value - 366)
-			row.tone = difference >= 28 and colors.critical or difference >= 12 and colors.amber or nil
-		elseif i == 6 then
-			value = view.weight
-			row[3] = view.capacity
-			row.text = L(format, view.weight, view.capacity)
-			row.tone = value >= view.capacity and colors.amber or nil
-		elseif i == 8 then
-			row.text = L(format, math.Round(value))
-			row.tone = value >= 240000 and colors.critical or colors.radiation
-		elseif i == 9 then
-			row.text = L(format, state.breath, value)
-			row.tone = value <= 83 and colors.critical or value <= 92 and colors.amber or nil
-		elseif i == 10 then
-			row.text = L(format, value, state.sys, state.dia)
-			row.tone = state.sys < 80 and colors.critical or nil
-		else
-			if i == 7 then value = stamina end
-			row.text = L(format, math.Round(value))
-			row.tone = value <= 20 and colors.critical or value <= 35 and colors.amber or nil
+	if not med.ChipOperational(state) then
+		updateSymptoms(client, state)
+		view.notesWidth = math.max(252 * scale, examWidth + 32 * scale)
+		surface.SetFont(fonts.field)
+		for _, symptom in ipairs(view.symptoms) do
+			view.notesWidth = math.max(view.notesWidth, surface.GetTextSize(symptom) + 32 * scale)
 		end
-		row.value = value
+		return
 	end
-	view.bleed = state.loss > 0 and L("scavBloodLoss", state.loss / 1000) or ""
+
+	local warning, tone = med.ConditionMessage(state)
+	view.status, view.tone = L(warning), tone
+	view.tag = L("scavChipTag", med.chips[state.chipType].mark, state.id)
+	view.monitorWidth = math.max(278 * scale, surface.GetTextSize(view.tag) + examWidth + 35 * scale,
+		surface.GetTextSize(view.status) + 26 * scale)
+	view.date = ix.date.current and ix.date.GetFormatted("%d.%m.%Y  %H:%M") or ""
+	view.ammo = ""
+	local weapon = client:GetActiveWeapon()
+	if IsValid(weapon) and weapon.DrawAmmo ~= false and weapon:GetPrimaryAmmoType() >= 0 then
+		local count = client:GetAmmoCount(weapon:GetPrimaryAmmoType())
+		local name = language.GetPhrase(weapon:GetPrintName()):utf8sub(1, 26)
+		view.ammo = weapon:Clip1() >= 0 and L("scavAmmo", name, weapon:Clip1(), count) or L("scavReserve", name, count)
+		view.ammoWidth = surface.GetTextSize(view.ammo) + 20 * scale
+	end
+end
+
+function med.VitalRows(state, client)
+	local rows = {
+		{"scavCondition", L("scavPct", state.condition)},
+		{"scavBlood", L("scavLitres", state.blood / 1000), state.blood < 3500 and colors.amber},
+		{"scavBloodRate", L("scavBloodLoss", state.loss / 1000), state.loss > 0 and colors.critical},
+		{"scavTemp", L("scavDegrees", state.temp / 10), math.abs(state.temp - 366) >= 12 and colors.amber},
+		{"scavBreath", L("scavBreathValue", state.breath, state.spo), state.spo <= 92 and colors.amber},
+		{"scavPulse", L("scavPulseValue", state.pulse, state.sys, state.dia)},
+		{"scavRadiation", L("scavDose", state.dose), state.dose >= 240000 and colors.critical},
+		{"scavFood", L("scavPct", state.food)}, {"scavWater", L("scavPct", state.water)},
+		{"scavPain", L("scavPct", state.pain)}, {"scavInfection", L("scavPct", state.infection)},
+		{"scavToxins", L("scavPct", state.toxins)}, {"scavConscious", L("scavPct", state.conscious)}
+	}
+	if client then
+		local weight, limit = med.Weight(client:GetCharacter())
+		rows[#rows + 1] = {"scavStamina", L("scavPct", math.Round(client:GetLocalVar("stm", 100)))}
+		rows[#rows + 1] = {"scavWeight", L("scavKilos", weight, limit)}
+	end
+	return rows
 end
 
 local function pulseWave(phase)
@@ -215,10 +249,12 @@ function PLUGIN:Think()
 		net.Start(med.channels.resync)
 		net.SendToServer()
 	end
-	if now >= nextVitals then
+	if now >= nextVitals or view.lastState ~= state or (state and view.lastVersion ~= state.version) then
 		nextVitals = now + 0.22
-		writeVitals(client, char, state, now)
+		view.lastState, view.lastVersion = state, state and state.version
+		writeHUD(client, state)
 	end
+	if state and ix.option.Get("scavhudShowECG", true) then sample(state, now) end
 	if not isActive() then return end
 	for i = #notices, 1, -1 do
 		local entry = notices[i]
@@ -233,21 +269,17 @@ function PLUGIN:Think()
 		end
 	end
 	if not state then return end
-	sample(state, now)
 	if state.dead == 1 then return end
-	if now >= nextAlarm and (state.conscious <= 0 or state.blood < 2700 or state.spo < 83 or state.condition < 20) then
-		nextAlarm = now + 5.5
-		med.Sound("alarm", 0.18)
-		if not view.alarming then
-			view.alarming = true
-			ix.util.NotifyLocalized("scavAlert")
+	if med.ChipOperational(state) then
+		local critical = state.conscious <= 0 or state.blood < 2700 or state.spo < 83 or state.condition < 20
+		if critical and now >= nextAlarm then
+			nextAlarm = now + 5.5
+			med.Sound("alarm", 0.14)
 		end
-	elseif state.conscious > 0 and state.blood >= 2700 and state.spo >= 83 and state.condition >= 20 then
-		view.alarming = false
-	end
-	if state.dose >= 65000 and now >= nextClick then
-		nextClick = now + math.Clamp(3.2 - state.dose / 400000, 0.35, 3.2)
-		med.Sound("tick", 0.08)
+		if state.dose >= 65000 and now >= nextClick then
+			nextClick = now + math.Clamp(3.2 - state.dose / 400000, 0.35, 3.2)
+			med.Sound("tick", 0.08)
+		end
 	end
 	if state.parts.head.hp < 60 and now >= nextHead then
 		nextHead = now + 18
@@ -261,6 +293,11 @@ end
 
 function PLUGIN:HUDShouldDraw(name)
 	if hidden[name] and isActive() then return false end
+end
+
+function PLUGIN:CanDrawAmmoHUD()
+	-- Helix рисует собственный счётчик отдельно от стандартного CHudAmmo.
+	if isActive() then return false end
 end
 
 function PLUGIN:SetupMove(client, movement)
@@ -293,93 +330,126 @@ function PLUGIN:RenderScreenspaceEffects()
 	if blur > 0 then DrawMotionBlur(0.13, math.min(0.29, blur), 0.018) end
 end
 
-local function ecg(x, y, w, h, state)
+function med.PaintECG(x, y, w, h, state, title, flatline)
+	local center = y + h * 0.61
 	surface.SetDrawColor(colors.track)
 	surface.DrawRect(x, y, w, h)
-	surface.SetDrawColor(colors.line.r, colors.line.g, colors.line.b, 90)
-	surface.DrawLine(x, y + h * 0.58, x + w, y + h * 0.58)
+	surface.SetDrawColor(colors.line)
+	surface.DrawLine(x, center, x + w, center)
 	surface.SetDrawColor(state.dead == 1 and colors.critical or med.Accent())
-	local step = w / (ringSize - 1)
-	local lastY = y + h * 0.58
+
+	local step, last = w / (ringSize - 1), center
+	local own = state == med.Own()
+	local elapsed, pulse = RealTime(), state.pulse / 60
 	for i = 0, ringSize - 1 do
-		local point = state.dead == 1 and 0 or (history[(cursor + i) % ringSize + 1] or 0)
-		local pointY = y + h * 0.58 - point * h * 0.45
-		if i > 0 then surface.DrawLine(x + (i - 1) * step, lastY, x + i * step, pointY) end
-		lastY = pointY
+		local point = 0
+		if state.dead == 0 then
+			if own then
+				point = history[(cursor + i) % ringSize + 1] or 0
+			else
+				local time = elapsed - (ringSize - i - 1) / 28
+				local jitter = state.blood < 2500 and math.sin(time * 3.8) * 0.14 or 0
+				point = pulseWave((time * pulse + jitter) % 1) + jitter * 0.2
+			end
+		end
+		local yPoint = center - point * h * 0.37
+		if i > 0 then surface.DrawLine(x + (i - 1) * step, last, x + i * step, yPoint) end
+		last = yPoint
 	end
-	draw.SimpleText(state.dead == 1 and view.asystole or view.ecg, fonts.small, x + 5, y + 3,
+	draw.SimpleText(state.dead == 1 and flatline or title, fonts.small, x + 7, y + 5,
 		state.dead == 1 and colors.critical or colors.muted)
 end
 
+local function panelOrigin(width, height, margin, position)
+	local x = position == "right" and ScrW() - width - margin or margin
+	local y = position == "top" and margin or ScrH() - height - margin
+	return x, y
+end
+
+local function drawMonitor(state, scale, margin, position)
+	local width, height = view.monitorWidth, 72 * scale
+	local x, y = panelOrigin(width, height, margin, position)
+	local left, right = x + 11 * scale, x + width - 11 * scale
+	local accent = med.Accent()
+	local tone = view.tone or colors.muted
+	surface.SetDrawColor(colors.bezel)
+	surface.DrawRect(x, y, width, height)
+	surface.SetDrawColor(colors.edge)
+	surface.DrawOutlinedRect(x, y, width, height)
+	surface.SetDrawColor(tone == colors.muted and accent or tone)
+	surface.DrawRect(x, y + 10 * scale, math.max(1, 2 * scale), 15 * scale)
+	surface.SetDrawColor(colors.line)
+	surface.DrawRect(left, y + 29 * scale, right - left, 1)
+	draw.SimpleText(view.tag, fonts.small, left, y + 16 * scale, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(view.exam, fonts.small, right, y + 16 * scale, colors.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+	draw.SimpleText(view.monitor, fonts.small, left, y + 44 * scale, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	view.condition = Lerp(math.min(FrameTime() * 8, 1), view.condition, state.condition)
+	local barX = left + 63 * scale
+	med.Track(barX, y + 41 * scale, right - barX, math.max(2, 5 * scale), view.condition / 100,
+		tone == colors.muted and accent or tone, true)
+	local blinking = tone == colors.critical and ix.option.Get("scavhudEffects", true) and math.floor(RealTime() * 4) % 2 == 1
+	draw.SimpleText(view.status, fonts.small, left, y + 61 * scale, blinking and colors.muted or tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
+local function drawFieldNotes(state, scale, margin, position)
+	local rowHeight = math.max(14, 17 * scale)
+	local width = view.notesWidth
+	local height = 50 * scale + #view.symptoms * rowHeight
+	local x, y = panelOrigin(width, height, margin, position)
+	local right = x + width - 9 * scale
+	local textX = x + 17 * scale
+	med.FieldShade(x, y, width, height)
+	surface.SetDrawColor(colors.seam)
+	surface.DrawLine(x, y + 3 * scale, x, y + height - 4 * scale)
+	surface.DrawLine(x, y + 3 * scale, x + 20 * scale, y + 3 * scale)
+	draw.SimpleText(view.self, fonts.small, textX, y + 19 * scale, colors.ash, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	local tone = (state.conscious <= 0 or state.blood < 3500) and colors.dried or colors.paper
+	local nextRow = y + 36 * scale
+	for _, symptom in ipairs(view.symptoms) do
+		surface.SetDrawColor(colors.seam)
+		surface.DrawLine(x + 6 * scale, nextRow, x + 11 * scale, nextRow)
+		draw.SimpleText(symptom, fonts.field, textX + 1, nextRow + 1, colors.shadow, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(symptom, fonts.field, textX, nextRow, tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		nextRow = nextRow + rowHeight
+	end
+	draw.SimpleText(view.exam, fonts.small, right, y + height - 12 * scale, colors.ash, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+end
+
 function PLUGIN:HUDPaint()
-	if not isActive() then return end
+	if not isActive() or menuOpen() then return end
 	local scale = med.scale
 	local state = med.Own()
 	local sw, sh = ScrW(), ScrH()
-	local w = math.max(math.Round(400 * scale), math.max(8, math.Round(12 * scale)) * 34)
-	local pad, rowHeight = math.Round(12 * scale), math.Round(23 * scale)
-	local showECG = state and ix.option.Get("scavhudShowECG", true)
-	local bleedSpace = state and view.bleed ~= "" and math.Round(13 * scale) or 0
-	local h = pad * 2 + math.Round(47 * scale) + (state and #blankRows * rowHeight or rowHeight) + bleedSpace
-		+ (showECG and math.Round(56 * scale) or 0)
+	local margin = math.max(12, 24 * scale)
 	local position = ix.option.Get("scavhudPosition", "left")
-	local x = position == "right" and sw - w - pad or pad
-	local y = position == "top" and pad or sh - h - pad
-	local accent = med.Accent()
-	med.Frame(x, y, w, h, true, accent)
-	local cx, cy = x + pad, y + pad
-	med.Header(view.title, cx, cy, w - pad * 2, math.Round(23 * scale))
-	draw.SimpleText(view.ident, fonts.small, cx, cy + 29 * scale, colors.muted)
-	cy = cy + math.Round(47 * scale)
-	if state and view.id == state.id then
-		local dt = math.min(FrameTime() * 9, 1)
-		local blink = math.floor(RealTime() * 4) % 2 == 0
-		local pixel = math.max(1, math.Round(2 * scale))
-		for i, row in ipairs(blankRows) do
-			row.display = Lerp(dt, row.display, row.value)
-			local red = row.tone == colors.critical
-			local tone = row.tone or accent
-			local iy = cy + rowHeight / 2 - pixel * 3
-			surface.SetDrawColor(tone)
-			for _, point in ipairs(row.points) do surface.DrawRect(cx + point[1] * pixel, iy + point[2] * pixel, pixel, pixel) end
-			draw.SimpleText(row.label, fonts.small, cx + 23 * scale, cy + rowHeight / 2, colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-			surface.SetFont(fonts.small)
-			local labelWidth = surface.GetTextSize(row.label)
-			local valueWidth = surface.GetTextSize(row.text)
-			local trackX = cx + math.max(170 * scale, labelWidth + 34 * scale)
-			local trackWidth = math.min(100 * scale, x + w - pad - valueWidth - 10 * scale - trackX)
-			med.Track(trackX, cy + rowHeight * 0.39, trackWidth, math.max(2, 5 * scale),
-				row.display / row[3], tone, false)
-			draw.SimpleText(row.text, fonts.small, x + w - pad, cy + rowHeight / 2,
-				red and not blink and colors.muted or tone, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			cy = cy + rowHeight
-			if i == 2 and bleedSpace > 0 then
-				draw.SimpleText(view.bleed, fonts.small, x + w - pad, cy, colors.critical, TEXT_ALIGN_RIGHT)
-				cy = cy + bleedSpace
-			end
+	local ready = state and view.lastState == state and view.lastVersion == state.version
+	local online = ready and med.ChipOperational(state)
+	if online then
+		drawMonitor(state, scale, margin, position)
+		draw.SimpleText(view.date, fonts.small, sw - margin, margin, colors.muted, TEXT_ALIGN_RIGHT)
+		if view.ammo ~= "" then
+			local width = view.ammoWidth
+			local x = position == "right" and margin or sw - width - margin
+			surface.SetDrawColor(colors.bezel)
+			surface.DrawRect(x, sh - margin - 23 * scale, width, 23 * scale)
+			draw.SimpleText(view.ammo, fonts.small, x + 10 * scale, sh - margin - 11 * scale,
+				colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
-		if showECG then ecg(cx, cy + math.Round(5 * scale), w - pad * 2, math.Round(45 * scale), state) end
-	elseif view.unavailable then
-		draw.SimpleText(view.unavailable, fonts.small, cx, cy, colors.muted)
+	elseif ready then
+		drawFieldNotes(state, scale, margin, position)
+	elseif view.pending then
+		local x, y = panelOrigin(view.pendingWidth, 24 * scale, margin, position)
+		draw.SimpleText(view.pending, fonts.small, x, y, colors.muted)
 	end
 
-	local textMargin = pad * 2
-	draw.SimpleText(view.date, fonts.small, sw - textMargin, textMargin, colors.muted, TEXT_ALIGN_RIGHT)
-	if view.ammo ~= "" then
-		surface.SetFont(fonts.small)
-		local width = surface.GetTextSize(view.ammo) + textMargin
-		local ax = position == "right" and pad or sw - width - pad
-		local ah = math.Round(32 * scale)
-		med.Frame(ax, sh - ah - pad, width, ah, false)
-		draw.SimpleText(view.ammo, fonts.small, ax + pad, sh - ah / 2 - pad, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-	end
+	local textTone = online and med.Accent() or colors.paper
 	if IsValid(view.lookTarget) then
-		draw.SimpleText(view.look, fonts.small, sw / 2, sh / 2 + 35 * scale, accent, TEXT_ALIGN_CENTER)
+		draw.SimpleText(view.look, fonts.small, sw / 2, sh / 2 + 35 * scale, textTone, TEXT_ALIGN_CENTER)
 	end
-	local noticeY = textMargin + 24 * scale
+	local noticeY = margin + 24 * scale
 	for _, entry in ipairs(notices) do
-		for _, text in ipairs(entry.lines) do
-			draw.SimpleText(text, fonts.small, sw - textMargin, noticeY, accent, TEXT_ALIGN_RIGHT)
+		for _, message in ipairs(entry.lines) do
+			draw.SimpleText(message, fonts.small, sw - margin, noticeY, textTone, TEXT_ALIGN_RIGHT)
 			noticeY = noticeY + math.max(12, 19 * scale)
 		end
 		noticeY = noticeY + 5 * scale

@@ -1,11 +1,14 @@
 local med = PLUGIN.medical
 med.colors = {
-	background = Color(10, 18, 12), dim = Color(6, 11, 8), glass = Color(11, 25, 16, 246),
-	line = Color(31, 143, 71), muted = Color(139, 182, 149), light = Color(187, 217, 193),
-	green = Color(60, 255, 122), amber = Color(255, 176, 32), blue = Color(107, 209, 250),
-	critical = Color(255, 59, 48), radiation = Color(184, 255, 60), track = Color(15, 41, 24),
-	damage = Color(57, 15, 14), bruised = Color(58, 42, 17), world = Color(4, 12, 8, 179),
-	row = Color(12, 26, 17), rowAlt = Color(15, 31, 20)
+	background = Color(13, 16, 14), dim = Color(13, 16, 14), glass = Color(19, 23, 19, 248),
+	line = Color(56, 64, 53), muted = Color(152, 159, 144), light = Color(210, 216, 198),
+	green = Color(157, 177, 139), amber = Color(207, 165, 111), blue = Color(148, 173, 183),
+	critical = Color(218, 121, 104), radiation = Color(190, 185, 122), track = Color(41, 47, 39),
+	damage = Color(52, 31, 29), bruised = Color(51, 42, 32), world = Color(13, 16, 15, 219),
+	row = Color(23, 27, 24), rowAlt = Color(29, 34, 30), inset = Color(29, 34, 29),
+	bezel = Color(20, 23, 20, 250), edge = Color(79, 84, 72),
+	paper = Color(221, 207, 188), ash = Color(183, 166, 152), soot = Color(26, 23, 22, 234),
+	seam = Color(111, 92, 82), dried = Color(210, 134, 117), shadow = Color(12, 10, 9, 225)
 }
 local colors = med.colors
 local corner = {{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0},{x=0,y=0}}
@@ -64,23 +67,23 @@ end
 
 function med.Texture(x, y, w, h, crt)
 	local accent = med.Accent()
-	local cell = math.max(5, math.Round(8 * med.scale))
-	surface.SetDrawColor(accent.r, accent.g, accent.b, 12)
+	local cell = math.max(7, math.Round(12 * med.scale))
+	surface.SetDrawColor(accent.r, accent.g, accent.b, 8)
 	for i = x + cell, x + w - 1, cell do surface.DrawLine(i, y, i, y + h) end
 	for i = y + cell, y + h - 1, cell do surface.DrawLine(x, i, x + w, i) end
 	if not crt or not ix.option.Get("scavhudEffects", true) then return end
 
 	local now = RealTime()
-	surface.SetDrawColor(0, 0, 0, 20 + math.floor(math.sin(now * 37) * 7))
+	surface.SetDrawColor(0, 0, 0, 11 + math.floor(math.sin(now * 37) * 4))
 	local step = math.max(2, math.Round(2 * med.scale))
 	for i = y + 1, y + h - 1, step do surface.DrawLine(x, i, x + w, i) end
-	med.Vignette(x, y, w, h, colors.dim, 125)
+	med.Vignette(x, y, w, h, colors.dim, 84)
 	if now >= glitchAt then
 		glitchAt, glitchEnd, glitchHeight = now + math.Rand(8, 15), now + 0.032, math.Rand(0.19, 0.86)
 	end
 	if now < glitchEnd then
 		local line = math.Round(y + h * glitchHeight)
-		surface.SetDrawColor(accent.r, accent.g, accent.b, 33)
+		surface.SetDrawColor(accent.r, accent.g, accent.b, 20)
 		surface.DrawRect(x + 2, line, w - 4, math.max(1, math.Round(med.scale * 3)))
 		surface.SetDrawColor(colors.background)
 		surface.DrawRect(x + 2, line + 3, w - 7, 1)
@@ -93,16 +96,36 @@ function med.Frame(x, y, w, h, detailed, accent)
 	surface.SetDrawColor(colors.glass)
 	cut(x, y, w, h, 7, true)
 	if detailed then med.Texture(x + 4, y + 4, w - 8, h - 8, true) end
-	surface.SetDrawColor(accent.r, accent.g, accent.b, 173)
+	surface.SetDrawColor(accent.r, accent.g, accent.b, 111)
 	cut(x, y, w - 1, h - 1, 7)
 	surface.SetDrawColor(colors.line)
 	cut(x + 3, y + 3, w - 7, h - 7, 5)
 end
 
 function med.Header(label, x, y, w, h)
-	surface.SetDrawColor(med.Accent())
+	if w <= 0 or h <= 0 then return end
+	local accent = med.Accent()
+	surface.SetDrawColor(colors.inset)
 	surface.DrawRect(x, y, w, h)
-	draw.SimpleText(label, med.font.small, x + 7, y + h / 2, colors.background, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	surface.SetDrawColor(colors.line)
+	surface.DrawRect(x, y + h - 1, w, 1)
+	surface.SetDrawColor(accent)
+	surface.DrawRect(x, y + 3, 2, math.max(1, h - 7))
+	draw.SimpleText(label, med.font.small, x + 9, y + h / 2, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+end
+
+function med.BodyPart(w, h, fill, border, active)
+	local cornerSize = math.min(8 * med.scale, w / 3, h / 3)
+	surface.SetDrawColor(fill)
+	cut(1, 1, w - 2, h - 2, cornerSize, true)
+	surface.SetDrawColor(border)
+	cut(0, 0, w - 1, h - 1, cornerSize)
+	if active and w > 10 and h > 10 then cut(3, 3, w - 7, h - 7, cornerSize) end
+end
+
+function med.FieldShade(x, y, w, h)
+	surface.SetDrawColor(colors.soot)
+	gradient(gradientLeft, x, y, w, h)
 end
 
 function med.Track(x, y, w, h, fraction, color, blocks)

@@ -10,10 +10,32 @@ local ru = {
 	scavNoWounds = "Видимых повреждений нет.", scavNoSupplies = "Подходящих средств нет.",
 	scavPartHealth = "Состояние участка  %d%%", scavObserve = "Доступен внешний осмотр",
 	scavDiagnostic = "Диагностический доступ", scavUnavailable = "Данные недоступны.",
-	scavChip = "ЧИП ОК", scavNoChip = "БЕЗ ЧИПА", scavVitals = "ПОКАЗАТЕЛИ",
-	scavCondition = "СОСТОЯНИЕ", scavBlood = "КРОВЬ", scavTemp = "ТЕМПЕРАТУРА",
+	scavNoChip = "ЧИП ОТСУТСТВУЕТ", scavVitals = "ПОКАЗАТЕЛИ",
+	scavChipActive = "СВЯЗЬ ЕСТЬ", scavChipLocked = "ЗАБЛОКИРОВАН", scavChipJammed = "СИГНАЛ ПОДАВЛЕН",
+	scavChipG1 = "Гражданин", scavChipG2 = "Работник", scavChipBio = "Биоформа",
+	scavChipS1 = "Страж", scavChipS2 = "Администратор", scavChipS3 = "Элита",
+	scavChipDescription = "%s «%s» / %s", scavChipTag = "%s / №%d",
+	scavChipSet = "Выдать, снять или изменить состояние учётного чипа.",
+	scavChipUpdated = "Учётная запись чипа обновлена.",
+	scavChipInvalid = "Коды: g1, g2, bio, s1, s2, s3, default, none. Состояния: active, locked, jammed.",
+	scavChipWait = "ОЖИДАНИЕ СИГНАЛА", scavChipLine = "СОСТ.",
+	scavSignalOK = "Критических отметок нет", scavSignalBlood = "Потеря крови",
+	scavSignalVitals = "Отклонение показателей", scavSignalDose = "Повышенная доза",
+	scavSignalCritical = "Требуется осмотр", scavSignalUnconscious = "Сознание потеряно",
+	scavSelf = "САМООСМОТР", scavExamKey = "[%s] ОСМОТР",
+	scavFeelStill = "Пока ничего не беспокоит.", scavFeelDead = "Пульс не прощупывается.",
+	scavFeelBlackout = "Темнеет в глазах.", scavFeelFaint = "Холодный пот. Ватные ноги.",
+	scavFeelBlood = "Одежда липнет к телу.", scavFeelBreath = "Не хватает воздуха.",
+	scavFeelLimp = "Больно опираться на ногу.", scavFeelHead = "Шумит в ушах.",
+	scavFeelPain = "Боль мешает сосредоточиться.", scavFeelChills = "Трясёт от озноба.",
+	scavFeelSick = "Подступает тошнота.", scavFeelWeak = "Тяжело держаться на ногах.",
+	scavFeelThirst = "Пересохло во рту.", scavFeelHunger = "Сводит желудок.",
+	scavFeelTired = "Нужно перевести дух.", scavFeelArm = "Рука плохо слушается.",
+	scavFeelBurn = "Кожу жжёт.",
+	scavCondition = "СОСТОЯНИЕ", scavBlood = "КРОВЬ", scavBloodRate = "КРОВОПОТЕРЯ", scavTemp = "ТЕМПЕРАТУРА",
 	scavFood = "СЫТОСТЬ", scavWater = "ЖАЖДА", scavWeight = "ВЕС", scavStamina = "ВЫНОСЛИВОСТЬ",
 	scavRadiation = "ДОЗА", scavBreath = "ДЫХАНИЕ", scavPulse = "ПУЛЬС / АД",
+	scavPain = "БОЛЬ", scavInfection = "ИНФЕКЦИЯ", scavToxins = "ТОКСИНЫ", scavConscious = "СОЗНАНИЕ",
 	scavVitalsLine = "Кровь %.2f л  |  %d уд/мин  |  %d%% O2", scavPressureLine = "АД %d/%d  |  %.1f °C  |  боль %d%%",
 	scavSystemsLine = "Инфекция %d%%  |  токсины %d%%  |  сознание %d%%",
 	scavIDLine = "%d см / %d л / #%d", scavPct = "%d%%", scavLitres = "%.2f л",
@@ -47,7 +69,7 @@ local ru = {
 	scavMissing = "—", scavOnline = "Дежурный список  %d/%d",
 	optScavhudEnabled = "Терминальный HUD", optScavhudEffects = "ЭЛТ и шум", optScavhudScale = "Масштаб HUD",
 	optScavhudPosition = "Положение HUD", optScavhudSounds = "Звуки терминала",
-	optScavhudColor = "Цвет фосфора", optScavhudShowECG = "Выводить ЭКГ",
+	optScavhudColor = "Цвет фосфора", optScavhudShowECG = "ЭКГ в медицинском осмотре",
 	optScavhudMedKey = "Клавиша осмотра", scavGreen = "Зелёный", scavAmber = "Янтарный", scavBlue = "Синий",
 	scavLeft = "Слева внизу", scavRight = "Справа внизу", scavTopLeft = "Слева вверху"
 }
@@ -67,11 +89,11 @@ med.fields = {
 	{"blood", 13, 5000}, {"loss", 13, 0}, {"temp", 10, 366}, {"pulse", 8, 78},
 	{"sys", 8, 120}, {"dia", 8, 80}, {"spo", 7, 100}, {"breath", 6, 16}, {"dose", 25, 0},
 	{"pain", 7, 0}, {"conscious", 7, 100}, {"food", 7, 100}, {"water", 7, 100}, {"toxins", 7, 0},
-	{"infection", 7, 0}, {"condition", 7, 100}, {"dead", 1, 0}, {"chip", 1, 0}
+	{"infection", 7, 0}, {"condition", 7, 100}, {"dead", 1, 0}, {"chipType", 3, 0}, {"chipStatus", 2, 0}
 }
 med.flags = {{"bruise", "scavBruise"}, {"fracture", "scavFracture"}, {"burn", "scavBurn"},
 	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}}
-med.channels = {state = "scavhudState", resync = "scavhudResync", treat = "scavhudApply", inspect = "scavhudInspect"}
+med.channels = {state = "scavhudStateV2", resync = "scavhudResync", treat = "scavhudApply", inspect = "scavhudInspect"}
 
 function med.New(saved)
 	saved = istable(saved) and saved or {}

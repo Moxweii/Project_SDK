@@ -26,7 +26,8 @@ option("scavhudMedKey", ix.type.array, tostring(KEY_H), {populate = function()
 	return keys
 end})
 
-med.font = {small = "ScavHUDSmall", normal = "ScavHUDNormal", header = "ScavHUDHeader", big = "ScavHUDBig"}
+med.font = {small = "ScavHUDSmall", normal = "ScavHUDNormal", header = "ScavHUDHeader",
+	big = "ScavHUDBig", field = "ScavHUDField"}
 local sizes = {small = 12, normal = 16, header = 22, big = 32}
 local fontScale
 
@@ -40,6 +41,8 @@ function med.UpdateFonts()
 		surface.CreateFont(med.font[role], {font = font, size = math.max(8, math.Round(scale * size)),
 			antialias = false, extended = true, weight = 400})
 	end
+	surface.CreateFont(med.font.field, {font = "Georgia", size = math.max(12, math.Round(scale * 17)),
+		weight = 600, italic = true, antialias = true, extended = true})
 end
 
 function med.Key()

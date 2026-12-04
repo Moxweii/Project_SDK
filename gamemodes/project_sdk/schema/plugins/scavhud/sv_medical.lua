@@ -62,6 +62,7 @@ local function delta(character, state, sent, visual)
 	end
 	local mask = 0
 	if not visual then
+		state.chipType, state.chipStatus = med.ReadChip(character)
 		for i, field in ipairs(med.fields) do
 			local value = math.Clamp(math.Round(state[field[1]]), 0, 2 ^ field[2] - 1)
 			if value ~= sent[i] then
@@ -311,7 +312,6 @@ function PLUGIN:Think()
 				tickBody(client, state, health, now)
 			end
 			health.condition = math.Clamp(client:Health() * 100 / math.max(1, client:GetMaxHealth()), 0, 100)
-			health.chip = character:GetData("medicalChip", false) and 1 or 0
 			updateAction(client, state, now)
 			local ownMask = delta(character, health, state.own, false)
 			local otherMask = 0
@@ -404,10 +404,15 @@ ix.command.Add("MedSet", {
 	OnRun = function(_, client, character, field, value)
 		field = field:lower()
 		if not editable[field] or not IsValid(character:GetPlayer()) then notify(client, "scavInvalid") return end
+		if field == "chip" then
+			local current = med.chips[med.ReadChip(character)]
+			med.SetChip(client, character, value < 1 and "none" or (current and current.id or "default"), "active")
+			notify(client, "scavChipUpdated")
+			return
+		end
 		local health = med.Get(character)
 		if field == "temp" then value = value * 10 end
 		health[field] = math.Clamp(value, field == "temp" and 250 or 0, editable[field])
-		if field == "chip" then character:SetData("medicalChip", value >= 1, true) end
 		notify(client, "scavUpdated")
 	end
 })

@@ -3,6 +3,7 @@ local root = "gamemodes/project_sdk/schema/plugins/scavhud/"
 local clock = 0
 local players, sent, handlers, commands, read = {}, {}, {}, {}, {}
 local permitted, itemAccess = true, true
+local chipLog, logTypes = {}, {}
 
 unpack = unpack or table.unpack
 PLUGIN = {medical = {}}
@@ -59,8 +60,10 @@ net = {
 }
 ix = {
 	lang = {AddTable = function() end}, item = {instances = {}, list = {}},
-	type = {character = 1, string = 2, number = 3},
-	command = {Add = function(name, data) commands[name] = data end}
+	type = {character = 1, string = 2, number = 3, optional = 16},
+	command = {Add = function(name, data) commands[name] = data end},
+	log = {AddType = function(name, callback) logTypes[name] = callback end,
+		Add = function(client, name, ...) chipLog[#chipLog + 1] = logTypes[name](client, ...) end}
 }
 function ix.item.Register(id)
 	local def = {functions = {}}
@@ -69,11 +72,12 @@ function ix.item.Register(id)
 end
 
 dofile(root .. "sh_medical.lua")
+dofile(root .. "sh_chips.lua")
 dofile(root .. "sv_medical.lua")
 PLUGIN:InitializedPlugins()
 local med = PLUGIN.medical
 assert(ix.item.list.scav_medscanner and ix.item.list.scav_surgical.functions.scavTreat)
-assert(commands.MedSet.adminOnly and commands.MedHeal.adminOnly and commands.MedInfo.adminOnly)
+assert(commands.MedSet.adminOnly and commands.MedHeal.adminOnly and commands.MedInfo.adminOnly and commands.ChipSet.adminOnly)
 
 local function addPlayer(id, x)
 	local items, saved = {}, {}
@@ -84,10 +88,13 @@ local function addPlayer(id, x)
 		GetPlayer = function() return client end, GetInventory = function() return inv end,
 		GetData = function(_, key, default) local value = saved[key]; if value == nil then return default end; return value end,
 		SetData = function(_, key, value, silent) saved[key] = value; assert(silent) end,
+		Save = function(self) self.saves = (self.saves or 0) + 1 end,
+		GetProjectSDKSpecies = function() return saved.projectSDKSpecies or "human" end,
 		GetAttribute = function() return client.skill or 0 end,
 		UpdateAttrib = function(_, key, delta) assert(key == "medical"); client.skill = (client.skill or 0) + delta end
 	}
 	function client:IsPlayer() return true end
+	function client:Name() return "Admin" end
 	function client:Alive() return self.hp > 0 end
 	function client:Health() return self.hp end
 	function client:SetHealth(hp) self.hp = hp end
@@ -107,6 +114,25 @@ end
 local doctor, doctorChar, inventory = addPlayer(11, 0)
 local target, targetChar = addPlayer(12, 24)
 local other, otherChar = addPlayer(13, 999)
+local humanPayload = {data = {projectSDKSpecies = "human", sdkSex = "male"}}
+local tailedPayload = {data = {projectSDKSpecies = "tailed", sdkSex = "female"}}
+PLUGIN:AdjustCreationPayload(doctor, {projectSDKSpecies = "tailed"}, humanPayload)
+PLUGIN:AdjustCreationPayload(target, {projectSDKSpecies = "human"}, tailedPayload)
+assert(humanPayload.data.scavChip.id == "g1" and humanPayload.data.sdkSex == "male")
+assert(tailedPayload.data.scavChip.id == "bio" and tailedPayload.data.sdkSex == "female")
+doctorChar:SetData("scavChip", humanPayload.data.scavChip, true)
+targetChar:SetData("projectSDKSpecies", "tailed", true)
+targetChar:SetData("scavChip", tailedPayload.data.scavChip, true)
+assert(med.ReadChip(otherChar) == 0, "preexisting characters retain their current chip status")
+otherChar:SetData("medicalChip", true, true)
+assert(med.ReadChip(otherChar) == 1, "legacy true grants the original starter type")
+commands.ChipSet.OnRun(nil, doctor, otherChar, "none")
+local removedCode, removedStatus = med.ReadChip(otherChar)
+assert(removedCode == 1 and removedStatus == med.chipStatus.removed and otherChar.saves == 1,
+	"removal overrides the legacy flag")
+assert(#chipLog == 1 and chipLog[1]:find("#13", 1, true))
+commands.ChipSet.OnRun(nil, doctor, otherChar, "bad_code")
+assert(#chipLog == 1 and otherChar.saves == 1, "invalid codes must not change the chip")
 local health = med.Get(targetChar)
 assert(targetChar:GetData("medical") == health and health.parts.chest.hp == 100)
 local damage = {
@@ -231,4 +257,45 @@ assert(not target:Alive() and health.dead == 1 and health.pulse == 0)
 target:SetHealth(100)
 PLUGIN:PlayerSpawn(target)
 assert(med.Get(targetChar).blood == 5000 and targetChar:GetData("medical") ~= health)
-print("ScavHUD: item registration, trauma, deltas, privacy, treatment, cancellation, shock, death and respawn passed.")
+local function latestChip(character, client)
+	for i = #sent, 1, -1 do
+		local packet = sent[i]
+		if packet.name == med.channels.state and packet.client == client then
+			local values = packet.values
+			if values[2] == false and values[3] == character:GetID() then
+				local mask, cursor = values[6], 7
+				local code, status
+				for index, field in ipairs(med.fields) do
+					if bit.band(mask, 2 ^ (index - 1)) ~= 0 then
+						if field[1] == "chipType" then code = values[cursor] end
+						if field[1] == "chipStatus" then status = values[cursor] end
+						cursor = cursor + 1
+					end
+				end
+				return code, status
+			end
+		end
+	end
+end
+at(10.5)
+local bioCode, active = med.ReadChip(targetChar)
+assert(bioCode == 3 and active == med.chipStatus.active, "death and respawn must preserve the starter chip")
+commands.ChipSet.OnRun(nil, doctor, targetChar, "s2", "jammed")
+at(11)
+local code, status = latestChip(targetChar, target)
+assert(code == 5 and status == med.chipStatus.jammed and not med.ChipOperational({chipType = code, chipStatus = status}))
+commands.ChipSet.OnRun(nil, doctor, targetChar, "s2", "locked")
+at(11.5)
+code, status = latestChip(targetChar, target)
+assert(code == nil and status == med.chipStatus.locked, "a status-only change must send a compact delta")
+commands.MedSet.OnRun(nil, doctor, targetChar, "chip", 0)
+commands.MedHeal.OnRun(nil, doctor, targetChar)
+PLUGIN:PlayerLoadedCharacter(target)
+at(12)
+code, status = latestChip(targetChar, target)
+assert(code == 5 and status == med.chipStatus.removed, "healing and character reload must not reissue a chip")
+commands.MedSet.OnRun(nil, doctor, targetChar, "chip", 1)
+at(12.5)
+code, status = latestChip(targetChar, target)
+assert(code == nil and status == med.chipStatus.active, "legacy command must restore the assigned model")
+print("ScavHUD: chip issuance, lifecycle and audit, trauma, deltas, privacy, treatment, shock and respawn passed.")

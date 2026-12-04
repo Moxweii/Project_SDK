@@ -88,6 +88,34 @@ local function buildExam(parent, target)
 	details:SetWrap(true)
 	details:SetAutoStretchVertical(true)
 	details:SetContentAlignment(7)
+	details:DockMargin(0, 0, 0, 12)
+	local monitor = detailsScroll:Add("DPanel")
+	monitor:Dock(TOP)
+	monitor:SetPaintBackground(false)
+	heading(monitor, "scavVitals")
+	local trace = monitor:Add("DPanel")
+	trace:Dock(TOP)
+	trace:DockMargin(0, 0, 0, 8)
+	local traceTitle, flatline = L("scavEKG"), L("scavAsystole")
+	function trace:Paint(w, h)
+		if self.patient then med.PaintECG(0, 0, w, h, self.patient, traceTitle, flatline) end
+	end
+	local readout = monitor:Add("DPanel")
+	readout:Dock(FILL)
+	function readout:Paint(w)
+		if not self.rows then return end
+		local rowHeight = self.rowHeight
+		for i, entry in ipairs(self.rows) do
+			local y = (i - 1) * rowHeight
+			surface.SetDrawColor(i % 2 == 0 and colors.rowAlt or colors.row)
+			surface.DrawRect(0, y, w, rowHeight - 1)
+			local labelY = w < entry.width and y + rowHeight * 0.26 or y + rowHeight / 2
+			local valueY = w < entry.width and y + rowHeight * 0.73 or labelY
+			draw.SimpleText(entry.label, fonts.small, 5, labelY, colors.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(entry.value, fonts.small, w - 5, valueY, entry.tone or colors.light,
+				TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		end
+	end
 	local list = right:Add("DScrollPanel")
 	list:Dock(FILL)
 
@@ -104,10 +132,7 @@ local function buildExam(parent, target)
 			local critical = part and (part.bleed == 2 or (part.hp and part.hp < 30))
 			local tone = critical and colors.critical or warning and colors.amber or state and med.Accent() or colors.muted
 			local active = selected == i or self:IsHovered()
-			surface.SetDrawColor(critical and colors.damage or warning and colors.bruised or colors.track)
-			surface.DrawRect(2, 2, w - 4, h - 4)
-			surface.SetDrawColor(tone)
-			surface.DrawOutlinedRect(0, 0, w, h, active and 2 or 1)
+			med.BodyPart(w, h, critical and colors.damage or warning and colors.bruised or colors.track, tone, active)
 			if not part then return end
 			if part.bleed > 0 then
 				draw.SimpleText("!", fonts.normal, w / 2, h * 0.26, colors.critical, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -137,12 +162,23 @@ local function buildExam(parent, target)
 	end
 
 	local function updateDetails(definition, part)
+		monitor:SetVisible(state ~= nil and not state.visual)
 		if not state or not part then
+			trace.patient = nil
 			details:SetText(L("scavUnavailable"))
 			footer:SetText(L("scavUnavailable"))
 			return
 		end
-		local labels = {L(definition.label), ""}
+		local labels = {}
+		local char = not target and LocalPlayer():GetCharacter()
+		if char then
+			local id = char:GetID()
+			labels[1] = char:GetName()
+			labels[2] = L("scavIDLine", tonumber(char:GetData("height")) or (165 + id % 28),
+				tonumber(char:GetData("age")) or (19 + id % 24), id)
+			labels[3] = ""
+		end
+		labels[#labels + 1] = L(definition.label)
 		local noWounds = true
 		if part.bleed > 0 then
 			labels[#labels + 1] = L(part.bleed == 2 and "scavHeavy" or "scavBleed")
@@ -155,14 +191,28 @@ local function buildExam(parent, target)
 		if not state.visual then
 			labels[#labels + 1] = ""
 			labels[#labels + 1] = L("scavPartHealth", part.hp)
-			labels[#labels + 1] = ""
-			labels[#labels + 1] = L("scavVitals")
-			labels[#labels + 1] = L("scavVitalsLine", state.blood / 1000, state.pulse, state.spo)
-			labels[#labels + 1] = L("scavPressureLine", state.sys, state.dia, state.temp / 10, state.pain)
-			labels[#labels + 1] = L("scavSystemsLine", state.infection, state.toxins, state.conscious)
+			local showTrace = ix.option.Get("scavhudShowECG", true)
+			trace.patient = showTrace and state or nil
+			trace:SetVisible(showTrace)
+			trace:SetTall(math.max(38, math.Round(58 * med.scale)))
+			readout.rows = med.VitalRows(state, not target and LocalPlayer())
+			surface.SetFont(fonts.small)
+			local rowHeight = math.max(17, math.Round(23 * med.scale))
+			for _, entry in ipairs(readout.rows) do
+				entry.label, entry.value, entry.tone = L(entry[1]), entry[2], entry[3]
+				entry.width = surface.GetTextSize(entry.label) + surface.GetTextSize(entry.value) + 16
+				if readout:GetWide() > 0 and readout:GetWide() < entry.width then
+					rowHeight = math.max(rowHeight, math.Round(32 * med.scale))
+				end
+			end
+			readout.rowHeight = rowHeight
+			monitor:SetTall(math.max(24, math.Round(34 * med.scale)) + 9
+				+ (showTrace and trace:GetTall() + 8 or 0) + #readout.rows * readout.rowHeight)
+		else
+			trace.patient = nil
 		end
 		details:SetText(table.concat(labels, "\n"))
-		footer:SetText(L(state.visual and "scavObserve" or (target and "scavDiagnostic" or (state.chip == 1 and "scavChip" or "scavNoChip"))))
+		footer:SetText(state.visual and L("scavObserve") or (target and L("scavDiagnostic") or med.ChipLabel(state)))
 	end
 
 	local function updateSupplies(definition, part)
@@ -275,8 +325,11 @@ end
 local function stylesForMenu(menu)
 	menu:SetSkin("scavhud")
 	local function styleTab(control)
+		if control.scavStyled then return end
+		control.scavStyled = true
+		local label = control:GetText()
 		control:SetFont(fonts.small)
-		control:SetTextInset(math.max(24, math.Round(34 * med.scale)), 0)
+		control:SetText("", true)
 		control:SetTall(math.max(34, math.Round(50 * med.scale)))
 		control:SetTextColor(colors.light)
 		control.OnCursorEntered = function() med.Sound("hover", 0.055) end
@@ -286,10 +339,12 @@ local function stylesForMenu(menu)
 			local hovered = self:IsHovered()
 			local accent = med.Accent()
 			if selected then
-				surface.SetDrawColor(accent)
+				surface.SetDrawColor(colors.track)
 				surface.DrawRect(0, 1, w, h - 2)
-				if math.floor(RealTime() * 2) % 2 == 0 then
-					draw.SimpleText(">", fonts.small, 8, h / 2, colors.background, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+				surface.SetDrawColor(accent)
+				surface.DrawRect(0, 1, 2, h - 2)
+				if not ix.option.Get("scavhudEffects", true) or math.floor(RealTime() * 2) % 2 == 0 then
+					draw.SimpleText(">", fonts.small, 8, h / 2, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 				end
 			else
 				surface.SetDrawColor(hovered and colors.track or colors.dim)
@@ -297,10 +352,8 @@ local function stylesForMenu(menu)
 				surface.SetDrawColor(colors.line)
 				surface.DrawRect(1, h - 2, w - 2, 1)
 			end
-			if selected ~= self.scavSelected then
-				self.scavSelected = selected
-				self:SetTextColor(selected and colors.background or colors.light)
-			end
+			draw.SimpleText(label, fonts.small, math.max(24, math.Round(34 * med.scale)), h / 2,
+				selected and accent or colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
 	end
 	for _, control in ipairs(menu.buttons:GetChildren()) do
@@ -402,14 +455,14 @@ local function styleCharacter(container)
 		end
 	end
 	heading(info, "scavMedical")
-	local vitals = line(info, L("scavUnavailable"), 53)
-	vitals:SetWrap(true)
-	vitals:SetContentAlignment(7)
-	function vitals:Think()
+	local chipStatus = line(info, L("scavUnavailable"), 53)
+	chipStatus:SetWrap(true)
+	chipStatus:SetContentAlignment(7)
+	function chipStatus:Think()
 		if RealTime() < (self.nextFormat or 0) then return end
 		self.nextFormat = RealTime() + 0.5
 		local state = med.Own()
-		if state then self:SetText(L("scavVitalsLine", state.blood / 1000, state.pulse, state.spo)) end
+		if state then self:SetText(med.ChipLabel(state)) end
 	end
 end
 
