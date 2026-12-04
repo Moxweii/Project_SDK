@@ -182,7 +182,7 @@ net.Receive(terminal.journal, function(length, client)
 	net.WriteUInt(count, 6)
 	for i = #journal, #journal - count + 1, -1 do
 		local row = journal[i]
-		net.WriteUInt(row.event, 4)
+		net.WriteUInt(row.event, 5)
 		net.WriteUInt(row.part, 4)
 		net.WriteString(row.label)
 	end

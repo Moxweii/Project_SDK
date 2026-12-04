@@ -366,7 +366,7 @@ net.Receive(terminal.journal, function()
 	if not char or id ~= char:GetID() then return end
 	local rows = {}
 	for index = 1, count do
-		local event, part = net.ReadUInt(4), net.ReadUInt(4)
+		local event, part = net.ReadUInt(5), net.ReadUInt(4)
 		local clock = net.ReadString()
 		local label = terminal.eventLabels[event]
 		if label then

@@ -50,6 +50,13 @@ for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_context.lua cl_inventory.lua
     fi
 done
 
+for path in sh_plugin.lua sv_plugin.lua cl_plugin.lua entities/entities/ix_city78_registry.lua; do
+    if [[ ! -r "$schema_dir/schema/plugins/city78_registry/$path" || ! -s "$schema_dir/schema/plugins/city78_registry/$path" ]]; then
+        printf 'Ведомственный реестр неполный: %s.\n' "$path" >&2
+        exit 1
+    fi
+done
+
 for image in "${menu_images[@]}" "${portraits[@]}" "$interface_vignette"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then
         printf 'Иллюстрация меню отсутствует, недоступна или пуста: %s\n' "$image" >&2

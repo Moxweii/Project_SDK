@@ -57,7 +57,7 @@ end
 med.CanInteract = permitted
 
 function med.HasTreatment(client)
-	return clients[client] and clients[client].action ~= nil
+	return (med.IsResuscitating and med.IsResuscitating(client)) or (clients[client] and clients[client].action ~= nil)
 end
 
 -- Helix обычно синхронизирует всю таблицу GetData владельцу при входе.
@@ -240,7 +240,7 @@ function med.BeginConsumption(client, item)
 	if not active or not character or not provision then return end
 	local state = session(client)
 	local now = CurTime()
-	if state.action or now < (state.nextAction or 0) then return end
+	if med.HasTreatment(client) or now < (state.nextAction or 0) then return end
 	state.nextAction = now + actionRate
 	if client:IsRestricted() or not permitted(client, client, "consume")
 		or (med.ExtractionBusy and med.ExtractionBusy(client)) or (med.Scanning and med.Scanning(client))
@@ -263,7 +263,7 @@ function med.BeginTreatment(client, target, item, partIndex)
 	if med.ExtractionBusy and (med.ExtractionBusy(client) or med.ExtractionBusy(target)) then return end
 	local state = session(client)
 	local now = CurTime()
-	if now < (state.nextAction or 0) or state.action then return end
+	if now < (state.nextAction or 0) or med.HasTreatment(client) or (med.IsResuscitating and med.IsResuscitating(target)) then return end
 	state.nextAction = now + actionRate
 	local character = getPatient(client)
 	local patient = getPatient(target)
@@ -430,6 +430,7 @@ function PLUGIN:Think()
 	nextUpdate = now + actionRate
 	if med.ExtractionTick then med.ExtractionTick(now) end
 	if med.TerminalServerTick then med.TerminalServerTick(now) end
+	if med.TickArrests then med.TickArrests(now) end
 	for _, client in player.Iterator() do
 		local character = client:GetCharacter()
 		local state = session(client)
@@ -488,6 +489,7 @@ function PLUGIN:StartCommand(client, command)
 end
 
 function PLUGIN:PlayerDeath(client)
+	if med.OpenArrest then med.OpenArrest(client, client:GetCharacter()) end
 	if med.CancelExtraction then med.CancelExtraction(client) end
 	if med.CancelScan then med.CancelScan(client) end
 	local health = med.Get(client:GetCharacter())
@@ -497,6 +499,7 @@ function PLUGIN:PlayerDeath(client)
 end
 
 function PLUGIN:PlayerSpawn(client)
+	if med.CloseArrest then med.CloseArrest(client) end
 	local character = client:GetCharacter()
 	local health = med.Get(character)
 	if health and health.dead == 1 then
@@ -506,6 +509,7 @@ function PLUGIN:PlayerSpawn(client)
 end
 
 function PLUGIN:PlayerLoadedCharacter(client)
+	if med.CloseArrest then med.CloseArrest(client) end
 	if med.CancelExtraction then med.CancelExtraction(client) end
 	if med.CancelScan then med.CancelScan(client) end
 	local state = session(client)
@@ -517,12 +521,14 @@ function PLUGIN:PlayerLoadedCharacter(client)
 end
 
 function PLUGIN:PlayerDisconnected(client)
+	if med.CloseArrest then med.CloseArrest(client) end
 	if med.CancelExtraction then med.CancelExtraction(client) end
 	if med.CancelScan then med.CancelScan(client) end
 	clients[client], hits[client] = nil, nil
 end
 
 function PLUGIN:OnUnload()
+	if med.CloseAllArrests then med.CloseAllArrests() end
 	active = false
 	if med.CloseExtractions then med.CloseExtractions() end
 	if med.CloseTerminalScans then med.CloseTerminalScans() end

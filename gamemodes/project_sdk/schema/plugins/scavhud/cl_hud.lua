@@ -81,6 +81,7 @@ function PLUGIN:OnLoaded()
 end
 
 function PLUGIN:OnUnload()
+	if med.CloseArrestUI then med.CloseArrestUI() end
 	if med.ClearTerminal then med.ClearTerminal() end
 	if med.CloseContext then med.CloseContext() end
 	if med.CloseExtractionUI then med.CloseExtractionUI() end
@@ -164,8 +165,13 @@ local function writeHUD(client, state)
 	end
 	view.lookTarget = nil
 	local target = client:GetEyeTraceNoCursor().Entity
-	if IsValid(target) and (target:IsPlayer() or target:GetClass() == "ix_item")
-		and client:GetPos():DistToSqr(target:GetPos()) <= 128 ^ 2 then view.lookTarget = target end
+	if IsValid(target) and client:GetPos():DistToSqr(target:GetPos()) <= 128 ^ 2 then
+		if med.arrest and target:GetNW2Bool("wagtailRescueBody", false) then
+			view.lookTarget, view.look = target, L("scavArrestInteract")
+		elseif target:IsPlayer() or target:GetClass() == "ix_item" then
+			view.lookTarget = target
+		end
+	end
 	if not state then return end
 
 	if view.id ~= state.id or view.signal ~= state.signal then

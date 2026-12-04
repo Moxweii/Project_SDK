@@ -2,14 +2,14 @@ local med = PLUGIN.medical
 
 med.terminal = {
 	request = "scavTerminalRequest", update = "scavTerminalUpdate",
-	journal = "scavTerminalJournal", hit = "scavTerminalHit",
+	journal = "scavTerminalJournalV2", hit = "scavTerminalHit",
 	journalLimit = 32, scanTime = 6, consentTime = 18, reportTime = 50,
 	devices = {tonometer = 1, pda = 2},
 	events = {"penetrating", "blunt", "fall", "blast", "burn", "radiation", "treatment", "tourniquet",
-		"scan", "chipDamage", "chipOut", "chipIn", "illness", "vomit"},
+		"scan", "chipDamage", "chipOut", "chipIn", "illness", "vomit", "arrest", "resuscitated", "chipShutdown", "chipBurn"},
 	eventLabels = {"scavLogPenetrating", "scavLogBlunt", "scavLogFall", "scavLogBlast", "scavLogBurn",
 		"scavLogRadiation", "scavLogTreatment", "scavLogTourniquet", "scavLogScan", "scavLogChipDamage",
-		"scavLogChipOut", "scavLogChipIn", "scavLogSick", "scavLogVomit"}
+		"scavLogChipOut", "scavLogChipIn", "scavLogSick", "scavLogVomit", "scavLogArrest", "scavLogResuscitated", "scavLogChipShutdown", "scavLogChipBurn"}
 }
 med.terminal.eventIDs = {}
 for i, key in ipairs(med.terminal.events) do med.terminal.eventIDs[key] = i end
