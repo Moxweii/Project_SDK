@@ -17,7 +17,7 @@ local function isActive()
 end
 
 local function menuOpen()
-	return IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) or IsValid(med.window) or (med.ContextOpen and med.ContextOpen())
+	return IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) or IsValid(med.window)
 end
 
 function med.Own()
@@ -132,13 +132,19 @@ local function writeHUD(client, state)
 		device.lamps[1], device.lamps[2] = L("scavLampPower"), L("scavLampChip")
 		device.lamps[3], device.lamps[4] = L("scavLampLink"), L("scavLampAlert")
 		surface.SetFont(fonts.uiSmall)
+		local _, lampHeight = surface.GetTextSize(device.lamps[1])
+		view.lampHeight = lampHeight
+		surface.SetFont(fonts.uiBold)
+		local modelWidth, modelHeight = surface.GetTextSize(view.deviceModel)
+		view.modelHeight = modelHeight
+		surface.SetFont(fonts.uiSmall)
 		view.hardwareWidth = 0
 		for _, label in ipairs(device.lamps) do
 			local width = surface.GetTextSize(label) + theme.device.lampGap * scale
 			view.hardwareWidth = math.max(view.hardwareWidth, width * 4)
 		end
 		view.hardwareWidth = math.max(view.hardwareWidth,
-			surface.GetTextSize(view.deviceMark) + surface.GetTextSize(view.deviceModel) + 35 * scale)
+			surface.GetTextSize(view.deviceMark) + modelWidth + 35 * scale)
 		surface.SetFont(fonts.small)
 	end
 	view.lookTarget = nil
@@ -410,7 +416,9 @@ local function drawMonitor(state, scale, margin, position)
 		local device = theme.device
 		height = math.max(height + (device.header + device.footer) * scale,
 			(view.instincts and 108 or 94) * scale)
-		if ix.option.Get("scavhudMinimum", false) then height = height * device.minimum end
+		local compact = ix.option.Get("scavhudMinimum", false)
+		height = compact and math.max(height * device.minimum, device.minCompactHeight)
+			or math.max(height, device.minHeight)
 		local x, y = panelOrigin(width, height, margin, position)
 		view.condition = Lerp(math.min(FrameTime() * 8, 1), view.condition, state.condition or 0)
 		med.TerminalDraw(state, x, y, width, height, scale, view)

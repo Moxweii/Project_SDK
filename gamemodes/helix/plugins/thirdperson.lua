@@ -5,7 +5,7 @@ PLUGIN.name = "Third Person"
 PLUGIN.author = "Black Tea"
 PLUGIN.description = "Enables third person camera usage."
 
-ix.config.Add("thirdperson", false, "Allow Thirdperson in the server.", nil, {
+ix.config.Add("thirdperson", engine.ActiveGamemode() == "project_sdk", "Allow Thirdperson in the server.", nil, {
 	category = "server"
 })
 
@@ -81,7 +81,7 @@ if (CLIENT) then
 		end
 	end
 
-	local view, traceData, traceData2, aimOrigin, crouchFactor, ft, curAng, owner
+	local view, traceData, traceData2, aimOrigin, crouchFactor, ft, curAng
 	local clmp = math.Clamp
 	crouchFactor = 0
 
@@ -97,7 +97,7 @@ if (CLIENT) then
 				crouchFactor = Lerp(ft*5, crouchFactor, 0)
 			end
 
-			curAng = owner.camAng or angle_zero
+			curAng = client.camAng or angles
 			view = {}
 			traceData = {}
 				traceData.start = 	client:GetPos() + client:GetViewOffset() +
@@ -121,8 +121,8 @@ if (CLIENT) then
 
 			local bClassic = ix.option.Get("thirdpersonClassic", false)
 
-			if (bClassic or owner:IsWepRaised() or
-				(owner:KeyDown(bit.bor(IN_FORWARD, IN_BACK, IN_MOVELEFT, IN_MOVERIGHT)) and owner:GetVelocity():Length() >= 10)) then
+			if (bClassic or client:IsWepRaised() or
+				(client:KeyDown(bit.bor(IN_FORWARD, IN_BACK, IN_MOVELEFT, IN_MOVERIGHT)) and client:GetVelocity():Length() >= 10)) then
 				client:SetEyeAngles((util.TraceLine(traceData2).HitPos - client:GetShootPos()):Angle())
 			else
 				local currentAngles = client:EyeAngles()
@@ -137,13 +137,14 @@ if (CLIENT) then
 
 	local diff, fm, sm
 	function PLUGIN:CreateMove(cmd)
-		owner = LocalPlayer()
+		local owner = LocalPlayer()
+		if (!IsValid(owner)) then return end
 
 		if (owner:CanOverrideView() and owner:GetMoveType() != MOVETYPE_NOCLIP and
 			LocalPlayer():GetViewEntity() == LocalPlayer()) then
 			fm = cmd:GetForwardMove()
 			sm = cmd:GetSideMove()
-			diff = (owner:EyeAngles() - (owner.camAng or Angle(0, 0, 0)))[2] or 0
+			diff = (owner:EyeAngles() - (owner.camAng or owner:EyeAngles()))[2] or 0
 			diff = diff / 90
 
 			cmd:SetForwardMove(fm + sm * diff)
@@ -153,18 +154,19 @@ if (CLIENT) then
 	end
 
 	function PLUGIN:InputMouseApply(cmd, x, y, ang)
-		owner = LocalPlayer()
+		local owner = LocalPlayer()
 
-		if (!owner.camAng) then
-			owner.camAng = Angle(0, 0, 0)
+		if (!IsValid(owner)) then return end
+		if (!owner:CanOverrideView() or owner:GetViewEntity() != owner) then
+			owner.camAng = nil
+			return
 		end
 
+		owner.camAng = owner.camAng or owner:EyeAngles()
 		owner.camAng.p = clmp(math.NormalizeAngle(owner.camAng.p + y / 50), -85, 85)
 		owner.camAng.y = math.NormalizeAngle(owner.camAng.y - x / 50)
 
-		if (owner:CanOverrideView() and LocalPlayer():GetViewEntity() == LocalPlayer()) then
-			return true
-		end
+		return true
 	end
 
 	function PLUGIN:ShouldDrawLocalPlayer()

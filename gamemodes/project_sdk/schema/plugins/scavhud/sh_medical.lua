@@ -10,6 +10,7 @@ local ru = {
 	scavFeelTempNormal = "Озноба нет", scavFeelBreathNormal = "Дыхание ровное",
 	scavWeightHeavy = "Тяжёлая нагрузка", scavDosimeter = "Дозиметр", scavDosimeterDesc = "Позволяет читать дозу без телеметрии чипа.",
 	scavContextTitle = "ИНТЕРФЕЙС УПРАВЛЕНИЯ", scavContextCamera = "Камера",
+	scavContextExam = "Медосмотр", scavContextHudTab = "HUD", scavContextCloseSymbol = "×",
 	scavContextThirdPerson = "Третье лицо", scavContextDistance = "Дистанция", scavContextShoulder = "Плечо",
 	scavContextCameraLocked = "Камера отключена сервером", scavContextVehicle = "Камера занята транспортом",
 	scavContextCameraHint = "Смещение плеча влево и вправо", scavContextMoney = "Деньги",

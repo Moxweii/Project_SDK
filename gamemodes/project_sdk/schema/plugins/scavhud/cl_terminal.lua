@@ -1,7 +1,7 @@
 local med = PLUGIN.medical
 local terminal, theme = med.terminal, med.theme
 local colors, fonts, device = theme.colors, theme.fonts, theme.device
-local display = {hit = {}, journal = {}, lamps = {}, matrix = Matrix(), position = Vector(), angles = Angle()}
+local display = {hit = {}, journal = {}, lamps = {}}
 med.terminalView = display
 local editor, scanPanel, scanID, journalPanel
 local enabled, disabled, alarm = "+", "–", "!"
@@ -162,8 +162,12 @@ function med.TerminalBody(state, x, y, scale)
 	end
 end
 
+-- Кэш корпуса создаётся до HUDPaint, вне активной проекции HUD.
+function PLUGIN:PreRender()
+	if med.Own() then theme.CacheDevice() end
+end
+
 function med.TerminalDraw(state, x, y, w, h, scale, view)
-	theme.CacheDevice()
 	local now = RealTime()
 	local effects = ix.option.Get("scavhudEffects", true)
 	local compact = ix.option.Get("scavhudMinimum", false)
@@ -173,27 +177,23 @@ function med.TerminalDraw(state, x, y, w, h, scale, view)
 	local tone = view.tone == colors.muted and accent or view.tone or accent
 	local oldAlpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
 	surface.SetAlphaMultiplier(oldAlpha * ix.option.Get("scavhudOpacity", 1))
-	local matrix = display.matrix
-	matrix:Identity()
-	local position, angles = display.position, display.angles
-	position.x = x + math.sin(now * 12) * sway * scale + math.sin(now * 63) * impact * device.swing * scale
-	position.y = y + math.cos(now * 18) * sway * scale
-	angles.r = effects and -device.tilt * (0.5 + sway) or 0
-	angles.y = effects and device.tilt * 0.35 or 0
-	matrix:SetTranslation(position)
-	matrix:SetAngles(angles)
-	cam.PushModelMatrix(matrix, true)
-	theme.DrawDevice(0, 0, w, h)
+	-- Координаты HUD остаются двумерными, включая покачивание и толчок.
+	x = math.Clamp(x + math.sin(now * 12) * sway * scale + math.sin(now * 63) * impact * device.swing * scale,
+		0, math.max(0, ScrW() - w))
+	y = math.Clamp(y + math.cos(now * 18) * sway * scale, 0, math.max(0, ScrH() - h))
+	theme.DrawDevice(x, y, w, h)
 	local inset = math.max(12 * scale, w * 0.045)
-	local footer = h * 0.91
-	draw.SimpleText(view.deviceModel, fonts.uiBold, inset, h * 0.075, colors.paper, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	local left, right = x + inset, x + w - inset
+	local footer = y + math.min(h * 0.91, h - (view.lampHeight or 12) * 0.5 - 1)
+	local header = y + math.max(h * 0.075, (view.modelHeight or 14) * 0.5 + 1)
+	draw.SimpleText(view.deviceModel, fonts.uiBold, left, header, colors.paper, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	if not compact then
-		draw.SimpleText(view.deviceMark, fonts.uiSmall, w - inset, h * 0.077, colors.ash, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(view.deviceMark, fonts.uiSmall, right, header, colors.ash, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 	end
 	for index = 1, 4 do
 		local lit = index == 1 and state.dead ~= 1 or index == 2 and state.chipType ~= 0 and state.chipStatus ~= med.chipStatus.removed
 			or index == 3 and state.signal == med.signals.ok and state.dead ~= 1 or index == 4 and display.alert and state.dead ~= 1
-		local lx = w * ((index - 0.5) / 4)
+		local lx = x + w * ((index - 0.5) / 4)
 		local lampTone = lit and (index == 4 and colors.critical or accent) or colors.ash
 		local lampX = lx - w * 0.105
 		local lampSize = math.max(3, h * 0.046)
@@ -207,52 +207,50 @@ function med.TerminalDraw(state, x, y, w, h, scale, view)
 		centered(display.lamps[index], lx + w * 0.014, footer, lampTone)
 	end
 
-	local top, screenHeight = h * 0.18, h * 0.62
+	local top, screenHeight = y + h * 0.18, h * 0.62
 	if state.dead == 1 then
 		local fraction = effects and math.max(0, 1 - (now - (display.deathAt or now - device.deathTime)) / device.deathTime) or 0
 		if fraction > 0 then
 			surface.SetDrawColor(colors.light)
-			surface.DrawRect(inset + (w - inset * 2) * (1 - fraction) / 2, h / 2, (w - inset * 2) * fraction, 2)
+			surface.DrawRect(left + (w - inset * 2) * (1 - fraction) / 2, y + h / 2, (w - inset * 2) * fraction, 2)
 		end
 	elseif display.bootText then
-		centered(display.bootText, w / 2, top + screenHeight / 2, accent)
+		centered(display.bootText, x + w / 2, top + screenHeight / 2, accent)
 	else
 		if effects then
-			med.Texture(inset, top, w - inset * 2, screenHeight, true)
+			med.Texture(left, top, w - inset * 2, screenHeight, true)
 			surface.SetDrawColor(colors.glassEdge)
-			surface.DrawLine(inset, top + 2, inset, top + screenHeight - 2)
+			surface.DrawLine(left, top + 2, left, top + screenHeight - 2)
 			surface.SetDrawColor(colors.glassBlue)
-			surface.DrawLine(w - inset, top + 2, w - inset, top + screenHeight - 2)
+			surface.DrawLine(right, top + 2, right, top + screenHeight - 2)
 		end
-		local right = w - inset
-		draw.SimpleText(view.tag, fonts.small, inset, top + screenHeight * 0.15, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(view.tag, fonts.small, left, top + screenHeight * 0.15, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		draw.SimpleText(view.exam, fonts.small, right, top + screenHeight * 0.15, colors.muted, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-		local barWidth = right - inset
+		local barWidth = right - left
 		if effects and (display.trailing or 0) > view.condition then
 			local start = barWidth * math.Clamp(view.condition / 100, 0, 1)
 			local width = barWidth * math.Clamp(display.trailing / 100, 0, 1) - start
-			theme.DrawSegBar(inset, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
+			theme.DrawSegBar(left, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
 			surface.SetDrawColor(colors.light)
-			surface.DrawRect(inset + start, top + screenHeight * 0.40, width, math.max(2, 5 * scale))
+			surface.DrawRect(left + start, top + screenHeight * 0.40, width, math.max(2, 5 * scale))
 		else
-			theme.DrawSegBar(inset, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
+			theme.DrawSegBar(left, top + screenHeight * 0.40, barWidth, math.max(2, 5 * scale), view.condition / 100, tone)
 		end
 		if impact > 0 then med.TerminalBody(state, right, top + screenHeight * 0.48, scale) end
 		local line = display.message and not compact and not display.alert and display.message or view.status
-		draw.SimpleText(line, fonts.small, inset, top + screenHeight * 0.69, tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		draw.SimpleText(line, fonts.small, left, top + screenHeight * 0.69, tone, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		if view.instincts and not compact then
-			draw.SimpleText(view.instincts, fonts.small, inset, top + screenHeight * 0.93, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			draw.SimpleText(view.instincts, fonts.small, left, top + screenHeight * 0.93, accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		end
 		if effects and (impact > 0 or display.shock) then
 			surface.SetDrawColor(colors.ash.r, colors.ash.g, colors.ash.b, display.shock and 54 or 25)
 			for index = 1, device.noiseRows do
 				local row = (index * 0.187 + now * device.flicker) % 1
-				local start = index % 2 == 0 and inset or right - barWidth * 0.12
+				local start = index % 2 == 0 and left or right - barWidth * 0.12
 				surface.DrawRect(start, top + screenHeight * row, barWidth * 0.12, 1)
 			end
 		end
 	end
-	cam.PopModelMatrix()
 	surface.SetAlphaMultiplier(oldAlpha)
 end
 

@@ -18,13 +18,14 @@ local Theme = {
 		frameMarginLeft = 16, frameMarginTop = 34, bodyCorners = 2,
 		rosterRow = 32, rosterRowMin = 26, rosterHeader = 35, rosterHeaderMin = 27},
 	device = {hitMiniature = 0.125, textureW = 512, textureH = 256, header = 20, footer = 22,
-		lampGap = 17, flicker = 0.6, swing = 2.6, tilt = 0.65, hitTime = 0.62, trailDelay = 0.4,
-		deathTime = 0.46, bootStep = 0.68, noiseRows = 10, minimum = 0.78,
+		lampGap = 17, flicker = 0.6, swing = 2.6, hitTime = 0.62, trailDelay = 0.4,
+		deathTime = 0.46, bootStep = 0.68, noiseRows = 10, minimum = 0.78, minCompactHeight = 64, minHeight = 76,
 		dossierTop = 55, dossierBottom = 56, dossierInset = 13, scanWidth = 415, scanHeight = 160},
 	inventory = {gap = 10, pad = 11, header = 34, headerMin = 30, metric = 55, metricMin = 45,
 		tileMin = 46, tileMax = 88, gearWidth = 0.36, imageHeight = 0.52, gearRow = 49, gearRowMin = 38},
-	context = {width = 740, height = 625, inset = 15, gap = 9, header = 42, headerTop = 46, row = 37,
-		label = 23, slider = 9, sliderPadding = 7, column = 0.5, maxScale = 1.5, minScale = 0.7,
+	context = {width = 366, maxPage = 225, margin = 24, screenY = 0.32,
+		inset = 9, gap = 6, header = 32, nav = 30, row = 28, footer = 32,
+		label = 21, slider = 7, sliderPadding = 9, close = 28, scroll = 8, maxScale = 1.5, minScale = 0.7,
 		distanceMax = 100, distanceDefault = 50, shoulderMax = 30, confirmCash = 1000}
 }
 med.theme = Theme
