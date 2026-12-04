@@ -35,7 +35,7 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
     fi
 done
 
-for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_profile.lua schema/sh_mainmenu.lua \
+for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_weather.lua schema/sh_profile.lua schema/sh_mainmenu.lua \
     schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
@@ -43,7 +43,7 @@ for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_sch
     fi
 done
 
-for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_context.lua cl_inventory.lua sv_medical.lua sh_medical.lua sh_chips.lua sh_chip.lua sh_races.lua sh_extraction.lua sv_extraction.lua cl_extraction.lua cl_fonts.lua cl_theme.lua sh_terminal.lua sv_terminal.lua cl_terminal.lua attributes/sh_medical.lua; do
+for path in sh_plugin.lua cl_hud.lua cl_menu.lua cl_context.lua cl_inventory.lua sv_medical.lua sh_medical.lua sh_survival.lua sv_survival.lua sh_chips.lua sh_chip.lua sh_races.lua sh_extraction.lua sv_extraction.lua cl_extraction.lua cl_fonts.lua cl_theme.lua sh_terminal.lua sv_terminal.lua cl_terminal.lua attributes/sh_medical.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/scavhud/$path" || ! -s "$schema_dir/schema/plugins/scavhud/$path" ]]; then
         printf 'Плагин ScavHUD неполный: %s.\n' "$path" >&2
         exit 1

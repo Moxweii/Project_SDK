@@ -100,7 +100,8 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 			or #profile.panels > 0 and (state.pain >= 15 or state.loss > 0) and 1 or 0
 		local derived = {chipType = code, chipStatus = status, symptoms = symptoms,
 			motion = med.MoveFactor(state) * 100, instinct = instinct,
-			load = owner and med.EncodeLoad(character, items, signal) or 0}
+			load = owner and med.EncodeLoad(character, items, signal) or 0,
+			wellbeing = med.EncodeSurvival and med.EncodeSurvival(state, med.DisplayMode(signal, "vitals") == "numeric") or 0}
 		for i, field in ipairs(med.fields) do
 			local key = field[1]
 			local group = med.telemetryGroups[key]
@@ -125,7 +126,8 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 			mask = bit.bor(mask, bit.lshift(1, index - 1))
 		end
 	end
-	return mask
+	-- LuaJIT bit.* обрабатывает старший бит маски как знаковый.
+	return mask < 0 and mask + 4294967296 or mask
 end
 
 local function writeDelta(target, sent, mask, observing)
@@ -182,9 +184,25 @@ local function actionTarget(client, action)
 	local character = getPatient(client)
 	local patient = getPatient(action.target)
 	if character ~= action.character or patient ~= action.patient or not patient then return end
-	if client:GetPos():DistToSqr(action.position) > 40 ^ 2 or not permitted(client, action.target, "treat") then return end
+	local method = action.provision and "consume" or "treat"
+	if action.provision and client:IsRestricted() then return end
+	if client:GetPos():DistToSqr(action.position) > 40 ^ 2 or not permitted(client, action.target, method) then return end
 	if not itemIn(character, action.item) then return end
 	return med.Get(patient)
+end
+
+local function finishConsumption(client, state, action, health)
+	local item, provision = action.item, action.provision
+	local portions = med.GetPortions(item, provision)
+	if portions == 0 or not med.CanConsume(health, provision)
+		or hook.Run("CanPlayerInteractItem", client, "scavConsume", item) == false then
+		clearAction(client, state, true)
+		return
+	end
+	clearAction(client, state)
+	if portions == 1 then item:Remove() else item:SetData("portions", portions - 1) end
+	med.ApplyProvisions(health, provision)
+	notify(client, med.consumptionDone[provision.kind or "eat"])
 end
 
 local function updateAction(client, state, now)
@@ -193,6 +211,7 @@ local function updateAction(client, state, now)
 	local health = actionTarget(client, action)
 	if not health then clearAction(client, state, true) return end
 	if now < action.finish then return end
+	if action.provision then finishConsumption(client, state, action, health) return end
 
 	local part = health.parts[action.part]
 	if not action.treatment.can(health, part, action.part)
@@ -213,6 +232,29 @@ local function updateAction(client, state, now)
 	end
 	notify(client, "scavDone")
 	if client ~= action.target then notify(action.target, "scavDone") end
+end
+
+function med.BeginConsumption(client, item)
+	local character = getPatient(client)
+	local provision = item and med.provisions[item.uniqueID]
+	if not active or not character or not provision then return end
+	local state = session(client)
+	local now = CurTime()
+	if state.action or now < (state.nextAction or 0) then return end
+	state.nextAction = now + actionRate
+	if client:IsRestricted() or not permitted(client, client, "consume")
+		or (med.ExtractionBusy and med.ExtractionBusy(client)) or (med.Scanning and med.Scanning(client))
+		or not itemIn(character, item) or med.GetPortions(item, provision) == 0
+		or hook.Run("CanPlayerInteractItem", client, "scavConsume", item) == false then
+		notify(client, "scavConsumptionDenied")
+		return
+	end
+	if not med.CanConsume(med.Get(character), provision) then notify(client, "scavFull") return end
+	local kind = provision.kind or "eat"
+	local duration = kind == "eat" and 4 or 3
+	state.action = {item = item, target = client, character = character, patient = character,
+		provision = provision, position = client:GetPos(), start = now, finish = now + duration}
+	client:SetAction("@" .. med.consumptionActions[kind], duration)
 end
 
 function med.BeginTreatment(client, target, item, partIndex)
@@ -297,9 +339,10 @@ function PLUGIN:PostEntityTakeDamage(client, damage, applied)
 	local amount = damage:GetDamage()
 	if not character or amount <= 0 then return end
 	local state = session(client)
+	-- Периодический урон от обезвоживания не прерывает попытку выпить.
+	if state.medicalDamage then return end
 	clearAction(client, state, true)
 	local health = med.Get(character)
-	if state.medicalDamage then return end
 	local hit = hits[client]
 	hits[client] = nil
 	local part = hit and hit.tick == engine.TickCount() and hit.attacker == damage:GetAttacker() and hit.part or "chest"
@@ -340,7 +383,9 @@ end
 
 local function tickBody(client, state, health, now)
 	local profile = med.Race(health.race)
+	if med.TickSurvival then med.TickSurvival(client, state, health, now) end
 	med.Step(health, 1, now)
+	if med.ApplySurvivalVitals then med.ApplySurvivalVitals(health) end
 	if health.blood < profile.blood * 0.3 then client:Kill() return end
 	local rArm, lArm = health.parts.r_arm, health.parts.l_arm
 	if (rArm.fracture and not rArm.splint) or (lArm.fracture and not lArm.splint) then
@@ -349,20 +394,26 @@ local function tickBody(client, state, health, now)
 		local shake = (health.pain - 55) * 0.018
 		client:ViewPunch(Angle(math.Rand(-shake, shake), math.Rand(-shake, shake), 0))
 	end
-	if health.dose >= profile.rad.warn and now >= (state.nextNausea or 0) then
-		state.nextNausea = now + (health.dose >= profile.rad.critical and 15 or 28)
-		notify(client, health.dose >= profile.rad.critical and "scavVomit" or "scavNausea")
-		if health.dose >= profile.rad.critical then
+	local stomach = health.survival and health.survival.stomach or 0
+	local vomiting = health.dose >= profile.rad.critical or stomach >= 32
+	if (health.dose >= profile.rad.warn or stomach >= 22) and now >= (state.nextNausea or 0) then
+		state.nextNausea = now + (vomiting and 24 or 38)
+		notify(client, vomiting and "scavVomit" or "scavNausea")
+		if vomiting then
+			if med.RecordTerminalEvent and med.terminal.eventIDs.vomit then med.RecordTerminalEvent(client:GetCharacter(), "vomit") end
 			health.water = math.max(0, health.water - 3)
 			client:ViewPunch(Angle(3, 0, 0))
 			if PLAYERANIMEVENT_FLINCH_HEAD then client:DoAnimationEvent(PLAYERANIMEVENT_FLINCH_HEAD) end
 		end
 	end
-	if health.dose >= profile.rad.critical or health.food <= 0 or health.water <= 0 then
+	local extreme = health.survival and (health.survival.cold >= 88 or health.survival.heat >= 87)
+	if health.dose >= profile.rad.critical or health.food <= 0 or health.water <= 0 or extreme
+		or health.infection >= 85 then
 		state.medicalDamage = true
 		client:TakeDamage(health.dose >= 1500000 and 4 or 1, game.GetWorld(), game.GetWorld())
 		state.medicalDamage = nil
-	elseif health.infection < 30 and health.food > 40 and health.water > 40 then
+	elseif health.infection < 30 and health.food > 40 and health.water > 40
+		and (not health.survival or (health.survival.respiratory < 32 and stomach < 32)) then
 		for _, part in pairs(health.parts) do
 			if part.bleed == 0 and not part.fracture and not part.burn then
 				part.hp = math.min(100, part.hp + 0.09 * (1 - health.infection / 35))
@@ -461,7 +512,8 @@ function PLUGIN:PlayerLoadedCharacter(client)
 	clearAction(client, state)
 	table.Empty(state.own)
 	if state.target then forgetObservation(state) end
-	state.nextBody, state.nextNausea = nil, nil
+	state.nextBody, state.nextNausea, state.nextCough = nil, nil, nil
+	state.nextShelterCheck, state.conditionMask = nil, nil
 end
 
 function PLUGIN:PlayerDisconnected(client)

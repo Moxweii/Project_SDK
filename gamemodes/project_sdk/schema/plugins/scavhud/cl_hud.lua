@@ -96,6 +96,13 @@ local function updateSymptoms(state)
 		if med.HasSymptom(state, key) then symptoms[#symptoms + 1] = L(key) end
 		if #symptoms == 3 then break end
 	end
+	if med.SurvivalReadout and #symptoms < 3 then
+		local signs = med.SurvivalReadout(state.wellbeing)
+		for index, key in ipairs(med.survivalSigns) do
+			if bit.band(signs, bit.lshift(1, index - 1)) ~= 0 then symptoms[#symptoms + 1] = L(key) end
+			if #symptoms == 3 then break end
+		end
+	end
 	if #symptoms == 0 then symptoms[1] = L("scavFeelStill") end
 end
 
@@ -108,6 +115,14 @@ function med.ConditionMessage(state)
 	end
 	if state.condition < 28 or state.spo < 83 or state.blood < profile.blood * 0.54 then return "scavSignalCritical", colors.critical end
 	if state.dose >= profile.rad.warn then return "scavSignalDose", colors.radiation end
+	if state.water and state.water <= 27 then return "scavSurvivalDrink", colors.amber end
+	if state.food and state.food <= 22 then return "scavSurvivalEat", colors.amber end
+	if med.SurvivalReadout then
+		local _, conditions = med.SurvivalReadout(state.wellbeing)
+		for index, label in ipairs(med.survivalConditions) do
+			if bit.band(conditions, bit.lshift(1, index - 1)) ~= 0 then return label, colors.amber end
+		end
+	end
 	if state.spo <= 92 or math.abs(state.temp - profile.temp) >= 12 or state.pain >= 35 or state.blood < profile.blood * 0.7 then
 		return "scavSignalVitals", colors.amber
 	end
@@ -229,12 +244,31 @@ function med.VitalRows(state, client)
 	end
 	row(state.dosimeter and med.terminal and "scavDosimeterChannel" or "scavRadiation", "radiation", state.dose and L("scavDose", state.dose),
 		state.dose and state.dose >= profile.rad.warn and colors.critical)
-	row("scavFood", "vitals", state.food and L("scavPct", state.food))
-	row("scavWater", "vitals", state.water and L("scavPct", state.water))
+	row("scavFood", "vitals", state.food and L("scavPct", state.food), state.food and state.food <= 22 and colors.amber,
+		med.SurvivalReadout and (med.HasSymptom(state, "scavFeelHunger") and "scavFeelHunger" or "scavNoHunger"))
+	row("scavWater", "vitals", state.water and L("scavPct", state.water), state.water and state.water <= 27 and colors.amber,
+		med.SurvivalReadout and (med.HasSymptom(state, "scavFeelThirst") and "scavFeelThirst" or "scavNoThirst"))
 	row("scavPain", "vitals", state.pain and L("scavPct", state.pain))
 	row("scavInfection", "vitals", state.infection and L("scavPct", state.infection))
 	row("scavToxins", "vitals", state.toxins and L("scavPct", state.toxins))
 	row("scavConscious", "vitals", state.conscious and L("scavPct", state.conscious))
+	if med.SurvivalReadout then
+		local signs, conditions, wet, sweat = med.SurvivalReadout(state.wellbeing)
+		if state.signal == med.signals.ok then
+			rows[#rows + 1] = {"scavWet", L("scavPct", wet), wet >= 40 and colors.amber}
+			rows[#rows + 1] = {"scavSweat", L("scavPct", sweat), sweat >= 55 and colors.amber}
+			for index, key in ipairs(med.survivalConditions) do
+				if bit.band(conditions, bit.lshift(1, index - 1)) ~= 0 then
+					rows[#rows + 1] = {"scavDiagnosis", L(key), colors.amber}
+				end
+			end
+		end
+		for index, key in ipairs(med.survivalSigns) do
+			if bit.band(signs, bit.lshift(1, index - 1)) ~= 0 then
+				rows[#rows + 1] = {"scavSelfSigns", L(key), colors.muted}
+			end
+		end
+	end
 	if client then
 		row("scavStamina", "vitals", L("scavPct", math.Round(client:GetLocalVar("stm", 100))))
 		local load, overloaded = med.LoadLabel(state)

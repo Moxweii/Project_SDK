@@ -9,6 +9,7 @@ function ix.currency.Get(amount)
 end
 
 ix.util.Include("sh_species.lua")
+ix.util.Include("sh_weather.lua")
 ix.util.Include("sh_mainmenu.lua")
 
 ix.util.Include("sh_appearance.lua")

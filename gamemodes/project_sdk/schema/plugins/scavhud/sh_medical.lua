@@ -54,7 +54,7 @@ local ru = {
 	scavFeelTired = "Нужно перевести дух.", scavFeelArm = "Рука плохо слушается.",
 	scavFeelBurn = "Кожу жжёт.",
 	scavCondition = "СОСТОЯНИЕ", scavBlood = "КРОВЬ", scavBloodRate = "КРОВОПОТЕРЯ", scavTemp = "ТЕМПЕРАТУРА",
-	scavFood = "СЫТОСТЬ", scavWater = "ЖАЖДА", scavWeight = "ВЕС", scavStamina = "ВЫНОСЛИВОСТЬ",
+	scavFood = "СЫТОСТЬ", scavWater = "ЗАПАС ВОДЫ", scavWeight = "ВЕС", scavStamina = "ВЫНОСЛИВОСТЬ",
 	scavRadiation = "ДОЗА", scavBreath = "ДЫХАНИЕ", scavPulse = "ПУЛЬС / АД",
 	scavPain = "БОЛЬ", scavInfection = "ИНФЕКЦИЯ", scavToxins = "ТОКСИНЫ", scavConscious = "СОЗНАНИЕ",
 	scavVitalsLine = "Кровь %.2f л  |  %d уд/мин  |  %d%% O2", scavPressureLine = "АД %d/%d  |  %.1f °C  |  боль %d%%",
@@ -120,16 +120,17 @@ med.fields = {
 	{"sys", 8, 120}, {"dia", 8, 80}, {"spo", 7, 100}, {"breath", 6, 16}, {"dose", 25, 0},
 	{"pain", 7, 0}, {"conscious", 7, 100}, {"food", 7, 100}, {"water", 7, 100}, {"toxins", 7, 0},
 	{"infection", 7, 0}, {"condition", 7, 100}, {"dead", 1, 0}, {"chipType", 3, 0}, {"chipStatus", 3, 0},
-	{"symptoms", 16, 0}, {"motion", 7, 100}, {"instinct", 2, 0}, {"load", 32, 0}
+	{"symptoms", 16, 0}, {"motion", 7, 100}, {"instinct", 2, 0}, {"load", 32, 0}, {"wellbeing", 28, 0}
 }
 med.flags = {{"bruise", "scavBruise"}, {"fracture", "scavFracture"}, {"burn", "scavBurn"},
 	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}}
-med.channels = {state = "scavhudStateV4", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
+med.channels = {state = "scavhudStateV5", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
 
 function med.New(saved, race)
 	saved = istable(saved) and saved or {}
 	local profile = med.Race(race)
 	local state = {parts = {}, race = profile.id}
+	if med.RestoreSurvival then med.RestoreSurvival(state, saved) end
 	for _, field in ipairs(med.fields) do
 		local id, bits, initial = unpack(field)
 		state[id] = math.Clamp(tonumber(saved[id]) or profile[id] or initial, 0, 2 ^ bits - 1)
@@ -178,25 +179,27 @@ end
 
 function med.Step(state, dt, now)
 	local profile = med.Race(state.race)
-	local loss, open = 0, 0
+	local loss, contamination = 0, 0
 	for _, part in pairs(state.parts) do
 		if part.bleed > 0 and not part.tourniquet then
 			loss = loss + (part.bleed == 2 and 900 or 190)
-			open = open + 1
 		end
+		if part.bleed > 0 and not part.bandage then contamination = contamination + 0.027 end
+		if part.burn then contamination = contamination + 0.13 end
 	end
 	state.loss = loss
 	state.blood = math.Clamp(state.blood + (loss == 0 and 1 or -loss / 60) * dt, 0, profile.blood)
 	state.food = math.max(0, state.food - dt / 150)
 	state.water = math.max(0, state.water - dt / 95)
 	state.toxins = math.Clamp(state.toxins + (state.dose >= profile.rad.warn and 0.022 or -0.024) * dt, 0, 100)
-	state.infection = math.Clamp(state.infection + open * 0.013 * dt, 0, 100)
+	state.infection = math.Clamp(state.infection + (contamination > 0 and contamination or -0.035) * dt, 0, 100)
 	state.pain = math.max(0, state.pain - dt * (now < (state.analgesiaUntil or 0) and 1.8 or 0.08))
 
 	local deficit = math.max(0, 1 - state.blood / profile.blood)
 	local shock = deficit >= 0.5
 	local chest = (100 - state.parts.chest.hp) / 100
-	state.temp = math.Approach(state.temp, profile.temp + state.infection * 0.36 - deficit * 18, dt * 0.4)
+	local thermal = med.SurvivalTemperatureOffset and med.SurvivalTemperatureOffset(state) or 0
+	state.temp = math.Approach(state.temp, profile.temp + thermal + state.infection * 0.36 - deficit * 18, dt * 0.4)
 	state.pulse = math.Clamp(profile.pulse + deficit * 110 + state.pain * 0.25 + (shock and math.sin(now * 3) * 13 or 0), 30, 210)
 	state.sys = math.max(28, 120 - deficit * 103)
 	state.dia = math.max(16, 80 - deficit * 73)
@@ -233,7 +236,7 @@ function med.SymptomMask(state, stamina)
 	for _, part in pairs(parts) do
 		if part.burn then mark("scavFeelBurn", true) break end
 	end
-	mark("scavFeelSick", state.dose >= profile.rad.warn or state.toxins > 24)
+	mark("scavFeelSick", state.dose >= profile.rad.warn or state.toxins > 24 or (state.survival and state.survival.stomach >= 22))
 	mark("scavFeelChills", math.abs(state.temp - profile.temp) >= 13 or state.infection >= 36)
 	mark("scavFeelWeak", state.condition < 70)
 	mark("scavFeelThirst", state.water < 45)
@@ -288,6 +291,10 @@ function med.MoveFactor(state)
 	if not state or state.dead == 1 then return 1 end
 	if state.conscious <= 0 then return 0 end
 	local factor = state.blood < med.Race(state.race).blood * 0.7 and 0.76 or 1
+	local survival = state.survival
+	if survival and (state.water <= 22 or state.food <= 18 or survival.cold >= 48 or survival.heat >= 53) then
+		factor = factor * 0.86
+	end
 	for _, id in ipairs(legs) do
 		local part = state.parts[id]
 		if part.fracture then factor = factor * (part.splint and 0.91 or 0.67) end
@@ -334,6 +341,7 @@ local function register(id, treatment)
 end
 function PLUGIN:InitializedPlugins()
 	for id, treatment in pairs(med.treatments) do register(id, treatment) end
+	if med.RegisterProvisions then med.RegisterProvisions() end
 	register("scav_medscanner", {name = "scavScannerName", desc = "scavScannerDesc", weight = 0.75})
 	register("scav_dosimeter", {name = "scavDosimeter", desc = "scavDosimeterDesc", weight = 0.22})
 	if not med.terminal then return end

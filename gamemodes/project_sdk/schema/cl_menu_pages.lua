@@ -7,29 +7,12 @@ local history = {
 
 pages.historyCount = #history
 
-local winter = {
-	{"Мороз и ясно", -27, "Для долгой смены на улице возьмите тёплую одежду.", "sun"},
-	{"Снег", -18, "На заводской дороге может быть скользко. Выходите заранее.", "snow"},
-	{"Метель", -32, "В лесу плохая видимость. Договоритесь о встрече у укрытия.", "snow"},
-	{"Пасмурно", -13, "Если идёте за периметр, уточните время возвращения.", "clouds"}
-}
-
-local summer = {
-	{"Ясно", 16, "Перед долгой сменой проверьте запас воды.", "sun"},
-	{"Дождь", 9, "На площади скользко. Заложите время на доставку.", "rain"},
-	{"Туман", 6, "Договоритесь с получателем, у какого входа встретитесь.", "cloudy"},
-	{"Пасмурно", 12, "Сверьте накладную перед выходом со склада.", "clouds"}
-}
-
 local function cachedForecast(panel)
 	local now = RealTime()
 	if panel.forecast and panel.forecastRefresh > now then return panel.forecast end
 
 	local date = ix.date.Get()
-	local day, month, year = date:getday(), date:getmonth(), date:getyear()
-	local season = (month <= 4 or month >= 10) and winter or summer
-	local weather = season[(year + month + day) % #season + 1]
-
+	local weather = Schema:GetLocalForecast(date)
 	panel.forecastRefresh = now + 2
 	panel.forecast = {
 		date = string.format("%02d.%02d.%04d", day, month, year),

@@ -4,6 +4,7 @@ local clock = 0
 local players, sent, handlers, commands, read = {}, {}, {}, {}, {}
 local permitted, itemAccess = true, true
 local diagnosticOverride
+local ambient = 19
 local chipLog, logTypes = {}, {}
 
 unpack = unpack or table.unpack
@@ -11,11 +12,13 @@ PLUGIN = {medical = {}}
 SERVER = true
 MAX_EDICT_BITS = 13
 MASK_SHOT = 1
+MOVETYPE_WALK = 2
 HITGROUP_HEAD, HITGROUP_CHEST, HITGROUP_STOMACH = 1, 2, 3
 HITGROUP_LEFTARM, HITGROUP_RIGHTARM, HITGROUP_LEFTLEG, HITGROUP_RIGHTLEG = 4, 5, 6, 7
 DMG_RADIATION, DMG_FALL, DMG_BLAST, DMG_BURN, DMG_SLOWBURN, DMG_SLASH = 11, 12, 13, 14, 15, 16
 
 function istable(value) return type(value) == "table" end
+function isnumber(value) return type(value) == "number" end
 function isstring(value) return type(value) == "string" end
 function IsValid(value) return value and not value.invalid end
 function CurTime() return clock end
@@ -25,22 +28,31 @@ function math.Round(n) return math.floor(n + 0.5) end
 function math.Approach(n, target, step) return math.Clamp(target, n - step, n + step) end
 function math.Rand(a, b) return (a + b) / 2 end
 function table.Empty(t) for key in pairs(t) do t[key] = nil end end
+local function unsigned(value) return value % 4294967296 end
+local function signed(value)
+	value = unsigned(value)
+	return value >= 2147483648 and value - 4294967296 or value
+end
 local function band(a, b)
+	a, b = unsigned(a), unsigned(b)
 	local sum, power = 0, 1
 	while a > 0 and b > 0 do
 		if a % 2 == 1 and b % 2 == 1 then sum = sum + power end
 		a, b, power = math.floor(a / 2), math.floor(b / 2), power * 2
 	end
-	return sum
+	return signed(sum)
 end
-bit = {band = band, bor = function(a,b) return a + b - band(a,b) end, lshift = function(a,b) return a * 2 ^ b end}
+bit = {band = band, bor = function(a,b) return signed(unsigned(a) + unsigned(b) - unsigned(band(a,b))) end,
+	lshift = function(a,b) return signed(a * 2 ^ b) end}
 local function vec(x)
 	return {x = x, DistToSqr = function(self, other) return (self.x - other.x) ^ 2 end}
 end
+Vector = vec
 hook = {Run = function(name)
 	if name == "CanPlayerInteractEntity" then return permitted end
 	if name == "CanPlayerInteractItem" then return itemAccess end
 	if name == "ScavHUDCanDiagnose" then return diagnosticOverride end
+	if name == "ScavHUDGetExposure" then return ambient, false end
 end}
 engine = {TickCount = function() return math.floor(clock * 66) end}
 game = {GetWorld = function() return {} end, GetMap = function() return "rp_test" end}
@@ -78,11 +90,13 @@ end
 
 dofile(root .. "sh_races.lua")
 dofile(root .. "sh_medical.lua")
+dofile(root .. "sh_survival.lua")
 dofile(root .. "sh_chips.lua")
 dofile(root .. "sh_chip.lua")
 dofile(root .. "sh_extraction.lua")
 dofile(root .. "sh_terminal.lua")
 dofile(root .. "sv_medical.lua")
+dofile(root .. "sv_survival.lua")
 dofile(root .. "sv_extraction.lua")
 dofile(root .. "sv_terminal.lua")
 PLUGIN:InitializedPlugins()
@@ -116,6 +130,13 @@ local function addPlayer(id, x)
 		UpdateAttrib = function(_, key, delta) assert(key == "medical"); client.skill = (client.skill or 0) + delta end
 	}
 	function client:IsPlayer() return true end
+	function client:IsRestricted() return self.restricted == true end
+	function client:InVehicle() return false end
+	function client:GetMoveType() return MOVETYPE_WALK end
+	function client:OnGround() return true end
+	function client:WaterLevel() return self.waterLevel or 0 end
+	function client:GetRunSpeed() return 260 end
+	function client:GetVelocity() return {Length2D = function() return self.speed or 0 end} end
 	function client:Name() return "Admin" end
 	function client:Alive() return self.hp > 0 end
 	function client:Health() return self.hp end
@@ -571,3 +592,123 @@ inventory[56] = nil
 view = projected(doctor, doctorChar, clock + 1)
 assert(not view.sys and not view.dia and med.HasTerminalDevice(view, "pda"))
 print("Terminal: consent, report expiry by distance/equipment, journal privacy, chip module and device gating passed.")
+
+local function addProvision(id, class)
+	local item = {id = id, uniqueID = class, player = doctor, data = {}}
+	function item:GetData(key) return self.data[key] end
+	function item:SetData(key, value) self.data[key] = value end
+	function item:Remove()
+		assert(inventory[id] == self and not self.consumed, "a portion can be consumed only once")
+		inventory[id], ix.item.instances[id], self.consumed = nil, nil, true
+	end
+	inventory[id], ix.item.instances[id] = item, item
+	return item
+end
+local function drink(item)
+	assert(ix.item.list[item.uniqueID].functions.scavConsume.OnRun(item) == false)
+end
+
+local supplies = {}
+local starter = {GetData = function() return "tailed" end,
+	GetInventory = function() return {Add = function(_, id) supplies[#supplies + 1] = id end} end}
+PLUGIN:OnCharacterCreated(doctor, starter)
+assert(supplies[1] == "scav_ration_forest" and supplies[2] == "scav_water")
+starter.GetData = function() return "human" end
+PLUGIN:OnCharacterCreated(doctor, starter)
+assert(supplies[3] == "scav_ration_city" and supplies[4] == "scav_water")
+assert(ix.item.list.scav_water.price and ix.item.list.scav_dirty_water.noBusiness)
+
+commands.MedHeal.OnRun(nil, doctor, doctorChar)
+local wellness = med.Get(doctorChar)
+wellness.food, wellness.water = 34, 20
+local bottle = addProvision(150, "scav_water")
+drink(bottle)
+drink(bottle)
+assert(doctor.action == "@scavDrinkAction")
+at(clock + 2.5)
+assert(not bottle.consumed and wellness.water < 21)
+at(clock + 0.5)
+assert(bottle:GetData("portions") == 1 and not bottle.consumed and wellness.water > 45)
+drink(bottle)
+doctor.x = doctor.x + 90
+at(clock + 0.5)
+doctor.x = doctor.x - 90
+assert(bottle:GetData("portions") == 1 and not doctor.action)
+drink(bottle)
+inventory[bottle.id] = nil
+at(clock + 3)
+assert(not bottle.consumed and bottle:GetData("portions") == 1)
+inventory[bottle.id] = bottle
+at(clock + 0.5)
+drink(bottle)
+at(clock + 3)
+assert(bottle.consumed and wellness.water > 70)
+local ration = addProvision(151, "scav_ration_city")
+drink(ration)
+at(clock + 4)
+assert(ration.consumed and wellness.food > 70)
+local dirty = addProvision(152, "scav_dirty_water")
+drink(dirty)
+at(clock + 3)
+assert(dirty.consumed and wellness.survival.stomach >= 32)
+at(clock + 1)
+assert(doctor.lastNotice == "scavVomit" and wellness.water < 90)
+
+-- Периодический урон нельзя превратить в цикл отмены еды/питья при нулевом запасе.
+local applyDamage = doctor.TakeDamage
+function doctor:TakeDamage(amount)
+	applyDamage(self, amount)
+	PLUGIN:PostEntityTakeDamage(self, damage, true)
+end
+wellness.water = 0
+local urgent = addProvision(153, "scav_water")
+drink(urgent)
+for _ = 1, 3 do at(clock + 1) end
+assert(doctor:Alive() and wellness.water > 23 and urgent:GetData("portions") == 1)
+doctor.TakeDamage = applyDamage
+
+local restored = med.New({survival = {wet = 52, sweat = 48, stomach = 30, respiratory = 39}}, "tailed")
+assert(restored.survival.wet == 52 and restored.survival.respiratory == 39)
+assert(med.New({}, "human").survival.wet == 0)
+local thermals = med.New(nil, "human")
+for i = 1, 150 do
+	med.StepSurvival(thermals, 1, 1, 10, false, false)
+	med.Step(thermals, 1, i)
+end
+assert(thermals.survival.sweat >= 65 and thermals.survival.wet > 32 and thermals.water < 90)
+local dryPeer = med.New(nil, "human")
+for i = 1, 180 do
+	med.StepSurvival(thermals, 1, 0, -21, false, false)
+	med.Step(thermals, 1, i)
+	med.StepSurvival(dryPeer, 1, 0, -21, false, false)
+	med.Step(dryPeer, 1, i)
+end
+assert(thermals.survival.respiratory >= 18 and dryPeer.survival.respiratory == 0)
+assert(thermals.temp + 6 < dryPeer.temp and med.MoveFactor(thermals) < 1)
+local wetBefore = thermals.survival.wet
+med.ApplyProvisions(thermals, med.provisions.scav_cloth)
+assert(thermals.survival.wet < wetBefore)
+for i = 1, 420 do
+	med.StepSurvival(thermals, 1, 0, 19, false, false)
+	med.Step(thermals, 1, i)
+end
+assert(thermals.survival.wet == 0 and thermals.survival.respiratory < 18)
+local hot = med.New(nil, "human")
+for i = 1, 200 do
+	med.StepSurvival(hot, 1, 1, 42, false, false)
+	med.Step(hot, 1, i)
+end
+assert(hot.survival.heat > 53 and hot.temp > 380 and hot.water < 82)
+
+local hydrated = med.Get(targetChar)
+hydrated.survival.wet, hydrated.survival.sweat, hydrated.survival.stomach = 67, 55, 27
+med.SetChip(doctor, targetChar, "default", "ok")
+view = projected(target, targetChar, clock + 1)
+local signs, conditions, wet, sweat = med.SurvivalReadout(view.wellbeing)
+assert(signs > 0 and conditions > 0 and wet >= 60 and sweat >= 50 and view.parts.tail)
+med.SetChip(doctor, targetChar, "none", "removed")
+view = projected(target, targetChar, clock + 1)
+signs, conditions, wet, sweat = med.SurvivalReadout(view.wellbeing)
+assert(signs > 0 and conditions == 0 and wet == 0 and sweat == 0)
+verifyPrivacy(view)
+print("Survival: first rations, portion safety, illness, warm shelter, heat, 32-bit tailed projection and chip privacy passed.")
