@@ -10,6 +10,8 @@ local ru = {
 	scavArrestAbort = "Реанимация прервана.", scavArrestDenied = "Нужны медицинский допуск и аптечка АИ-2.",
 	scavArrestShutdown = "Отключить чип", scavArrestDestroy = "Взорвать чип",
 	scavArrestConfirm = "Окно реанимации закроется. Подтвердите действие.",
+	scavArrestRespawnButton = "Возродиться",
+	scavArrestRespawnConfirm = "Окно реанимации закроется. Возродиться раньше?",
 	scavArrestYes = "Подтвердить", scavArrestNo = "Отмена",
 	scavArrestChangeDenied = "Смена персонажа доступна после возрождения.",
 	scavLogArrest = "Остановка кровообращения", scavLogResuscitated = "Проведена реанимация",

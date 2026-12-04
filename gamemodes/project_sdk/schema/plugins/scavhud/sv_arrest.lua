@@ -89,8 +89,11 @@ function med.OpenArrest(client, character)
 	local display = present and (online and 1 or 2) or 0
 	counter = (counter % 4294967295) + 1
 	local recoverable = IsValid(body)
+	local now = CurTime()
+	local earliestRespawn = now + ix.config.Get("spawnTime", 5)
 	local case = {id = counter, client = client, character = character, body = body, display = display,
-		final = not recoverable, deadline = CurTime() + (recoverable and cfg.window or ix.config.Get("spawnTime", 5)),
+		final = not recoverable, deadline = recoverable and now + cfg.window or earliestRespawn,
+		earliestRespawn = earliestRespawn,
 		shutdown = recoverable and present and status ~= med.chipStatus.locked,
 		destroy = recoverable and present and online and (chip.id == "s2" or chip.id == "s3")}
 	cases[client] = case
@@ -102,10 +105,10 @@ function med.OpenArrest(client, character)
 	report(case)
 end
 
-local function finalize(case)
+local function finalize(case, respawnAt)
 	stopRescue(case, true)
 	case.final, case.shutdown, case.destroy = true, false, false
-	case.deadline = CurTime() + ix.config.Get("spawnTime", 5)
+	case.deadline = respawnAt or CurTime() + ix.config.Get("spawnTime", 5)
 	if IsValid(case.body) then case.body:SetNW2Bool("wagtailRescueBody", false) end
 	report(case)
 end
@@ -215,10 +218,17 @@ function PLUGIN:PlayerDeathThink(client)
 end
 
 net.Receive(cfg.request, function(length, client)
-	if length ~= 33 then return end
-	local id, burn = net.ReadUInt(32), net.ReadBool()
+	if length ~= 32 and length ~= 33 then return end
+	local id = net.ReadUInt(32)
 	local case = cases[client]
-	if not case or case.id ~= id or not current(case) or case.final or CurTime() >= case.deadline then return end
+	local now = CurTime()
+	if not case or case.id ~= id or not current(case) or case.final or now >= case.deadline then return end
+	-- Запрос возрождения содержит только ID текущего эпизода.
+	if length == 32 then
+		finalize(case, math.max(now, case.earliestRespawn))
+		return
+	end
+	local burn = net.ReadBool()
 	local code, status = med.ReadChip(case.character)
 	local chip = med.chips[code]
 	if not chip or status == med.chipStatus.removed or status == med.chipStatus.locked then return end

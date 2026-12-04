@@ -10,27 +10,34 @@ local function close()
 end
 med.CloseArrestUI = close
 
-local function button(parent, key, burn)
+local function button(parent, key, action)
 	local control = parent:Add("DButton")
 	control:SetText("")
 	local text = L(key)
+	local respawn = action == "respawn"
+	local accent = respawn and colors.green or action == "destroy" and colors.critical or colors.edge
 	function control:Paint(w, h)
 		surface.SetDrawColor(self:IsHovered() and colors.navSelected or colors.nav)
 		surface.DrawRect(0, 0, w, h)
-		surface.SetDrawColor(burn and colors.critical or colors.edge)
+		surface.SetDrawColor(accent)
 		surface.DrawOutlinedRect(0, 0, w, h)
 		draw.SimpleText(text, fonts.uiBold, w / 2, h / 2, colors.light, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 	control.DoClick = function()
+		if not record or record.final or IsValid(confirm) then return end
 		local id = record.id
-		confirm = Derma_Query(L("scavArrestConfirm"), text, L("scavArrestYes"), function()
+		local prompt = L(respawn and "scavArrestRespawnConfirm" or "scavArrestConfirm")
+		confirm = Derma_Query(prompt, text, respawn and text or L("scavArrestYes"), function()
 			if not record or record.id ~= id or record.final then return end
 			net.Start(cfg.request)
 			net.WriteUInt(id, 32)
-			net.WriteBool(burn)
+			if not respawn then net.WriteBool(action == "destroy") end
 			net.SendToServer()
 		end, L("scavArrestNo"))
-		if IsValid(confirm) then confirm:SetSkin("scavhud") end
+		if IsValid(confirm) then
+			confirm:SetZPos(32001)
+			confirm:SetSkin("scavhud")
+		end
 	end
 	return control
 end
@@ -43,12 +50,13 @@ local function show(data)
 	panel = vgui.Create("EditablePanel")
 	panel:SetSize(ScrW(), ScrH())
 	panel:SetZPos(32000)
-	local shutdown, destroy
-	if data.shutdown or data.destroy then
+	local respawn, shutdown, destroy
+	if not data.final then
 		panel:MakePopup()
 		panel:SetKeyboardInputEnabled(false)
-		if data.shutdown then shutdown = button(panel, "scavArrestShutdown", false) end
-		if data.destroy then destroy = button(panel, "scavArrestDestroy", true) end
+		respawn = button(panel, "scavArrestRespawnButton", "respawn")
+		if data.shutdown then shutdown = button(panel, "scavArrestShutdown", "shutdown") end
+		if data.destroy then destroy = button(panel, "scavArrestDestroy", "destroy") end
 	else
 		panel:SetMouseInputEnabled(false)
 	end
@@ -66,7 +74,12 @@ local function show(data)
 	panel.pendingUntil = RealTime() + 1
 	function panel:PerformLayout(w, h)
 		local width, height = math.min(220, w * 0.23), math.max(36, h * 0.039)
-		local x, y = w / 2, h * 0.68
+		local x, y = w / 2, h * 0.62
+		if IsValid(respawn) then
+			respawn:SetSize(width, height)
+			respawn:SetPos(x - width / 2, y)
+			y = y + height + 8
+		end
 		if IsValid(shutdown) then
 			shutdown:SetSize(width, height)
 			shutdown:SetPos(IsValid(destroy) and x - width - 5 or x - width / 2, y)

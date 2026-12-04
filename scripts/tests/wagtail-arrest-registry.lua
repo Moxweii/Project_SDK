@@ -186,7 +186,34 @@ assert(last(patient, labels.update)[3])
 advance(6)
 arrest:PlayerDeathThink(patient)
 assert(patient:Alive())
-print("Wagtail arrest: staged death, rescue and cancel, civilian restrictions, service chip and no-chip cases passed.")
+
+local earlyID, startedAt = collapse(), time
+request(labels.request, 32, agent, earlyID)
+request(labels.request, 32, patient, deathID)
+assert(patient.body.active and not last(patient, labels.update)[3], "only the current patient's episode can be ended")
+request(labels.request, 32, patient, earlyID)
+local scheduled = last(patient, labels.update)
+assert(scheduled[3] and scheduled[7] == startedAt + 5 and not patient.body.active and record.status == 0)
+advance(4)
+request(labels.request, 32, patient, earlyID)
+arrest:PlayerDeathThink(patient)
+assert(not patient:Alive() and last(patient, labels.update) == scheduled, "the native delay must be respected and not restarted")
+advance(1)
+arrest:PlayerDeathThink(patient)
+assert(patient:Alive() and patient.body.removed and last(patient, labels.update)[1] == 0)
+
+record.chip, record.status = 2, 1
+local rescueID = collapse()
+local secondMedic, _, secondKit = addClient(19, 0, 0, "nkz")
+secondMedic.look = patient.body
+advance(7)
+arrest:KeyPress(secondMedic, IN_USE)
+assert(medicine.IsResuscitating(secondMedic))
+request(labels.request, 32, patient, rescueID)
+arrest:PlayerDeathThink(patient)
+assert(patient:Alive() and patient.body.removed and record.status == 1)
+assert(not medicine.IsResuscitating(secondMedic) and not secondKit.removed and secondMedic.action == nil)
+print("Wagtail arrest: rescue, chip actions, fast respawn with and without a chip, delay and rescue cancellation passed.")
 
 PLUGIN = {SetData = function(self, data) self.data = data end}
 resource = {AddFile = function() end}
