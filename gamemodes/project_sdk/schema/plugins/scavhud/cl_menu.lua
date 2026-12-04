@@ -1,7 +1,6 @@
 local med = PLUGIN.medical
 local theme = med.theme
 local colors, fonts, ui = theme.colors, theme.fonts, theme.menu
-local wounds = {"scavBruise", "scavFracture", "scavBurn", "scavBandaged", "scavSplinted", "scavTourniquet"}
 local tabTitles = {inv = "scavInventory", you = "scavFile", scoreboard = "players", scavMedical = "scavTitle"}
 local function line(parent, phrase, height)
 	local label = parent:Add("DLabel")
@@ -145,7 +144,8 @@ local function buildExam(parent, target)
 		interactive.DoClick = function() selected, nextUpdate = i, 0 end
 		function interactive:Paint(w, h)
 			local part = state and state.parts[definition.id]
-			local warning = part and (part.bleed > 0 or part.fracture or part.burn or part.bruise or (part.hp and part.hp < 90) or (part.severity or 0) > 0)
+			local warning = part and (part.bleed > 0 or part.fracture or part.burn or part.bruise or part.frost
+				or (part.hp and part.hp < 90) or (part.severity or 0) > 0)
 			local flash = not IsValid(target) and med.TerminalHit and med.TerminalHit(i)
 			local critical = flash or part and (part.bleed == 2 or (part.hp and part.hp < 30) or part.severity == 2)
 			local tone = critical and colors.critical or warning and colors.amber or state and med.Accent(state.race) or colors.muted
@@ -160,6 +160,9 @@ local function buildExam(parent, target)
 			end
 			if part.burn then
 				theme.DrawIcon("burn", w / 2, h * 0.75, colors.amber)
+			end
+			if part.frost then
+				theme.DrawIcon("warning", w / 2, h * 0.76, colors.light)
 			end
 		end
 		interactive:SetVisible(i <= #profile.parts)
@@ -204,8 +207,11 @@ local function buildExam(parent, target)
 			labels[#labels + 1] = L(part.bleed == 2 and "scavHeavy" or "scavBleed")
 			noWounds = false
 		end
-		for i, flag in ipairs(med.flags) do
-			if part[flag[1]] then labels[#labels + 1] = L(wounds[i]); noWounds = false end
+		for _, flag in ipairs(med.flags) do
+			if part[flag[1]] then
+				local wound = flag[1] == "frost" and (definition.id == "head" and "scavFrostEars" or "scavFrostTail") or flag[2]
+				labels[#labels + 1], noWounds = L(wound), false
+			end
 		end
 		if noWounds then labels[#labels + 1] = L("scavNoWounds") end
 		if not state.visual then

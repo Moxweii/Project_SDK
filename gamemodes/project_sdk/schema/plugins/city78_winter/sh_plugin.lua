@@ -6,16 +6,25 @@ ix.wagtailWinter = {
 	definitions = {
 		{class = "wagtail_snowdrift", title = "Сугроб", model = "models/props_junk/garbage_bag001a.mdl", kind = "snow"},
 		{class = "wagtail_boiler", title = "Котёл котельной", model = "models/props_c17/oildrum001.mdl", kind = "boiler"},
-		{class = "wagtail_radiator", title = "Батарея отопления", model = "models/props_c17/radiator01a.mdl", kind = "radiator"}
+		{class = "wagtail_radiator", title = "Батарея отопления", model = "models/props_c17/radiator01a.mdl", kind = "radiator"},
+		{class = "wagtail_stove", title = "Угольная печка", model = "models/props_c17/furniturestove001a.mdl", kind = "stove"},
+		{class = "wagtail_campfire", title = "Костёр в жаровне", model = "models/props_c17/oildrum001.mdl", kind = "fire"}
 	},
-	range = 106, pipeRange = 880, fuelTime = 600
+	range = 106, pipeRange = 880, fuelTime = 600,
+	heater = {
+		boiler = {range = 260, peak = 38, wearSeconds = 1800},
+		radiator = {range = 205, peak = 27, wearSeconds = 2400},
+		stove = {range = 205, peak = 34, fuel = 420},
+		fire = {range = 165, peak = 30, fuel = 260}
+	},
+	repairTime = 7, warmZone = 0.38, shelterBase = 10, shelterLeak = 0.19
 }
 local winter = ix.wagtailWinter
 local function spawn(_, client, trace, class)
 	if not client:IsAdmin() or not trace.Hit or trace.HitNormal.z < 0.55 then return end
 	local entity = ents.Create(class)
 	if not IsValid(entity) then return end
-	entity:SetPos(trace.HitPos + Vector(0, 0, class == "wagtail_boiler" and 24 or 0))
+	entity:SetPos(trace.HitPos + Vector(0, 0, (class == "wagtail_boiler" or class == "wagtail_campfire") and 24 or 0))
 	entity:SetAngles(Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0))
 	entity:Spawn()
 	return entity
@@ -29,11 +38,12 @@ for _, definition in ipairs(winter.definitions) do
 	function ent:SetupDataTables()
 		self:NetworkVar("Float", 0, "SnowDepth")
 		self:NetworkVar("Bool", 0, "Heating")
+		self:NetworkVar("Bool", 1, "Broken")
 	end
 	if SERVER then
 		ent.SpawnFunction = spawn
 		function ent:Initialize()
-			self:SetModel(definition.model)
+			self:SetModel(util.IsValidModel(definition.model) and definition.model or "models/props_c17/oildrum001.mdl")
 			self:SetUseType(SIMPLE_USE)
 			self:SetMoveType(MOVETYPE_NONE)
 			if definition.kind == "snow" then
@@ -46,7 +56,13 @@ for _, definition in ipairs(winter.definitions) do
 				self:PhysicsInit(SOLID_VPHYSICS)
 				self:SetSolid(SOLID_VPHYSICS)
 				local physics = self:GetPhysicsObject()
-				if IsValid(physics) then physics:EnableMotion(false) end
+				if IsValid(physics) then
+					physics:EnableMotion(false)
+				else
+					self:SetSolid(SOLID_BBOX)
+					self:SetCollisionBounds(Vector(-20, -20, 0), Vector(20, 20, 48))
+				end
+				self:SetBroken((self.winterWear or 0) >= 1)
 			end
 			winter.Track(self)
 		end
@@ -57,7 +73,10 @@ for _, definition in ipairs(winter.definitions) do
 		end
 		function ent:PopulateEntityInfo(tooltip) winter.Tooltip(self, tooltip) end
 		function ent:Draw()
-			if definition.kind == "snow" then winter.DrawSnow(self) else self:DrawModel() end
+			if definition.kind == "snow" then winter.DrawSnow(self) else
+				self:DrawModel()
+				if definition.kind == "fire" then winter.DrawFire(self) end
+			end
 		end
 	end
 	scripted_ents.Register(ent, definition.class)
@@ -69,7 +88,8 @@ ix.util.Include("cl_plugin.lua")
 function PLUGIN:InitializedPlugins()
 	local items = {
 		wagtail_shovel = {"Лопата для снега", "Складской инвентарь для расчистки проходов. Подойдите к сугробу и нажмите E.", "models/props_junk/shovel01a.mdl", 42, 1.7},
-		wagtail_coal = {"Мешок угля", "Топливо для дежурного котла. При работающем котле греются подключённые батареи.", "models/props_junk/garbage_bag001a.mdl", 28, 3.2}
+		wagtail_coal = {"Мешок угля", "Топливо для котла, печки и жаровни.", "models/props_junk/garbage_bag001a.mdl", 28, 3.2},
+		wagtail_heating_tools = {"Инструменты отопления", "Многоразовый набор ГПХ для ремонта котла и батарей. Подойдите к поломке и нажмите E.", "models/props_lab/box01a.mdl", 58, 1.4}
 	}
 	for id, data in pairs(items) do
 		local prior = ITEM

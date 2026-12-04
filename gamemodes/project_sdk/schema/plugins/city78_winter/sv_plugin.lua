@@ -1,7 +1,7 @@
 local winter, plugin = ix.wagtailWinter, PLUGIN
 local entities, jobs, exposure = {}, {}, {}
 local stateAt, tickAt, weather = 0, 0, 0
-local nextSnow = 0
+local nextSnow, heatAt = 0, nil
 local loading, unloading = false, false
 local up = Vector(0, 0, 16384)
 
@@ -18,6 +18,7 @@ function winter.Track(entity)
 	entities[entity] = entity.WinterKind
 	entity:CallOnRemove("wagtailWinter", function(target)
 		entities[target] = nil
+		exposure = {}
 		saveSoon()
 	end)
 	saveSoon()
@@ -43,6 +44,7 @@ end
 local function worker(client)
 	if client:IsAdmin() then return true end
 	local char = client:GetCharacter()
+	if not ix.staffRoster then return false end
 	local _, role = ix.staffRoster.GetAssignment(char)
 	return role and role.department == "gph"
 end
@@ -50,25 +52,36 @@ end
 function winter.Use(entity, client)
 	local inv = IsValid(client) and client:IsPlayer() and inventory(client)
 	if not inv or not reachable(client, entity) then return end
-	if entity.WinterKind == "radiator" then
+	local kind = entity.WinterKind
+	if kind ~= "snow" and entity:GetBroken() then
+		if not worker(client) then client:Notify("Оборудование сломано. Вызовите механика ГПХ.") return end
+		local tools = inv:HasItem("wagtail_heating_tools")
+		if not tools then client:Notify("Нужен набор инструментов отопления.") return end
+		if busy(client) or entity.winterCleaner then return end
+		entity.winterCleaner = client
+		jobs[client] = {character = client:GetCharacter(), pile = entity, tool = tools,
+			repair = true, finish = CurTime() + winter.repairTime}
+		client:SetAction("Ремонтирую отопление…", winter.repairTime)
+	elseif kind == "radiator" then
 		client:Notify(entity:GetHeating() and "Батарея тёплая." or "Батарея холодная. Нужен работающий котёл поблизости.")
-	elseif entity.WinterKind == "boiler" then
-		if not worker(client) then client:Notify("Котёл обслуживает ГПХ.") return end
+	elseif kind ~= "snow" then
+		if kind == "boiler" and not worker(client) then client:Notify("Котёл обслуживает ГПХ.") return end
 		local fuel = inv:HasItem("wagtail_coal")
 		if not fuel then client:Notify("Нужен мешок угля.") return end
-		if (entity.fuelUntil or 0) > CurTime() + winter.fuelTime then client:Notify("Топка уже заполнена.") return end
+		local duration = winter.heater[kind].fuel or winter.fuelTime
+		if (entity.fuelUntil or 0) > CurTime() + duration then client:Notify("Топка уже заполнена.") return end
 		fuel:Remove()
-		entity.fuelUntil = math.max(CurTime(), entity.fuelUntil or 0) + winter.fuelTime
+		entity.fuelUntil = math.max(CurTime(), entity.fuelUntil or 0) + duration
 		entity:SetHeating(true)
 		exposure = {}
-		client:Notify("Топка загружена. Батареи рядом получают тепло.")
+		client:Notify(kind == "boiler" and "Топка загружена. Батареи рядом получают тепло." or "Уголь разгорелся. Здесь можно согреться.")
 		saveSoon()
 	elseif entity:GetSnowDepth() > 5 and not busy(client) and not entity.winterCleaner then
 		local shovel = inv:HasItem("wagtail_shovel")
 		if not shovel then client:Notify("Для уборки нужна лопата.") return end
 		local time = 2.5 + entity:GetSnowDepth() / 30
 		entity.winterCleaner = client
-		jobs[client] = {character = client:GetCharacter(), pile = entity, shovel = shovel, finish = CurTime() + time}
+		jobs[client] = {character = client:GetCharacter(), pile = entity, tool = shovel, finish = CurTime() + time}
 		client:SetAction("Расчищаю сугроб…", time)
 	end
 end
@@ -96,35 +109,61 @@ local function updateJobs(now)
 	for client, job in pairs(jobs) do
 		local inv = inventory(client)
 		if not inv or client:GetCharacter() ~= job.character or not reachable(client, job.pile)
-			or inv:GetItems()[job.shovel.id] ~= job.shovel then
+			or inv:GetItems()[job.tool.id] ~= job.tool or job.repair and not worker(client) then
 			stop(client)
 		elseif now >= job.finish then
-			job.pile:SetSnowDepth(0)
-			job.pile:SetNotSolid(true)
-			job.pile:EmitSound("physics/dirt/dirt_impact_hard1.wav", 49)
+			if job.repair then
+				job.pile.winterWear = 0
+				job.pile:SetBroken(false)
+				client:Notify("Отопление отремонтировано.")
+				exposure = {}
+			else
+				job.pile:SetSnowDepth(0)
+				job.pile:SetNotSolid(true)
+				job.pile:EmitSound("physics/dirt/dirt_impact_hard1.wav", 49)
+				client:Notify("Проход расчищен. Следующая метель снова принесёт снег.")
+			end
 			stop(client)
-			client:Notify("Проход расчищен. Следующая метель снова принесёт снег.")
 			saveSoon()
 		end
 	end
 end
 
+local function setHeat(entity, hot, dt, heater)
+	if hot and heater.wearSeconds and entity:GetHeating() then
+		entity.winterWear = math.min(1, (entity.winterWear or 0) + dt / heater.wearSeconds)
+		if entity.winterWear >= 1 then
+			entity:SetBroken(true)
+			hot = false
+			saveSoon()
+		end
+	end
+	if entity:GetHeating() ~= hot then
+		entity:SetHeating(hot)
+		exposure = {}
+	end
+	return hot
+end
+
 local function updateHeat(now)
+	local dt = math.min(10, now - (heatAt or now))
+	heatAt = now
 	local active = {}
 	for entity, kind in pairs(entities) do
-		if kind == "boiler" then
-			local hot = (entity.fuelUntil or 0) > now
-			entity:SetHeating(hot)
-			if hot then active[#active + 1] = entity end
+		if kind ~= "radiator" and winter.heater[kind] then
+			local hot = (entity.fuelUntil or 0) > now and not entity:GetBroken()
+			if setHeat(entity, hot, dt, winter.heater[kind]) and kind == "boiler" then active[#active + 1] = entity end
 		end
 	end
 	for entity, kind in pairs(entities) do
 		if kind == "radiator" then
 			local hot = false
-			for _, boiler in ipairs(active) do
-				if entity:GetPos():DistToSqr(boiler:GetPos()) <= winter.pipeRange ^ 2 then hot = true break end
+			if not entity:GetBroken() then
+				for _, boiler in ipairs(active) do
+					if entity:GetPos():DistToSqr(boiler:GetPos()) <= winter.pipeRange ^ 2 then hot = true break end
+				end
 			end
-			entity:SetHeating(hot)
+			setHeat(entity, hot, dt, winter.heater[kind])
 		end
 	end
 end
@@ -156,36 +195,48 @@ end
 
 function PLUGIN:ScavHUDGetExposure(client, character)
 	if not IsValid(client) or not character then return end
+	local med = ix.plugin.Get("scavhud")
+	local thermal = med and med.medical.thermal
 	local now, pos = CurTime(), client:EyePos()
 	local cached = exposure[client]
-	if cached and now < cached.next and pos:DistToSqr(cached.pos) < 70 ^ 2 then return cached.ambient, cached.fall end
+	if cached and now < cached.next and pos:DistToSqr(cached.pos) < 70 ^ 2 then
+		return cached.ambient, cached.fall, cached.conditions
+	end
 	local weatherData = Schema:GetLocalForecast()
 	local outside = openToWeather(pos, client)
-	local ambient = outside and weatherData[2] or math.max(3, 10 + weatherData[2] * 0.19)
-	local warmth = 0
+	local base = outside and weatherData[2] or math.max(3, winter.shelterBase + weatherData[2] * winter.shelterLeak)
+	local ambient, heated = base, false
 	for entity, kind in pairs(entities) do
-		if kind ~= "snow" and entity:GetHeating() then
-			local radius = kind == "boiler" and 260 or 205
+		local heater = winter.heater[kind]
+		if heater and entity:GetHeating() and (entity.fuelUntil == nil or entity.fuelUntil > now) then
 			local point = entity:WorldSpaceCenter()
-			if point:DistToSqr(pos) < radius ^ 2 then
+			local distance = point:DistToSqr(pos)
+			if distance < heater.range ^ 2 then
 				local trace = util.TraceLine({start = pos, endpos = point, filter = {client, entity}, mask = MASK_SOLID_BRUSHONLY})
-				if not trace.Hit then warmth = math.max(warmth, 31 * (1 - math.sqrt(point:DistToSqr(pos)) / radius)) end
+				if not trace.Hit then
+					local strength = 1 - math.sqrt(distance) / heater.range
+					ambient = math.max(ambient, base + (heater.peak - base) * strength)
+					if strength >= winter.warmZone then heated = true end
+				end
 			end
 		end
 	end
-	ambient = math.min(28, ambient + warmth)
 	local fall = outside and weatherData[5] or false
-	exposure[client] = {next = now + 2, pos = pos, ambient = ambient, fall = fall}
+	local conditions = thermal and {outdoors = outside, heated = heated, rain = outside and weatherData[4] == "rain",
+		weather = thermal.weather[weatherData[9] or "clear"],
+		shelter = heated and thermal.shelter.heated or (not outside and thermal.shelter.inside
+			or weatherData[4] == "snow" and thermal.shelter.wind or thermal.shelter.outside)}
+	exposure[client] = {next = now + 2, pos = pos, ambient = ambient, fall = fall, conditions = conditions}
 	client:SetLocalVar("wagtailAmbient", math.Round(ambient))
-	return ambient, fall
+	return ambient, fall, conditions
 end
 
-local function place(class, pos, angles, depth, fuel)
+local function place(class, pos, angles, depth, fuel, wear)
 	local entity = ents.Create(class)
 	if not IsValid(entity) then return end
 	entity:SetPos(pos)
 	entity:SetAngles(angles)
-	entity.winterSavedDepth = depth
+	entity.winterSavedDepth, entity.winterWear = depth, math.Clamp(tonumber(wear) or 0, 0, 1)
 	entity.fuelUntil = fuel and CurTime() + math.Clamp(fuel, 0, winter.fuelTime * 2)
 	entity:Spawn()
 end
@@ -194,7 +245,7 @@ function PLUGIN:LoadData()
 	loading = true
 	for _, entry in ipairs(self:GetData({})) do
 		for _, definition in ipairs(winter.definitions) do
-			if entry.class == definition.class then place(entry.class, entry.pos, entry.angles, entry.depth, entry.fuel) break end
+			if entry.class == definition.class then place(entry.class, entry.pos, entry.angles, entry.depth, entry.fuel, entry.wear) break end
 		end
 	end
 	loading = false
@@ -228,7 +279,7 @@ function PLUGIN:SaveData()
 		if IsValid(entity) then
 			data[#data + 1] = {class = entity:GetClass(), pos = entity:GetPos(), angles = entity:GetAngles(),
 				depth = kind == "snow" and entity:GetSnowDepth() or nil,
-				fuel = kind == "boiler" and math.max(0, (entity.fuelUntil or 0) - CurTime()) or nil}
+				fuel = entity.fuelUntil and math.max(0, entity.fuelUntil - CurTime()) or nil, wear = entity.winterWear}
 		end
 	end
 	self:SetData(data)

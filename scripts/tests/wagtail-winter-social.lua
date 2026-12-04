@@ -48,7 +48,9 @@ end
 
 Schema = {}
 ix = {plugin = {Get = function() end}, staffRoster = {GetAssignment = function(char) return {}, char.role end},
-	wagtailWinter = {range = 106, pipeRange = 880, fuelTime = 600},
+	wagtailWinter = {range = 106, pipeRange = 880, fuelTime = 600, repairTime = 7, warmZone = 0.38, shelterBase = 10, shelterLeak = 0.19,
+		heater = {boiler = {range = 260, peak = 38, wearSeconds = 1800}, radiator = {range = 205, peak = 27, wearSeconds = 2400},
+			stove = {range = 205, peak = 34, fuel = 420}, fire = {range = 165, peak = 30, fuel = 260}}},
 	wagtailSocial = {input = "socialIn", update = "socialOut", range = 88,
 		requestTime = 18, rounds = 3, cycle = 3.2, moment = 2, tolerance = 0.62}}
 dofile(root .. "sh_weather.lua")
@@ -96,7 +98,9 @@ local function entity(kind, x)
 	function result:GetSnowDepth() return self.depth end
 	function result:SetSnowDepth(v) self.depth = v end
 	function result:SetNotSolid(v) self.hidden = v end
-	function result:GetHeating() return self.hot end
+	function result:GetHeating() return self.hot == true end
+	function result:GetBroken() return self.broken == true end
+	function result:SetBroken(v) self.broken = v end
 	function result:SetHeating(v) self.hot = v end
 	function result:EmitSound() end
 	return result
@@ -140,7 +144,31 @@ now = 605
 pile.pos = Vector(-600)
 winterPlugin:Think()
 assert(pile.depth > 0 and not boiler.hot and not radiator.hot)
-print("Winter: profession access, fuel, pipe connection, ambient heat, snow clearing and regrowth passed.")
+local drift = pile.depth
+local remnant = get(4, "wagtail_coal")
+winter.Use(boiler, worker)
+assert(remnant.removed)
+boiler.winterWear = 1 - 0.0001
+now = 609
+winterPlugin:Think()
+assert(boiler:GetBroken() and not boiler:GetHeating() and not radiator:GetHeating())
+local repairKit = get(5, "wagtail_heating_tools")
+winter.Use(boiler, stranger)
+assert(not winter.IsBusy(stranger))
+winter.Use(boiler, worker)
+assert(winter.IsBusy(worker))
+now = 617
+winterPlugin:Think()
+assert(not boiler:GetBroken() and radiator:GetHeating() and not repairKit.removed and pile.depth >= drift)
+local stove, fire = entity("stove", 32), entity("fire", 30)
+winter.Track(stove)
+winter.Track(fire)
+winter.Use(stove, stranger)
+local fireFuel = give(7, "wagtail_coal")
+winter.Use(fire, stranger)
+assert(badFuel.removed and fireFuel.removed and stove:GetHeating() and fire:GetHeating())
+assert(stove.fuelUntil - now == 420 and fire.fuelUntil - now == 260)
+print("Winter: GPH fuel and repair, heater wear and shutdown, stove, campfire, heat, clearing and regrowth passed.")
 
 PLUGIN = {}
 dofile(root .. "plugins/city78_social/sv_plugin.lua")

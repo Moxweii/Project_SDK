@@ -30,6 +30,7 @@ local ru = {
 	scavLeftArm = "Левая рука", scavRightArm = "Правая рука", scavLeftLeg = "Левая нога", scavRightLeg = "Правая нога",
 	scavBruise = "Ушиб", scavBleed = "Кровотечение", scavHeavy = "Сильное кровотечение",
 	scavFracture = "Перелом", scavBurn = "Ожог", scavBandaged = "Повязка", scavSplinted = "Шина", scavTourniquet = "Жгут",
+	scavFrostbite = "Обморожение", scavFrostEars = "Обморожение ушей", scavFrostTail = "Обморожение хвоста",
 	scavNoWounds = "Видимых повреждений нет.", scavNoSupplies = "Подходящих средств нет.",
 	scavPartHealth = "Состояние участка  %d%%", scavObserve = "Доступен внешний осмотр",
 	scavDiagnostic = "Диагностический доступ", scavUnavailable = "Данные недоступны.",
@@ -126,8 +127,9 @@ med.fields = {
 	{"symptoms", 16, 0}, {"motion", 7, 100}, {"instinct", 2, 0}, {"load", 32, 0}, {"wellbeing", 28, 0}
 }
 med.flags = {{"bruise", "scavBruise"}, {"fracture", "scavFracture"}, {"burn", "scavBurn"},
-	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}}
-med.channels = {state = "scavhudStateV5", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
+	{"bandage", "scavBandaged"}, {"splint", "scavSplinted"}, {"tourniquet", "scavTourniquet"}, {"frost", "scavFrostbite"}}
+med.partBits = 9 + #med.flags
+med.channels = {state = "scavhudStateV6", resync = "scavhudResync", treat = "scavhudApplyV2", inspect = "scavhudInspect"}
 
 function med.New(saved, race)
 	saved = istable(saved) and saved or {}
@@ -170,6 +172,7 @@ function med.Hurt(state, id, amount, kind)
 	part.hp = math.max(0, part.hp - amount * 0.75)
 	state.pain = math.min(100, state.pain + amount * 0.5)
 	if kind == "burn" then part.burn = true end
+	if kind == "frost" then part.frost = true end
 	if kind == "blunt" or kind == "fall" or kind == "blast" then part.bruise = true end
 	if (kind == "fall" or kind == "blast" or kind == "blunt") and amount >= 24 then
 		part.fracture, part.splint = true, false
@@ -263,8 +266,8 @@ med.treatments = {
 		can = function(s, p, id) return limb(id) and p.fracture and not p.splint end,
 		apply = function(s, p) p.splint = true end},
 	scav_ai2 = {name = "scavKitName", desc = "scavKitDesc", time = 5, weight = 0.46,
-		can = function(s, p) return (p.hp and p.hp < 100 or p.bruise) and not p.fracture and p.bleed < 2 end,
-		apply = function(s, p) p.hp, p.bruise = math.min(100, p.hp + 25), false end, engineHealth = 15},
+		can = function(s, p) return (p.hp and p.hp < 100 or p.bruise or p.frost) and not p.fracture and p.bleed < 2 end,
+		apply = function(s, p) p.hp, p.bruise, p.frost = math.min(100, p.hp + 25), false, false end, engineHealth = 15},
 	scav_painkiller = {name = "scavPainName", desc = "scavPainDesc", time = 2, weight = 0.06, systemic = true,
 		can = function(s) return s.pain ~= nil and s.pain >= 5 end,
 		apply = function(s, p, now) s.pain, s.analgesiaUntil = math.max(0, s.pain - 42), now + 55 end},
@@ -295,8 +298,13 @@ function med.MoveFactor(state)
 	if state.conscious <= 0 then return 0 end
 	local factor = state.blood < med.Race(state.race).blood * 0.7 and 0.76 or 1
 	local survival = state.survival
-	if survival and (state.water <= 22 or state.food <= 18 or survival.cold >= 48 or survival.heat >= 53) then
-		factor = factor * 0.86
+	if survival and med.thermal then
+		local thermal = med.thermal
+		if survival.cold >= thermal.severe then
+			factor = factor * thermal.deepSlow
+		elseif state.water <= 22 or state.food <= 18 or survival.cold >= thermal.weak or survival.heat >= thermal.weakHeat then
+			factor = factor * thermal.lightSlow
+		end
 	end
 	for _, id in ipairs(legs) do
 		local part = state.parts[id]
@@ -308,8 +316,8 @@ end
 -- Предметы регистрируются в обеих областях. Идентификаторы пригодны для штатной выдачи Helix.
 local itemModels = {
 	scav_ai2 = "models/items/healthkit.mdl",
-	scav_saline = "models/items/healthvial.mdl",
-	scav_adrenaline = "models/items/healthvial.mdl",
+	scav_saline = "models/healthvial.mdl",
+	scav_adrenaline = "models/healthvial.mdl",
 	scav_medscanner = "models/props_lab/reciever01b.mdl",
 	scav_tonometer = "models/props_lab/reciever01a.mdl",
 	scav_pda = "models/props_lab/harddrive02.mdl",

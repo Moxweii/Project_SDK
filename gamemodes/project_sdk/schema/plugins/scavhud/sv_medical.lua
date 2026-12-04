@@ -146,7 +146,7 @@ local function writeDelta(target, sent, mask, observing)
 	end
 	for i = 1, #med.parts do
 		local index = fieldCount + i
-		if bit.band(mask, bit.lshift(1, index - 1)) ~= 0 then net.WriteUInt(sent[index], 15) end
+		if bit.band(mask, bit.lshift(1, index - 1)) ~= 0 then net.WriteUInt(sent[index], med.partBits) end
 	end
 end
 
@@ -407,7 +407,9 @@ local function tickBody(client, state, health, now)
 			if PLAYERANIMEVENT_FLINCH_HEAD then client:DoAnimationEvent(PLAYERANIMEVENT_FLINCH_HEAD) end
 		end
 	end
-	local extreme = health.survival and (health.survival.cold >= 88 or health.survival.heat >= 87)
+	local thermal, survival = med.thermal, health.survival
+	local extreme = thermal and survival and (survival.cold >= thermal.lethalCold and not survival.penal
+		or survival.heat >= thermal.lethalHeat)
 	if health.dose >= profile.rad.critical or health.food <= 0 or health.water <= 0 or extreme
 		or health.infection >= 85 then
 		state.medicalDamage = true
@@ -416,7 +418,7 @@ local function tickBody(client, state, health, now)
 	elseif health.infection < 30 and health.food > 40 and health.water > 40
 		and (not health.survival or (health.survival.respiratory < 32 and stomach < 32)) then
 		for _, part in pairs(health.parts) do
-			if part.bleed == 0 and not part.fracture and not part.burn then
+			if part.bleed == 0 and not part.fracture and not part.burn and not part.frost then
 				part.hp = math.min(100, part.hp + 0.09 * (1 - health.infection / 35))
 				if part.hp >= 100 then part.bruise = false end
 			end
@@ -519,6 +521,8 @@ function PLUGIN:PlayerLoadedCharacter(client)
 	if state.target then forgetObservation(state) end
 	state.nextBody, state.nextNausea, state.nextCough = nil, nil, nil
 	state.nextShelterCheck, state.conditionMask = nil, nil
+	state.nextColdNotice, state.nextShiver, state.nextColdCall, state.calledMedical = nil, nil, nil, nil
+	state.wearCheck, state.winterBodyID, state.winterTailID = nil, nil, nil
 end
 
 function PLUGIN:PlayerDisconnected(client)

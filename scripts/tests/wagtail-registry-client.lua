@@ -1,4 +1,4 @@
--- Проверка клиентского окна с задержкой репликации энтити и обоими способами ввода PIN.
+-- Проверка клиентского окна с задержкой репликации энтити, входом по фракции и просмотром реестра.
 local root = "gamemodes/project_sdk/schema/plugins/city78_registry/"
 SERVER = false
 PLUGIN = {}
@@ -50,8 +50,7 @@ function string:utf8sub(a,b) return self:sub(a,b) end
 file={Exists=function() return true end}
 net={Receive=function(channel,fn) callbacks[channel]=fn end,ReadUInt=read,ReadEntity=read,ReadBool=read,ReadFloat=read,ReadString=read,ReadInt=read,
 	Start=function(channel) sent[#sent+1]={channel} end,WriteUInt=function(n) table.insert(sent[#sent],n) end,SendToServer=noop}
-ix={util={Include=function(name) if name~="sv_plugin.lua" then dofile(root..name) end end},option={Get=function(_,default) return default end},gui={}}
-gui={MousePos=function() return x,y end,ScreenToVector=function() return Vector(-1,0,0) end,EnableScreenClicker=function(v) clicker=v end}
+ix={util={Include=function(name) if name~="sv_plugin.lua" then dofile(root..name) end end},option={Get=function(_,default) return default end},gui={}, faction={Get=function() return {name="Галактический Союз"} end}}
 input={LookupBinding=function() return "e" end,GetKeyCode=function() return 5 end,IsButtonDown=function() return pressed end,IsKeyDown=function() return false end}
 util={IntersectRayWithPlane=function() return {} end, TraceLine=function() return {Hit=false} end}
 surface={CreateFont=noop,SetDrawColor=noop,DrawRect=noop,DrawLine=noop,DrawPoly=noop,SetMaterial=noop,DrawTexturedRect=noop,
@@ -61,8 +60,7 @@ cam={Start3D2D=noop,End3D2D=noop,PushModelMatrix=noop,PopModelMatrix=noop}
 local playerPos = Vector(500,0,0)
 local player={GetPos=function() return playerPos end,Alive=function() return true end}
 function LocalPlayer() return player end
-MOUSE_LEFT, KEY_ESCAPE, KEY_ENTER, KEY_BACKSPACE, KEY_DELETE = 107, 70, 64, 66, 73
-KEY_0, KEY_9, KEY_PAD_0, KEY_PAD_9, KEY_PAD_ENTER = 1, 10, 37, 46, 51
+MOUSE_LEFT, KEY_ESCAPE = 107, 70
 dofile(root.."sh_plugin.lua")
 local registry=ix.cityRegistry
 local status=registry.states
@@ -95,7 +93,7 @@ terminal.wagtailLightTime = nil
 time = 0
 PLUGIN:RenderScene(Vector(-60,10,5), angle_zero, 90)
 pressed=true
-receive(status.pin,21)
+receive(status.granted,21,"Оператор")
 assert(clicker and PLUGIN:HUDShouldDraw()==false and PLUGIN:PreDrawViewModel()==true)
 local initial=PLUGIN:CalcView(player,Vector(-60,10,5),angle_zero,90)
 assert(initial.origin.x==-60 and initial.fov==90)
@@ -108,19 +106,8 @@ pressed=false
 PLUGIN:Think()
 time = 0.44
 popup:Paint(1280,720)
-assert(drawn["ВВЕДИТЕ PIN"])
+assert(drawn["ДОСТУП РАЗРЕШЁН"] and drawn["Оператор"] and drawn["Галактический Союз"])
 time=1.1
-click(110,235); popup:OnKeyCodePressed(KEY_PAD_0); popup:OnKeyCodePressed(KEY_0 + 4); click(42,87); popup:OnKeyCodePressed(KEY_ENTER)
-assert(table.concat(sent[#sent],"/")==registry.input.."/1/21/41")
-receive(status.deniedPIN,21)
-popup:Paint(1280,720)
-assert(drawn["ОТКАЗАНО"] and audio[#audio]=="buttons/button10.wav")
-receive(status.locked,21,60,true)
-popup:Paint(1280,720)
-assert(drawn["БЛОКИРОВКА · 60 С"])
-receive(status.granted,21,"Оператор","Инспектор","ГИК",3,false)
-popup:Paint(1280,720)
-assert(drawn["ДОСТУП РАЗРЕШЁН"] and drawn["ОПЕРАТОР: Оператор"])
 receive(status.records,21,1,77,"Лев","Г1",5,true,1,-1,96,26,10,8,2)
 popup:Paint(1280,720)
 assert(drawn["СИГНАЛЫ"] and drawn["Вне карты"] and drawn["Последний сигнал · 96 с"])
@@ -129,23 +116,20 @@ popup:Paint(1280,720)
 assert(drawn["01   ОЛ"] and drawn["26"])
 pressed=true
 PLUGIN:Think()
-assert(not clicker and registry.IsFocused() and sent[#sent][2]==0)
+assert(not clicker and registry.IsFocused() and sent[#sent][2]==21)
 time=2
 PLUGIN:Think()
 assert(not registry.IsFocused() and PLUGIN:HUDShouldDraw()==nil)
 
 pressed=false
 terminal.invalid = true
-receive(status.reading,22,time+1.5)
+receive(status.denied,22)
 time = 2.4
 popup:Paint(1280,720)
 assert(clicker and registry.IsFocused(), "the window must work before the entity is replicated")
-assert(drawn["СЧИТЫВАНИЕ ЧИПА…"])
-receive(status.denied,22,5)
-popup:Paint(1280,720)
-assert(drawn["СИГНАЛ ПОТЕРЯН"])
+assert(drawn["ДОСТУП ЗАКРЫТ"] and drawn["Терминал доступен только своей фракции."])
 popup:OnKeyCodePressed(KEY_ESCAPE)
-assert(sent[#sent][2]==0 and sent[#sent][3]==22)
+assert(sent[#sent][2]==22 and #sent[#sent]==2)
 PLUGIN:OnUnload()
 assert(not clicker and not registry.IsFocused())
-print("Wagtail screen: proximity fade, late entity, camera, mouse and keyboard PIN, Esc, chip phases and registry passed.")
+print("Wagtail screen: proximity fade, late entity, camera, membership denial, faction access, Esc and registry passed.")

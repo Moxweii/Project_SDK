@@ -1,6 +1,7 @@
 local winter = ix.wagtailWinter
 local emitter, nextParticles, nextCheck, exposed = nil, 0, 0, false
 local snow = Material("particle/snow")
+local fireGlow = Material("sprites/light_glow02_add")
 local snowPath = not snow:IsError() and "particle/snow" or "sprites/glow04_noz"
 local snowColor, shadow = Color(226, 236, 243), Color(169, 191, 208)
 local up = Vector(0, 0, 16384)
@@ -75,10 +76,22 @@ function winter.Tooltip(target, tooltip)
 	local row = tooltip:AddRow("wagtailWinter")
 	if kind == "snow" then
 		row:SetText(target:GetSnowDepth() > 5 and "[E] Расчистить сугроб лопатой" or "Проход расчищен")
+	elseif target:GetBroken() then
+		row:SetText("[E] Починить инструментами ГПХ")
 	elseif kind == "radiator" then
 		row:SetText(target:GetHeating() and "Батарея тёплая" or "Батарея холодная")
 	else
-		row:SetText(target:GetHeating() and "[E] Доложить уголь · котёл работает" or "[E] Загрузить уголь")
+		row:SetText(target:GetHeating() and "[E] Доложить уголь · можно согреться" or "[E] Загрузить уголь")
 	end
 	row:SizeToContents()
+end
+
+local glow, ember, fireOffset = Color(255, 104, 35, 185), Color(255, 186, 66, 200), Vector(0, 0, 25)
+function winter.DrawFire(entity)
+	if not entity:GetHeating() or fireGlow:IsError() then return end
+	local center = entity:GetPos() + fireOffset
+	local pulse = math.sin(RealTime() * 15) * 4
+	render.SetMaterial(fireGlow)
+	render.DrawSprite(center, 46 + pulse, 64 + pulse, glow)
+	render.DrawSprite(center, 22, 38 + pulse, ember)
 end

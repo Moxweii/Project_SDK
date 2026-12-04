@@ -3,6 +3,7 @@ local root = "gamemodes/project_sdk/schema/plugins/scavhud/"
 local clock = 0
 local players, sent, handlers, commands, read = {}, {}, {}, {}, {}
 local permitted, itemAccess = true, true
+local testWeather
 local diagnosticOverride
 local ambient = 19
 local chipLog, logTypes = {}, {}
@@ -45,14 +46,14 @@ end
 bit = {band = band, bor = function(a,b) return signed(unsigned(a) + unsigned(b) - unsigned(band(a,b))) end,
 	lshift = function(a,b) return signed(a * 2 ^ b) end}
 local function vec(x)
-	return {x = x, DistToSqr = function(self, other) return (self.x - other.x) ^ 2 end}
+	return {x = x, y = 0, DistToSqr = function(self, other) return (self.x - other.x) ^ 2 end}
 end
 Vector = vec
 hook = {Run = function(name)
 	if name == "CanPlayerInteractEntity" then return permitted end
 	if name == "CanPlayerInteractItem" then return itemAccess end
 	if name == "ScavHUDCanDiagnose" then return diagnosticOverride end
-	if name == "ScavHUDGetExposure" then return ambient, false end
+	if name == "ScavHUDGetExposure" then return ambient, false, testWeather end
 end}
 engine = {TickCount = function() return math.floor(clock * 66) end}
 game = {GetWorld = function() return {} end, GetMap = function() return "rp_test" end}
@@ -123,7 +124,7 @@ local function addPlayer(id, x)
 		GetPlayer = function() return client end, GetInventory = function() return inv end,
 		GetClass = function() return client.class end,
 		GetData = function(_, key, default) local value = saved[key]; if value == nil then return default end; return value end,
-		SetData = function(_, key, value, silent) saved[key] = value; assert(silent) end,
+		SetData = function(_, key, value, silent) saved[key] = value; assert(silent or key == "scavWinterWear") end,
 		Save = function(self) self.saves = (self.saves or 0) + 1 end,
 		GetProjectSDKSpecies = function() return saved.projectSDKSpecies or "human" end,
 		GetAttribute = function() return client.skill or 0 end,
@@ -677,14 +678,14 @@ for i = 1, 150 do
 end
 assert(thermals.survival.sweat >= 65 and thermals.survival.wet > 32 and thermals.water < 90)
 local dryPeer = med.New(nil, "human")
-for i = 1, 180 do
+for i = 1, 270 do
 	med.StepSurvival(thermals, 1, 0, -21, false, false)
 	med.Step(thermals, 1, i)
 	med.StepSurvival(dryPeer, 1, 0, -21, false, false)
 	med.Step(dryPeer, 1, i)
 end
 assert(thermals.survival.respiratory >= 18 and dryPeer.survival.respiratory == 0)
-assert(thermals.temp + 6 < dryPeer.temp and med.MoveFactor(thermals) < 1)
+assert(thermals.survival.cold > dryPeer.survival.cold + 10 and med.MoveFactor(thermals) < 1)
 local wetBefore = thermals.survival.wet
 med.ApplyProvisions(thermals, med.provisions.scav_cloth)
 assert(thermals.survival.wet < wetBefore)
@@ -699,6 +700,88 @@ for i = 1, 200 do
 	med.Step(hot, 1, i)
 end
 assert(hot.survival.heat > 53 and hot.temp > 380 and hot.water < 82)
+
+-- Контрольные замеры отсчитываются до первых ограничений движения.
+local thermal = med.thermal
+local storm = {weather = thermal.weather.storm, shelter = thermal.shelter.wind}
+local function chill(race, wet, env)
+	local body = med.New({survival = {wet = wet}}, race)
+	for second = 1, 2000 do
+		med.StepSurvival(body, 1, 0, -30, false, 1, env or storm)
+		if body.survival.cold >= thermal.weak then return second end
+	end
+end
+local humanTime, furTime, wetTime = chill("human", 0), chill("tailed", 0), chill("tailed", 100)
+assert(humanTime >= 299 and humanTime <= 301)
+assert(furTime >= 480 and furTime <= 600 and wetTime >= 222 and wetTime <= 250)
+local forestTime = chill("tailed", 0, {weather = storm.weather, shelter = storm.shelter, forest = true})
+assert(forestTime > furTime and forestTime <= 600)
+local coatTime = chill("human", 0, {weather = storm.weather, shelter = storm.shelter, clothes = 0.5})
+assert(coatTime >= 599)
+assert(chill("human", 0, {weather = storm.weather, shelter = storm.shelter, night = true}) < humanTime)
+local coveredTime = chill("tailed", 0, {weather = storm.weather, shelter = storm.shelter, covered = true})
+assert(coveredTime < furTime)
+local coldHuman = med.New({survival = {cold = 60, wet = 75}}, "human")
+local coldTail = med.New({survival = {cold = 60, wet = 75}}, "tailed")
+med.StepSurvival(coldHuman, 25, 0, 27, false, false, {heated = true})
+med.StepSurvival(coldTail, 25, 0, 27, false, false, {heated = true})
+assert(coldHuman.survival.wet < coldTail.survival.wet and coldTail.survival.cold <= 30)
+local colder = med.New({survival = {cold = thermal.faint}}, "tailed")
+med.ApplySurvivalVitals(colder)
+assert(colder.conscious == 0 and med.MoveFactor(colder) == 0)
+local robe = med.New({survival = {cold = 100}}, "human")
+med.StepSurvival(robe, 1, 0, -30, false, false, {penal = true, weather = storm.weather, shelter = storm.shelter})
+med.ApplySurvivalVitals(robe)
+assert(robe.survival.cold < thermal.faint and robe.conscious > 0 and med.MoveFactor(robe) == thermal.deepSlow)
+local tea = med.New({survival = {cold = thermal.weak}}, "human")
+med.ApplyProvisions(tea, med.provisions.scav_tea)
+med.StepSurvival(tea, 100, 0, -30, false, 1, storm)
+assert(tea.survival.cold < thermal.weak + 100 * thermal.base * storm.weather * storm.shelter)
+local hotTail = med.New(nil, "tailed")
+local hotHuman = med.New(nil, "human")
+med.StepSurvival(hotTail, 80, 0, 34, false, false)
+med.StepSurvival(hotHuman, 80, 0, 34, false, false)
+assert(hotTail.survival.heat > hotHuman.survival.heat)
+med.Hurt(coldTail, "tail", thermal.frostInjury, "frost")
+local frostPart = {}
+med.DecodePart(frostPart, med.PartCode(coldTail.parts.tail, true, true), true, true)
+assert(frostPart.frost and frostPart.hp == nil and coldTail.parts.tail.hp < 100 and not coldTail.parts.tail.burn)
+med.treatments.scav_ai2.apply(coldTail, coldTail.parts.tail)
+assert(not coldTail.parts.tail.frost)
+print(string.format("Winter balance at onset of weakness: human %ds, dry tailed %ds, wet tailed %ds, forest %ds.", humanTime, furTime, wetTime, forestTime))
+
+local snowClient, snowChar, snowItems = addPlayer(53, 200)
+snowChar:SetData("projectSDKSpecies", "tailed", true)
+local coat = {id = 810, uniqueID = "scav_winter_coat", player = snowClient}
+snowItems[coat.id] = coat
+local useCoat = ix.item.list.scav_winter_coat.functions
+assert(useCoat.scavWinterWear.OnCanRun(coat))
+useCoat.scavWinterWear.OnRun(coat)
+assert(snowChar:GetData(thermal.wearKey).body == coat.id and useCoat.scavWinterRemove.OnCanRun(coat))
+local snowState = med.Get(snowChar)
+local runtime = {}
+ambient, testWeather = -31, {outdoors = true, weather = thermal.weather.storm, shelter = thermal.shelter.wind}
+med.TickSurvival(snowClient, runtime, snowState, clock)
+assert(snowState.survival.cold > 0 and snowState.survival.cold < thermal.base * storm.weather * storm.shelter * 0.65)
+snowItems[coat.id] = nil
+local snowInventory = snowChar:GetInventory()
+snowInventory.GetOwner = function() return snowClient end
+PLUGIN:InventoryItemRemoved(snowInventory, coat)
+assert(snowChar:GetData(thermal.wearKey).body == nil)
+snowState.survival.cold = thermal.frostStart
+local random = math.random
+math.random = function() return 0 end
+med.TickSurvival(snowClient, {}, snowState, clock + 1)
+math.random = random
+assert(snowState.parts.head.frost and snowState.parts.tail.frost)
+local robeItem = {id = 811, uniqueID = "scav_penal_robe", player = snowClient}
+snowItems[robeItem.id] = robeItem
+med.ToggleWinterWear(robeItem, thermal.wear.scav_penal_robe)
+snowState.survival.cold = 93
+ix.staffRoster = {GetAssignment = function(char) return {}, char == doctorChar and {department = "nkz"} or nil end}
+med.TickSurvival(snowClient, {}, snowState, clock + 2)
+assert(snowClient.lastNotice == "scavColdPenal" and doctor.lastNotice == "scavColdCall" and snowState.survival.cold < thermal.faint)
+ambient, testWeather = 19, nil
 
 local hydrated = med.Get(targetChar)
 hydrated.survival.wet, hydrated.survival.sweat, hydrated.survival.stomach = 67, 55, 27

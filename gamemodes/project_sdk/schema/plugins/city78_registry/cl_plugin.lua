@@ -1,7 +1,7 @@
 local registry = ix.cityRegistry
 local state = registry.states
 local session, closing, previousView, renderedView, dismissed, panel
-local click, keyPress
+local click
 local width, height = registry.width, registry.height
 local paper = Color(7, 20, 26, 230)
 local dark, glass, rowBg = Color(6, 15, 20), Color(12, 31, 39), Color(20, 47, 57)
@@ -10,10 +10,9 @@ local scan, shade = Color(0, 0, 0, 34), Color(0, 0, 0, 115)
 local backdrop = Color(4, 10, 13, 184)
 local gradient = Material("vgui/gradient-r")
 local vignette = Material("project_sdk/ui/vignette.png", "smooth")
-local keypad = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "СБРОС", "0", "ВВОД"}
 local headings = {"01   ОЛ", "02   ОН", "03   СМЕНЫ", "04   ПАЙКИ"}
 local sounds = {key = "buttons/button15.wav", denied = "buttons/button10.wav", granted = "buttons/button9.wav",
-	lock = "buttons/button2.wav", scan = "buttons/blip1.wav", close = "buttons/lightswitch2.wav"}
+	close = "buttons/lightswitch2.wav"}
 local titleFont, bodyFont, smallFont = "WagtailRegistryTitle", "WagtailRegistryBody", "WagtailRegistrySmall"
 local font = file.Exists("resource/fonts/IBMPlexMono-Medium.ttf", "GAME") and "IBM Plex Mono Medium" or "Lucida Console"
 surface.CreateFont(titleFont, {font = font, size = 23, weight = 500, extended = true})
@@ -65,15 +64,9 @@ local function cut(x, y, w, h, corner, color, fill)
 	end
 end
 
-local function keypadSlot(n)
-	return 23 + ((n - 1) % 3) * 67, 76 + math.floor((n - 1) / 3) * 50, 59, 43
-end
-
-local function submit(action, code)
+local function submitClose()
 	net.Start(registry.input)
-	net.WriteUInt(action, 2)
 	net.WriteUInt(session.id, 32)
-	if action == 1 then net.WriteUInt(code, 20) end
 	net.SendToServer()
 end
 
@@ -82,7 +75,7 @@ local function close(notify, silent)
 		if silent then closing = nil end
 		return
 	end
-	if notify then submit(0) end
+	if notify then submitClose() end
 	dismissed = session.id
 	if not silent and renderedView then
 		closing = {start = RealTime(), view = renderedView}
@@ -154,88 +147,13 @@ function PLUGIN:InputMouseApply()
 	if registry.IsFocused() then return true end
 end
 
-local function statusLine(value, tone, x, y, w)
-	x, y, w = x or 229, y or 204, w or 349
-	cut(x, y, w, 36, 5, dark, true)
-	cut(x, y, w, 36, 5, tone, false)
-	label(value, x + 16, y + 18, tone)
-end
-
-local function drawPin(data, accent, mx, my)
-	local now = RealTime()
-	local locked = data.status == state.locked and now < data.untilTime
-	for n, key in ipairs(keypad) do
-		local x, y, w, h = keypadSlot(n)
-		local hover = not locked and data.status ~= state.unset and inside(mx, my, x, y, w, h)
-		local down = data.clicked == n and now < (data.pressUntil or 0)
-		if down then x, y, w, h = x + 2, y + 2, w - 4, h - 4 end
-		cut(x, y, w, h, 5, hover and accent or rowBg, true)
-		cut(x, y, w, h, 5, accent, false)
-		label(key, x + w / 2, y + h / 2, hover and dark or text, smallFont, TEXT_ALIGN_CENTER)
-	end
-	rect(229, 76, 349, 124, glass)
-	label("ДОПУСК К РЕЕСТРУ", 245, 96, accent)
-	local shake = 0
-	if data.errorAt and ix.option.Get("scavhudEffects", true) then
-		local t = now - data.errorAt
-		if t < 0.3 then shake = math.sin(t * 85) * (1 - t / 0.3) * 8 end
-	end
-	rect(245, 116, 316, 64, dark)
-	label(data.dots, 403 + shake, 147, text, titleFont, TEXT_ALIGN_CENTER)
-	if locked then
-		statusLine("БЛОКИРОВКА · " .. math.ceil(data.untilTime - now) .. " С", alert)
-	elseif data.status == state.unset then
-		statusLine("PIN НЕ НАЗНАЧЕН", alert)
-	elseif data.status == state.deniedPIN then
-		statusLine("ОТКАЗАНО", alert)
-	else
-		statusLine("ВВЕДИТЕ PIN", accent)
-	end
-	if data.status == state.unset then
-		label("Попросите администратора назначить PIN.", 245, 269, muted, smallFont)
-	else
-		label("Цифры или мышь · Enter — подтвердить", 245, 269, muted, smallFont)
-	end
-end
-
-local function drawAccess(data, accent, mx, my)
-	local now = RealTime()
+local function drawAccess(data)
 	rect(23, 76, 555, 240, glass)
-	if data.status == state.reading then
-		label("СЧИТЫВАНИЕ ЧИПА…", width / 2, 148, accent, titleFont, TEXT_ALIGN_CENTER)
-		local fraction = math.Clamp(1 - (data.readAt - CurTime()) / registry.scanTime, 0, 1)
-		rect(106, 182, 388, 11, dark)
-		rect(106, 182, 388 * fraction, 11, accent)
-	elseif data.status == state.granted then
-		if ix.option.Get("scavhudEffects", true) then
-			surface.SetMaterial(gradient)
-			surface.SetDrawColor(success.r, success.g, success.b, 54)
-			local span = math.Clamp((now - data.phaseAt) / 0.45, 0, 1) * 555
-			surface.DrawTexturedRect(23, 76, span, 240)
-		end
-		label(data.byChip and "ЧИП ПРИНЯТ" or "ДОСТУП РАЗРЕШЁН", width / 2, 119, success, titleFont, TEXT_ALIGN_CENTER)
-		label("ОПЕРАТОР: " .. data.name, 50, 163)
-		label(data.rank ~= "" and data.rank or data.department, 50, 191, muted)
-		label("УРОВЕНЬ ДОПУСКА · " .. data.grade, 50, 219, accent)
-		statusLine("ДОСТУП РАЗРЕШЁН", success, 50, 253, 501)
-	elseif data.status == state.second then
-		label("ПОДТВЕРЖДЕНИЕ ВХОДА", width / 2, 140, accent, titleFont, TEXT_ALIGN_CENTER)
-		local hover = inside(mx, my, 177, 174, 246, 44)
-		rect(177, 174, 246, 44, hover and accent or rowBg)
-		label("ПОДТВЕРДИТЬ ВТОРОЙ КЛЮЧ", width / 2, 196, hover and dark or text, smallFont, TEXT_ALIGN_CENTER)
-	elseif data.status == state.waiting then
-		label("ОЖИДАНИЕ ВТОРОГО КЛЮЧА", width / 2, 137, accent, titleFont, TEXT_ALIGN_CENTER)
-		label(math.max(0, math.ceil(data.readAt - CurTime())) .. " С · ДРУГОЙ СОТРУДНИК ОСНКШ", width / 2, 182, muted,
-			bodyFont, TEXT_ALIGN_CENTER)
-	else
-		label(data.status == state.locked and "ВХОД ЗАБЛОКИРОВАН" or data.reason == 5 and "СИГНАЛ ПОТЕРЯН" or "ДОСТУП ЗАПРЕЩЁН",
-			width / 2, 148, alert, titleFont, TEXT_ALIGN_CENTER)
-		local message = data.status == state.locked and ("БЛОКИРОВКА · " .. math.max(0, math.ceil(data.untilTime - now)) .. " С")
-			or registry.reasons[data.reason or 1]
-		statusLine(message, alert, 85, 204, 430)
-		local hint = data.status == state.locked and "После отсчёта откройте терминал заново." or registry.hints[data.reason or 1]
-		label(hint, width / 2, 272, muted, smallFont, TEXT_ALIGN_CENTER)
-	end
+	local granted = data.status == state.granted
+	local tone = granted and success or alert
+	label(granted and "ДОСТУП РАЗРЕШЁН" or "ДОСТУП ЗАКРЫТ", width / 2, 144, tone, titleFont, TEXT_ALIGN_CENTER)
+	label(granted and data.name or "Терминал доступен только своей фракции.", width / 2, 189, text, bodyFont, TEXT_ALIGN_CENTER)
+	label(data.factionName, width / 2, 224, muted, bodyFont, TEXT_ALIGN_CENTER)
 end
 
 local rowsPerPage = 7
@@ -332,11 +250,8 @@ local function paintTerminal(conf, data, mx, my)
 		label("×", 565, 28, text, bodyFont, TEXT_ALIGN_CENTER)
 		if data.status == state.records then
 			drawLog(data, accent, mx, my)
-		elseif data.status == state.pin or data.status == state.deniedPIN or data.status == state.unset
-			or data.status == state.locked and data.pinView then
-			drawPin(data, accent, mx, my)
 		else
-			drawAccess(data, accent, mx, my)
+			drawAccess(data)
 		end
 		label("E / Esc · закрыть", 23, 345, muted, smallFont)
 	end
@@ -410,7 +325,7 @@ local function openPanel()
 		click((mx - x) / scale, (my - y) / scale)
 	end
 	function panel:OnKeyCodePressed(code)
-		keyPress(code)
+		if code == KEY_ESCAPE then close(true) end
 	end
 end
 
@@ -425,9 +340,10 @@ net.Receive(registry.state, function()
 	if not conf then return end
 	local now = RealTime()
 	if not session or session.id ~= id then
+		if status ~= state.granted and status ~= state.denied then return end
+		local faction = ix.faction.Get(conf.faction)
 		session = {entity = entity, id = id, conf = conf, openAt = now, entryView = previousView,
-			digits = "", dots = "—", page = 1, tab = conf.signal and "signal" or "ledger",
-			nextInput = now + registry.focusTime}
+			factionName = faction and faction.name or conf.name, page = 1, tab = conf.signal and "signal" or "ledger"}
 		local bind = input.LookupBinding("+use")
 		session.useKey = bind and input.GetKeyCode(bind)
 		session.useHeld = session.useKey and input.IsButtonDown(session.useKey)
@@ -438,29 +354,14 @@ net.Receive(registry.state, function()
 	end
 	if registry.IsEntity(entity) then session.entity = entity end
 	local data = session
-	data.status, data.phaseAt = status, now
-	if status == state.locked then
-		data.untilTime = now + net.ReadUInt(10)
-		data.pinView = net.ReadBool()
-		sound("lock")
-	elseif status == state.denied then
-		data.reason = net.ReadUInt(4)
-		sound("denied")
-	elseif status == state.deniedPIN then
-		data.errorAt = now
-		sound("denied")
-	elseif status == state.reading or status == state.waiting then
-		data.readAt = net.ReadFloat()
-		sound("scan")
-	elseif status == state.granted then
-		data.name, data.rank, data.department = net.ReadString(), net.ReadString(), net.ReadString()
-		data.grade, data.byChip = net.ReadUInt(4), net.ReadBool()
+	data.status = status
+	if status == state.denied then sound("denied") return end
+	if status == state.granted then
+		data.name = net.ReadString()
 		sound("granted")
-	end
-	if status ~= state.records then
-		data.digits, data.dots = "", "—"
 		return
 	end
+	if status ~= state.records then return end
 	local list, byID, missing = {}, {}, 0
 	for i = 1, net.ReadUInt(6) do
 		local entry = {id = net.ReadUInt(32), name = net.ReadString(), mark = net.ReadString()}
@@ -510,66 +411,9 @@ end
 
 click = function(x, y)
 	local data = session
-	if not data then return end
-	local now = RealTime()
-	if not inside(x, y, 0, 0, width, height) then return end
+	if not data or not inside(x, y, 0, 0, width, height) then return end
 	if inside(x, y, 550, 16, 30, 26) then close(true) return end
-	if now < data.openAt + registry.focusTime then return end
-	if data.status == state.records then
-		handleRecords(data, x, y)
-		return
-	end
-	if data.status == state.second and inside(x, y, 177, 174, 246, 44) and now >= data.nextInput then
-		data.nextInput = now + 1
-		submit(2)
-		sound("key")
-		return
-	end
-	for n in ipairs(keypad) do
-		if inside(x, y, keypadSlot(n)) then keyPress(nil, n) return end
-	end
-end
-
-keyPress = function(code, number)
-	local data = session
-	if not data then return end
-	if code == KEY_ESCAPE then close(true) return end
-	local now = RealTime()
-	if now < data.openAt + registry.focusTime then return end
-	if data.status ~= state.pin and data.status ~= state.deniedPIN
-		and not (data.status == state.locked and data.pinView and now >= data.untilTime) then return end
-	if not number then
-		if code == KEY_BACKSPACE then
-			data.digits = data.digits:sub(1, -2)
-			data.dots = #data.digits > 0 and string.rep("● ", #data.digits) or "—"
-			return
-		elseif code == KEY_ENTER or code == KEY_PAD_ENTER then
-			number = 12
-		elseif code == KEY_DELETE then
-			number = 10
-		elseif code and code >= KEY_0 and code <= KEY_9 then
-			local digit = code - KEY_0
-			number = digit == 0 and 11 or digit
-		elseif code and code >= KEY_PAD_0 and code <= KEY_PAD_9 then
-			local digit = code - KEY_PAD_0
-			number = digit == 0 and 11 or digit
-		end
-	end
-	if not number then return end
-	data.clicked, data.pressUntil = number, now + 0.13
-	sound("key")
-	if number == 10 then
-		data.digits = ""
-	elseif number == 12 then
-		if #data.digits == data.conf.digits and now >= data.nextInput then
-			data.nextInput = now + 1
-			submit(1, tonumber(data.digits))
-			data.digits = ""
-		end
-	elseif #data.digits < data.conf.digits then
-		data.digits = data.digits .. keypad[number]
-	end
-	data.dots = #data.digits > 0 and string.rep("● ", #data.digits) or "—"
+	if data.status == state.records then handleRecords(data, x, y) end
 end
 
 function PLUGIN:PlayerBindPress(_, bind, pressed)

@@ -7,6 +7,7 @@ local snapshots = med.snapshots
 local history, ringSize, cursor = {}, 120, 0
 local nextVitals, nextRequest, nextSample = 0, 0, 0
 local nextAlarm, nextClick, nextHead = 0, 0, 0
+local nextColdBreath = 0
 local view = {date = "", ammo = "", symptoms = {}, condition = 0}
 local hidden = {CHudHealth = true, CHudBattery = true, CHudAmmo = true, CHudSecondaryAmmo = true}
 local notices, oldNotify, notifyWrapper = {}, nil, nil
@@ -53,7 +54,7 @@ local function readDelta()
 		if bit.band(mask, bit.lshift(1, fieldCount + i - 1)) ~= 0 then
 			local part = state.parts[definition.id] or {}
 			state.parts[definition.id] = part
-			med.DecodePart(part, net.ReadUInt(15), not showHP, not visual and not showHP)
+			med.DecodePart(part, net.ReadUInt(med.partBits), not showHP, not visual and not showHP)
 		end
 	end
 	state.version = (state.version or 0) + 1
@@ -363,6 +364,10 @@ function PLUGIN:Think()
 	end
 	if not state then return end
 	if state.dead == 1 then return end
+	if med.IsChilled and med.IsChilled(state) and now >= nextColdBreath then
+		nextColdBreath = now + 14
+		med.Sound("coldBreath", 0.13)
+	end
 	if state.signal == med.signals.ok then
 		local critical = med.HasSymptom(state, "scavFeelBlackout") or state.spo < 83 or state.condition < 20
 		if critical and now >= nextAlarm then
@@ -420,7 +425,10 @@ end
 function PLUGIN:RenderScreenspaceEffects()
 	if not isActive() or not ix.option.Get("scavhudEffects", true) then return end
 	local state = med.Own()
-	if state and med.HasSymptom(state, "scavFeelHead") then DrawMotionBlur(fx.blurAdd, fx.blurAmount, fx.blurFrame) end
+	if not state or state.dead == 1 then return end
+	if med.HasSymptom(state, "scavFeelHead") or med.IsChilled and med.IsChilled(state) then
+		DrawMotionBlur(fx.blurAdd, fx.blurAmount, fx.blurFrame)
+	end
 end
 
 function med.PaintECG(x, y, w, h, state, title, flatline)

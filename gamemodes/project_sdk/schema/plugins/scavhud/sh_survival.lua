@@ -20,7 +20,7 @@ local ru = {
 	scavWet = "ВЛАЖНОСТЬ ОДЕЖДЫ", scavSweat = "ПОТООТДЕЛЕНИЕ", scavDiagnosis = "ПРИЗНАКИ СОСТОЯНИЙ",
 	scavSelfSigns = "Самочувствие", scavNoHunger = "Сильного голода нет.", scavNoThirst = "Сильной жажды нет.",
 	scavClammy = "Одежда сырая.", scavSweating = "Вы сильно вспотели.",
-	scavExposureCold = "Холод пробирает насквозь.", scavExposureHeat = "Душно, бросает в жар.",
+	scavExposureCold = "Руки коченеют, пробирает дрожь.", scavExposureHeat = "Душно, бросает в жар.",
 	scavRunnyNose = "Заложен нос, першит в горле.", scavCramps = "Крутит живот.",
 	scavColdStress = "Переохлаждение", scavHeatStress = "Перегрев",
 	scavRespiratory = "Респираторное недомогание", scavStomach = "Пищевое отравление",
@@ -28,6 +28,15 @@ local ru = {
 	scavDehydration = "Обезвоживание", scavStarvation = "Истощение",
 	scavSurvivalCough = "Вы закашлялись.",
 	scavSurvivalDrink = "Нужно пить", scavSurvivalEat = "Нужно поесть",
+	scavColdHands = "Руки коченеют. Найдите тепло.", scavColdFrost = "Признаки обморожения. Нужен медосмотр.",
+	scavColdPenal = "Сильная слабость от холода. Дежурным НКЗ отправлен вызов.",
+	scavColdCall = "МСЧ · переохлаждение у %s. Сектор %d / %d.",
+	scavColdCallOffline = "Сильная слабость от холода. Дежурный НКЗ не в сети.",
+	scavWinterClothes = "Зимняя одежда", scavWinterWear = "Надеть", scavWinterRemove = "Снять",
+	scavWinterCoat = "Бушлат", scavWinterCoatDesc = "Плотная зимняя куртка. В душном помещении повышает риск перегрева.",
+	scavWinterSweater = "Свитер", scavWinterSweaterDesc = "Утепляет на холоде. В сырости медленнее сохнет.",
+	scavWinterTail = "Чехол на хвост", scavWinterTailDesc = "Защищает хвост от обморожения. В чехле хвост не даёт дополнительного тепла.",
+	scavWinterRobe = "Штрафная роба", scavWinterRobeDesc = "Тонкая служебная одежда. При переохлаждении вызывает дежурного НКЗ.",
 	scavLogSick = "Зарегистрированы признаки недомогания", scavLogVomit = "Приступ рвоты"
 }
 ix.lang.AddTable("russian", ru)
@@ -50,6 +59,32 @@ med.provisions = {
 }
 med.consumptionActions = {drink = "scavDrinkAction", dry = "scavDryAction", eat = "scavMealAction"}
 med.consumptionDone = {drink = "scavDrinkDone", dry = "scavDryDone", eat = "scavMealDone"}
+
+-- Доли нагрузки и пороги регулируются вместе. Скорость выражена в единицах холода за секунду.
+med.thermal = {
+	base = 44 / 900, weather = {clear = 1, frost = 1.5, storm = 2.5},
+	nightBonus = 0.3, nightFrom = 22, nightUntil = 6,
+	shelter = {inside = 0.2, outside = 1, wind = 1.2, heated = 0},
+	neutral = 12, hot = 20, recovery = 0.57, heatedRecovery = 1.2, exerciseRelief = 0.22,
+	warmthLoss = 0.24, warmthRelief = 0.70, warmthRecovery = 0.14,
+	wetStart = 32, wetFull = 55, wetDry = 0.092, wetShelterDry = 0.58, wetHeatDry = 1.35,
+	soak = 11, snow = 0.085, rain = 0.45, sweatWet = 0.022, sweatStart = 14,
+	tremble = 27, weak = 44, severe = 68, faint = 90, lethalCold = 95, weakHeat = 53, lethalHeat = 87, heatRate = 0.38,
+	coldTemp = 0.39, hotTemp = 0.34, frostStart = 32, frostChance = 0.0025, coveredFrost = 0.2,
+	frostInjury = 12, lightSlow = 0.86, deepSlow = 0.65, severeConscious = 55,
+	weakNotifyDelay = 50, callRetry = 40, punchPeriod = 2, punch = 0.22,
+	races = {human = {cold = 1, wet = 1.14, heat = 1, drying = 1, clothes = 1},
+		tailed = {cold = 0.65, wet = 1.30, heat = 1.5, drying = 0.53, clothes = 0.74, tail = 0.95}},
+	forestMultiplier = 0.9, forestDepartments = {ld = true, pa = true, sh = true, camp = true},
+	wearKey = "scavWinterWear",
+	wear = {
+		scav_winter_coat = {name = "scavWinterCoat", slot = "body", cold = 0.50, heat = 1.22, price = 73, weight = 1.8},
+		scav_winter_sweater = {name = "scavWinterSweater", slot = "body", cold = 0.70, heat = 1.12, price = 39, weight = 0.8},
+		scav_tail_cover = {name = "scavWinterTail", slot = "tail", price = 22, weight = 0.2},
+		scav_penal_robe = {name = "scavWinterRobe", slot = "body", cold = 1, penal = true, weight = 0.45}
+	}
+}
+local thermal = med.thermal
 
 function med.GetPortions(item, def)
 	return math.Clamp(math.floor(tonumber(item:GetData("portions")) or def.portions or 1), 0, def.portions or 1)
@@ -80,6 +115,26 @@ function med.RegisterProvisions()
 			end
 		}
 	end
+	for id, def in pairs(thermal.wear) do
+		local previous = ITEM
+		local item = ix.item.Register(id, nil, false, nil, true)
+		ITEM = previous
+		local name, description = def.name, def.name .. "Desc"
+		item.name, item.description, item.category = ru[name], ru[description], "scavWinterClothes"
+		item.model, item.weight, item.price, item.noBusiness = "models/props_lab/box01a.mdl", def.weight, def.price, def.price == nil
+		function item:GetName() return CLIENT and L(name) or self.name end
+		function item:GetDescription() return CLIENT and L(description) or self.description end
+		item.functions.scavWinterWear = {
+			name = "scavWinterWear", icon = "icon16/user.png",
+			OnCanRun = function(instance) return med.CanToggleWinterWear(instance, def, false) end,
+			OnRun = function(instance) med.ToggleWinterWear(instance, def) return false end
+		}
+		item.functions.scavWinterRemove = {
+			name = "scavWinterRemove", icon = "icon16/user_delete.png",
+			OnCanRun = function(instance) return med.CanToggleWinterWear(instance, def, true) end,
+			OnRun = function(instance) med.ToggleWinterWear(instance, def) return false end
+		}
+	end
 end
 
 -- Привычные симптомы и диагнозы кодируются отдельно. Числа видны только при полной телеметрии.
@@ -100,25 +155,53 @@ function med.RestoreSurvival(state, saved)
 	state.survival = survival
 end
 
-function med.StepSurvival(state, dt, activity, ambient, soaking, raining)
-	local s = state.survival
-	s.warmth = math.max(0, s.warmth - dt * 0.24)
+function med.CanToggleWinterWear(item, def, takingOff)
+	if IsValid(item.entity) or not IsValid(item.player) then return false end
+	local char = item.player:GetCharacter()
+	if not char or def.slot == "tail" and med.CharacterRace(char).id ~= "tailed" then return false end
+	local worn = char:GetData(thermal.wearKey, {})
+	return (worn[def.slot] == item.id) == takingOff
+end
+
+function med.IsChilled(state)
+	local signs = med.SurvivalReadout(state.wellbeing)
+	return bit.band(signs, 4) ~= 0
+end
+
+local emptyConditions = {}
+function med.StepSurvival(state, dt, activity, ambient, soaking, precipitation, conditions)
+	local env = conditions or emptyConditions
+	local s, profile = state.survival, thermal.races[state.race] or thermal.races.human
+	s.penal = env.penal == true
+	s.warmth = math.max(0, s.warmth - dt * thermal.warmthLoss)
 	local work = math.Clamp(activity * 70 + math.max(0, ambient - 21) * 3 + state.infection * 0.26 + s.respiratory * 0.22, 0, 100)
 	s.sweat = math.Approach(s.sweat, work, dt * (work > s.sweat and 1.15 or 0.76))
 	if soaking then
-		s.wet = math.min(100, s.wet + dt * 11)
+		s.wet = math.min(100, s.wet + dt * thermal.soak)
 	else
-		local drying = ambient > 16 and 0.55 or 0.18
-		local precipitation = type(raining) == "number" and raining * 0.46 or (raining and 0.46 or 0)
-		s.wet = math.Clamp(s.wet + dt * (math.max(0, s.sweat - 14) * 0.022 + precipitation - drying), 0, 100)
+		local drying = (env.heated and thermal.wetHeatDry or ambient >= thermal.neutral and thermal.wetShelterDry
+			or thermal.wetDry) * profile.drying
+		local fall = type(precipitation) == "number" and precipitation * (env.rain and thermal.rain or thermal.snow)
+			or (precipitation and thermal.rain or 0)
+		s.wet = math.Clamp(s.wet + dt * (math.max(0, s.sweat - thermal.sweatStart) * thermal.sweatWet + fall - drying), 0, 100)
 	end
 
-	local chilled = math.max(0, (12 - ambient) * (0.32 + s.wet * 0.018) - s.warmth * 0.35 - activity * 8)
-	local coldTarget = math.min(100, chilled * 3.8)
-	local coldRate = coldTarget < s.cold and ambient >= 16 and 0.65 or (s.wet >= 35 and 0.48 or 0.18)
-	s.cold = math.Approach(s.cold, coldTarget, dt * coldRate)
-	local overheated = math.max(0, ambient - 20) * 3 + activity * math.max(0, ambient - 10) * 2.8
-	s.heat = math.Approach(s.heat, math.min(100, overheated), dt * 0.38)
+	local storm = env.weather or (ambient <= -18 and thermal.weather.storm or ambient < 0 and thermal.weather.frost or thermal.weather.clear)
+	local shelter = env.shelter or (ambient >= thermal.neutral and thermal.shelter.inside or thermal.shelter.wind)
+	local fur = profile.cold * (not env.covered and profile.tail or 1)
+	local damp = math.Clamp((s.wet - thermal.wetStart) / (thermal.wetFull - thermal.wetStart), 0, 1)
+	local clothes = 1 - (1 - (env.clothes or 1)) * profile.clothes
+	local gain = thermal.base * (storm + (env.night and thermal.nightBonus or 0)) * shelter * clothes
+		* (fur + (profile.wet - fur) * damp) * (env.forest and thermal.forestMultiplier or 1)
+		* (1 - thermal.exerciseRelief * activity) * (1 - thermal.warmthRelief * math.min(1, s.warmth / 24))
+	if env.heated or ambient >= thermal.neutral then
+		gain = -(env.heated and thermal.heatedRecovery or thermal.recovery) - s.warmth / 24 * thermal.warmthRecovery
+	end
+	s.cold = math.Clamp(s.cold + dt * gain, 0, s.penal and thermal.faint - 7 or 100)
+	local overheated = (math.max(0, ambient - thermal.hot) * 3 + activity * math.max(0, ambient - 10) * 2.8)
+		* profile.heat * (env.clothesHeat or 1)
+	s.heat = math.Approach(s.heat, math.min(100, overheated), dt * thermal.heatRate * (overheated > s.heat and profile.heat or 1))
+
 	-- Для игрового недомогания требуется накопить нагрузку от сырости и холода.
 	s.exposure = math.Clamp(s.exposure + dt * (s.wet >= 32 and s.cold >= 22 and 0.55 + s.cold / 180 or -0.30), 0, 100)
 	local recovering = state.water >= 36 and state.food >= 25 and s.cold < 24
@@ -134,11 +217,16 @@ end
 
 function med.SurvivalTemperatureOffset(state)
 	local s = state.survival
-	return s.heat * 0.34 - s.cold * 0.39 + s.respiratory * 0.24 + s.stomach * 0.14
+	return s.heat * thermal.hotTemp - s.cold * thermal.coldTemp + s.respiratory * 0.24 + s.stomach * 0.14
 end
 
 function med.ApplySurvivalVitals(state)
 	local s = state.survival
+	if s.cold >= thermal.faint then
+		state.conscious = 0
+	elseif s.cold >= thermal.severe then
+		state.conscious = math.min(state.conscious, thermal.severeConscious)
+	end
 	local tired = math.max(0, 36 - state.water)
 	state.pulse = math.min(210, state.pulse + tired * 0.22 + s.heat * 0.14 + s.respiratory * 0.10)
 	state.breath = math.min(48, state.breath + s.respiratory * 0.075 + s.heat * 0.036)
@@ -148,8 +236,8 @@ end
 function med.SurvivalConditionMask(state)
 	local s = state.survival
 	local flags = 0
-	if s.cold >= 44 then flags = flags + 1 end
-	if s.heat >= 53 then flags = flags + 2 end
+	if s.cold >= thermal.weak then flags = flags + 1 end
+	if s.heat >= thermal.weakHeat then flags = flags + 2 end
 	if s.respiratory >= 18 then flags = flags + 4 end
 	if s.stomach >= 22 then flags = flags + 8 end
 	if state.infection >= 28 then flags = flags + 16 end
@@ -165,7 +253,7 @@ function med.EncodeSurvival(state, numbers)
 	local signs = 0
 	if s.wet >= 27 then signs = signs + 1 end
 	if s.sweat >= 43 then signs = signs + 2 end
-	if s.cold >= 27 then signs = signs + 4 end
+	if s.cold >= thermal.tremble then signs = signs + 4 end
 	if s.heat >= 31 then signs = signs + 8 end
 	if s.respiratory >= 18 then signs = signs + 16 end
 	if s.stomach >= 16 then signs = signs + 32 end

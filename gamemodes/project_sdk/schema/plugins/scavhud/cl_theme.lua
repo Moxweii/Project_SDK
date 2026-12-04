@@ -95,7 +95,7 @@ local glitchAt, glitchEnd, glitchHeight = 0, 0, 0.5
 local sounds = {open = "buttons/button15.wav", hover = "buttons/lightswitch2.wav",
 	alarm = "buttons/blip1.wav", tick = "player/geiger1.wav",
 	head = "ambient/alarms/klaxon1.wav", tape = "project_sdk/scavhud/tape.wav",
-	heartbeat = "project_sdk/scavhud/heartbeat.wav"}
+	heartbeat = "project_sdk/scavhud/heartbeat.wav", coldBreath = "player/pl_breathe1.wav"}
 
 function med.Accent(race)
 	local selected = ix.option.Get("scavhudColor", "green")
