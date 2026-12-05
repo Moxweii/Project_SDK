@@ -1,0 +1,366 @@
+local city, plugin = ix.wagtailCity, PLUGIN
+local cfg = city.config
+local stations, sessions = {}, {}
+local loading, stopping = false, false
+local nextSave = "wagtailCityFlush"
+local serial = 0
+local catalogue = {}
+for _, row in ipairs(cfg.catalog) do catalogue[row[1]] = {group = row[2], price = row[3]} end
+city.catalogue = catalogue
+city.actions = {}
+local key = "wagtailCity"
+local ledgerKey = "city78Registry"
+
+util.AddNetworkString(city.snapshot)
+util.AddNetworkString(city.action)
+
+function city.Now()
+	return math.floor(ix.date.Get():spanseconds())
+end
+
+function city.Day(now) return math.floor((now or city.Now()) / cfg.day) end
+function city.Hour(now) return math.floor((now or city.Now()) / 3600) % 24 end
+
+function city.NewState()
+	local result = {budget = cfg.initialBudget, order = 52, unrest = 22, trust = 52,
+		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
+		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, plants = {},
+		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {}}
+	for id in pairs(cfg.districts) do
+		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
+		result.districtPower[id] = true
+	end
+	return result
+end
+city.state = city.NewState()
+
+function city.Changed()
+	if not loading and not stopping and not timer.Exists(nextSave) then
+		timer.Create(nextSave, 1, 1, function() plugin:SaveData() end)
+	end
+end
+
+function city.ID()
+	local state = city.state
+	state.nextID = state.nextID + 1
+	return state.nextID
+end
+
+function city.Journal(kind, detail, district)
+	local state = city.state
+	state.journal[#state.journal + 1] = {at = city.Now(), kind = kind, detail = detail, district = district}
+	if #state.journal > cfg.maxJournal then table.remove(state.journal, 1) end
+	city.Changed()
+end
+
+function city.Person(character)
+	local data = character:GetData(key)
+	if not istable(data) then
+		data = {bank = 0, debt = 0, hygiene = 100, fatigue = 0, wild = 0, trace = {}, log = {}, lastDay = city.Day(),
+			transfers = 0, dailyOrders = 0, pendingWages = 0, loyaltyToday = 0, weekShifts = 0, stock = {}, reports = 0}
+		character:SetData(key, data, true)
+	end
+	return data
+end
+
+function city.SavePerson(character, data)
+	character:SetData(key, data, true)
+	character:Save()
+end
+
+function city.Ledger(character)
+	local data = character:GetData(ledgerKey)
+	return istable(data) and data or {loyalty = 0, violation = 0, shifts = 0, rations = 0}
+end
+
+function city.PersonLog(character, detail)
+	local data = city.Person(character)
+	data.log[#data.log + 1] = {at = city.Now(), detail = detail}
+	if #data.log > cfg.maxJournal then table.remove(data.log, 1) end
+	city.SavePerson(character, data)
+end
+
+function city.Race(character)
+	return character.GetProjectSDKSpecies and character:GetProjectSDKSpecies()
+		or character:GetData("race", character:GetData("projectSDKSpecies", "human"))
+end
+
+function city.Chip(character)
+	local med = ix.plugin.Get("scavhud")
+	if not med or not med.medical then return false end
+	if (city.Ledger(character).violation or 0) >= 10 or city.state.event and city.state.event.id == "storm" then return false end
+	local code, status = med.medical.ReadChip(character)
+	return med.medical.chips[code] ~= nil and status == med.medical.chipStatus.active
+end
+
+function city.Job(character)
+	local roster = ix.staffRoster
+	if not roster then return end
+	local _, job = roster.GetAssignment(character)
+	return job and job.department
+end
+
+function city.Faction(character)
+	local faction = ix.faction.Get(character:GetFaction())
+	return faction and faction.uniqueID
+end
+
+function city.Level(character)
+	local points = city.Ledger(character).loyalty or 0
+	return points >= 100 and 5 or points >= 60 and 4 or points >= 30 and 3 or points >= 10 and 2 or 1
+end
+
+function city.Points(character, loyalty, violation, reason)
+	local citizen, ledger = city.Person(character), city.Ledger(character)
+	local day = city.Day()
+	if citizen.loyaltyDay ~= day then citizen.loyaltyDay, citizen.loyaltyToday = day, 0 end
+	if loyalty > 0 then
+		loyalty = math.min(loyalty * (city.Race(character) == "tailed" and 0.5 or 1), cfg.dailyLoyalty - (citizen.loyaltyToday or 0))
+		citizen.loyaltyToday = (citizen.loyaltyToday or 0) + loyalty
+	end
+	ledger.loyalty = math.max(0, (ledger.loyalty or 0) + loyalty)
+	ledger.violation = math.max(0, (ledger.violation or 0) + violation)
+	if violation > 0 then citizen.lastViolation = day end
+	character:SetData(ledgerKey, ledger, true)
+	city.PersonLog(character, string.format("%s · ОЛ %+.1f / ОН %+d", reason, loyalty, violation))
+end
+
+function city.MarketFactor(group)
+	local state = city.state
+	local shortage = math.Clamp(1 - state.stock[group] / cfg.stock[group], 0, 1)
+	local factor = 1 + shortage * 0.30
+	local event = state.event and cfg.events[state.event.id]
+	if event and event.stock == group then factor = factor * event.price end
+	if state.budget < 200 then factor = factor * 1.12 end
+	return factor
+end
+
+function city.Price(id, character)
+	local data = catalogue[id]
+	if not data then return end
+	local surcharge = character and cfg.roles[city.Job(character)] ~= data.group and 1.10 or 1
+	return math.max(1, math.Round(data.price * city.MarketFactor(data.group) * surcharge))
+end
+
+function city.District(pos)
+	local winner, best
+	for _, id in ipairs(cfg.districtOrder) do
+		local p = cfg.districts[id].point
+		local distance = (pos.x - p[1]) ^ 2 + (pos.y - p[2]) ^ 2
+		if not best or distance < best then winner, best = id, distance end
+	end
+	return winner
+end
+
+local up = Vector(0, 0, 16384)
+function city.Outside(client)
+	local from = client:EyePos()
+	local trace = util.TraceLine({start = from, endpos = from + up, filter = client, mask = MASK_SOLID_BRUSHONLY})
+	return not trace.Hit or trace.HitSky == true
+end
+
+function city.Inventory(character) return character:GetInventory() end
+
+function city.Give(character, id, data)
+	local inv = city.Inventory(character)
+	return inv and ix.item.list[id] and inv:Add(id, 1, data)
+end
+
+function city.FindMaterials(character, requirements)
+	local items = {}
+	local inv = city.Inventory(character)
+	if not inv then return end
+	for id, quantity in pairs(requirements) do
+		local count = 0
+		for _, item in pairs(inv:GetItems()) do
+			if item.uniqueID == id then
+				count = count + 1
+				items[#items + 1] = item
+				if count >= quantity then break end
+			end
+		end
+		if count < quantity then return end
+	end
+	return items
+end
+
+function city.UseMaterials(items)
+	for _, item in ipairs(items) do item:Remove() end
+end
+
+function city.Actor(client)
+	if IsValid(client) and client:IsPlayer() and client:Alive() and not client:IsRestricted() then return client:GetCharacter() end
+end
+
+local function stationID(entity)
+	if not IsValid(entity) then return end
+	local id = entity:GetClass():match("^wagtail_city_(%w+)$")
+	return cfg.stations[id] and id
+end
+
+local function near(client, entity)
+	if not IsValid(entity) or client:GetPos():DistToSqr(entity:GetPos()) > cfg.range ^ 2 then return false end
+	local trace = util.TraceLine({start = client:EyePos(), endpos = entity:WorldSpaceCenter(), filter = client, mask = MASK_SHOT})
+	return not trace.Hit or trace.Entity == entity
+end
+
+local function allowed(client, char, station, def)
+	return not def.check or def.check(client, char, station)
+end
+
+function city.Action(id, title, prompt, func, check)
+	city.actions[id] = {title = title, prompt = prompt, run = func, check = check}
+end
+
+local function description(client, session, notice)
+	local char, state = session.character, city.state
+	local person, ledger = city.Person(char), city.Ledger(char)
+	local station = session.station
+	local area = session.district
+	local district = state.district[area]
+	local actions, lines = {}, {}
+	local ids = station and cfg.stations[station].actions or {"dossier", "read", "municipal"}
+	for _, id in ipairs(ids) do
+		local def = city.actions[id]
+		if def and allowed(client, char, station, def) then actions[#actions + 1] = {id, def.title, def.prompt} end
+	end
+	if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
+	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
+	local title = station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
+	local payload = {
+		id = session.id, title = title, notice = notice, date = ix.date.GetFormatted("%d.%m.%Y %H:%M"),
+		district = cfg.districts[area].name, actions = actions, lines = lines,
+		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
+			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
+			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
+			string.format("Запасы района · мусор %d · снег %d", district.trash, district.snow),
+			"Наличные " .. ix.currency.Get(char:GetMoney()) .. " · счёт " .. ix.currency.Get(person.bank or 0)}
+	}
+	local event = state.event and cfg.events[state.event.id]
+	if event then payload.event = event.name end
+	net.Start(city.snapshot)
+	net.WriteTable(payload)
+	net.Send(client)
+end
+
+local function open(client, char, station, entity)
+	serial = serial % 4294967295 + 1
+	local value = {id = serial, character = char, station = station, entity = entity,
+		district = city.District(client:GetPos()), expires = CurTime() + cfg.session, nextCall = CurTime() + 0.15}
+	sessions[client] = value
+	description(client, value)
+end
+
+function city.OpenStation(client, entity)
+	local char, id = city.Actor(client), stationID(entity)
+	if char and id and near(client, entity) then open(client, char, id, entity) end
+end
+
+function city.TrackStation(entity)
+	stations[entity] = true
+	entity:CallOnRemove("wagtailCityStation", function(removed)
+		stations[removed] = nil
+		city.Changed()
+	end)
+	city.Changed()
+end
+
+function PLUGIN:LoadData()
+	local saved = self:GetData({})
+	local data = city.NewState()
+	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
+	city.state = data
+	city.seeded = saved.seeded == true
+	loading = true
+	for _, entry in ipairs(saved.stations or {}) do
+		if cfg.stations[entry.id] then
+			local entity = ents.Create("wagtail_city_" .. entry.id)
+			if IsValid(entity) then
+				entity:SetPos(entry.pos)
+				entity:SetAngles(entry.angles)
+				entity:Spawn()
+			end
+		end
+	end
+	loading = false
+end
+
+function PLUGIN:PostLoadData()
+	if city.seeded or game.GetMap() ~= "rp_nizhnelesograviysk" then return end
+	local placed = {}
+	for entity in pairs(stations) do placed[stationID(entity)] = true end
+	for id, def in pairs(cfg.stations) do
+		if def.point and not placed[id] then
+			local x, y = unpack(def.point)
+			local trace = util.TraceLine({start = Vector(x, y, 55), endpos = Vector(x, y, -95), mask = MASK_SOLID_BRUSHONLY})
+			if trace.Hit and trace.HitNormal.z >= 0.6 then
+				local entity = ents.Create("wagtail_city_" .. id)
+				if IsValid(entity) then
+					entity:SetPos(trace.HitPos + Vector(0, 0, def.z))
+					entity:SetAngles(Angle(0, -90, 0))
+					entity:Spawn()
+				end
+			end
+		end
+	end
+	city.seeded = true
+	city.Changed()
+end
+
+function PLUGIN:SaveData()
+	local list = {}
+	for entity in pairs(stations) do
+		local id = stationID(entity)
+		if id then list[#list + 1] = {id = id, pos = entity:GetPos(), angles = entity:GetAngles()} end
+	end
+	self:SetData({state = city.state, stations = list, seeded = city.seeded})
+end
+
+function PLUGIN:OnUnload()
+	stopping = true
+	timer.Remove(nextSave)
+	for entity in pairs(stations) do if IsValid(entity) then entity:Remove() end end
+end
+
+function PLUGIN:FilterCharacterSyncData(_, payload)
+	if not payload.data or not payload.data[key] then return end
+	local data = table.Copy(payload.data)
+	data[key] = nil
+	payload.data = data
+end
+
+function PLUGIN:PlayerDisconnected(client)
+	sessions[client] = nil
+	if city.ClearPlayer then city.ClearPlayer(client) end
+end
+
+PLUGIN.PlayerLoadedCharacter = PLUGIN.PlayerDisconnected
+
+net.Receive(city.action, function(length, client)
+	if length < 32 or length > (cfg.maxInput + 40) * 8 or CurTime() < (client.wagtailCityNext or 0) then return end
+	client.wagtailCityNext = CurTime() + 0.35
+	local id = net.ReadUInt(32)
+	local char = city.Actor(client)
+	if not char then return end
+	if id == 0 and length == 32 then open(client, char) return end
+	local session = sessions[client]
+	if length < 48 or not session or session.id ~= id or session.character ~= char or CurTime() >= session.expires
+		or CurTime() < session.nextCall then return end
+	if session.station and not near(client, session.entity) then sessions[client] = nil return end
+	local name, value = net.ReadString(), net.ReadString()
+	if #name > 30 or #value > cfg.maxInput or value:find("[%z\1-\31]") then return end
+	local def = city.actions[name]
+	local list = session.station and cfg.stations[session.station].actions or {"dossier", "read", "municipal"}
+	local found = false
+	for _, option in ipairs(list) do if option == name then found = true break end end
+	if not found or not def or not allowed(client, char, session.station, def) then return end
+	session.nextCall = CurTime() + 0.45
+	session.expires = CurTime() + cfg.session
+	local result = def.run(client, char, string.Trim(value), session)
+	description(client, session, result)
+end)
+
+ix.command.Add("City", {description = "Открыть городскую сводку и личное дело.", OnRun = function(_, client)
+	local char = city.Actor(client)
+	if char then open(client, char) end
+end})

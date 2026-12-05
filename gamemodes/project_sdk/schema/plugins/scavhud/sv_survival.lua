@@ -68,7 +68,7 @@ local function clothing(character, state)
 	local now = CurTime()
 	local ids = character:GetData(thermal.wearKey, {})
 	if now < (state.wearCheck or 0) and ids.body == state.winterBodyID and ids.tail == state.winterTailID then
-		return state.winterBody, state.winterTail
+		return state.winterBody, state.winterTail, state.winterInsulation
 	end
 	state.wearCheck, state.winterBodyID, state.winterTailID = now + 2, ids.body, ids.tail
 	local inv = character:GetInventory()
@@ -76,7 +76,10 @@ local function clothing(character, state)
 	local body, tail = items[ids.body], items[ids.tail]
 	state.winterBody = body and thermal.wear[body.uniqueID]
 	state.winterTail = tail and thermal.wear[tail.uniqueID]
-	return state.winterBody, state.winterTail
+	local durability = body and body:GetData("wagtailDurability", 100) or 100
+	state.winterInsulation = durability >= 20 and 1 or durability > 0 and 0.5 or 0
+	if tail and tail:GetData("wagtailDurability", 100) <= 0 then state.winterTail = nil end
+	return state.winterBody, state.winterTail, state.winterInsulation
 end
 
 local frostParts = {"head", "tail"}
@@ -120,8 +123,9 @@ function med.TickSurvival(client, state, health, now)
 	end
 	local character = client:GetCharacter()
 	local ambient, precipitation, conditions = exposure(client, character, state, now)
-	local body, tail = clothing(character, state)
-	conditions.clothes, conditions.clothesHeat = body and body.cold, body and body.heat
+	local body, tail, insulation = clothing(character, state)
+	conditions.clothes = body and (1 - (1 - body.cold) * insulation)
+	conditions.clothesHeat = body and body.heat
 	conditions.penal, conditions.covered = body and body.penal, tail and tail.slot == "tail"
 	conditions.forest = health.race == "tailed" and thermal.forestDepartments[assignment(character)] == true
 	local date = ix.date and ix.date.current and ix.date.Get()

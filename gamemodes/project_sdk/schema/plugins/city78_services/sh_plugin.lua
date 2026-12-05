@@ -1,0 +1,93 @@
+PLUGIN.name = "Городские службы Нижнелесогравийска"
+PLUGIN.author = "Project SDK"
+PLUGIN.description = "Смены, снабжение, районные службы и городские события."
+
+ix.wagtailCity = {
+	snapshot = "wagtailCitySnapshot", action = "wagtailCityAction"
+}
+local city = ix.wagtailCity
+ix.util.Include("sh_config.lua")
+ix.util.Include("sv_core.lua")
+ix.util.Include("sv_services.lua")
+ix.util.Include("sv_world.lua")
+ix.util.Include("cl_panel.lua")
+
+if CLIENT then
+	function PLUGIN:GetBusinessPrice(client, id)
+		for _, row in ipairs(city.config.catalog) do
+			if row[1] == id then
+				local char = client:GetCharacter()
+				local roster = ix.staffRoster
+				local _, job
+				if roster and char then _, job = roster.GetAssignment(char) end
+				local surcharge = job and city.config.roles[job.department] == row[2] and 1 or 1.10
+				return math.max(1, math.Round(row[3] * GetGlobalFloat("wagtailMarketRate_" .. row[2], 1) * surcharge))
+			end
+		end
+	end
+end
+
+-- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
+local function spawn(_, client, trace, class)
+	if not client:IsAdmin() or not trace.Hit or trace.HitNormal.z < 0.6 then return end
+	local entity = ents.Create(class)
+	if not IsValid(entity) then return end
+	entity:SetPos(trace.HitPos + Vector(0, 0, (city.config.stations[entity.WagtailStation].z or 0)))
+	entity:SetAngles(Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0))
+	entity:Spawn()
+	return entity
+end
+
+for id, def in pairs(city.config.stations) do
+	local entity = {Type = "anim", Base = "base_anim", PrintName = def.name, Category = "Project Wagtail / Службы",
+		Spawnable = true, AdminOnly = true, WagtailStation = id}
+	if SERVER then
+		entity.SpawnFunction = spawn
+		function entity:Initialize()
+			self:SetModel(util.IsValidModel(def.model) and def.model or "models/props_lab/box01a.mdl")
+			self:PhysicsInit(SOLID_VPHYSICS)
+			self:SetMoveType(MOVETYPE_NONE)
+			self:SetSolid(SOLID_VPHYSICS)
+			self:SetUseType(SIMPLE_USE)
+			local physics = self:GetPhysicsObject()
+			if IsValid(physics) then physics:EnableMotion(false) end
+			city.TrackStation(self)
+		end
+		function entity:Use(client) city.OpenStation(client, self) end
+	else
+		function entity:Draw() self:DrawModel() end
+		function entity:PopulateEntityInfo(tooltip)
+			local row = tooltip:AddRow("wagtailCityService")
+			row:SetText("[E] " .. def.name)
+			row:SizeToContents()
+		end
+	end
+	if scripted_ents then scripted_ents.Register(entity, "wagtail_city_" .. id) end
+end
+
+function PLUGIN:InitializedPlugins()
+	for id, def in pairs(city.config.items) do
+		local previous = ITEM
+		local item = ix.item.Register(id, nil, false, nil, true)
+		ITEM = previous
+		item.name, item.description, item.model = def.name, def.description or def.name, def.model
+		item.weight, item.price, item.noBusiness = def.weight or 0.2, def.price, def.price == nil
+		item.category = "Городские службы"
+		if id == "wagtail_letter" or id == "wagtail_newspaper" then
+			function item:GetDescription() return self:GetData("letter", self.description) end
+		end
+		if def.food then
+			item.functions.CityEat = {
+				name = "Съесть", icon = "icon16/cup.png",
+				OnCanRun = function(instance) return not IsValid(instance.entity) and IsValid(instance.player) end,
+				OnRun = function(instance)
+					local med = ix.plugin.Get("scavhud")
+					if med then med.medical.BeginConsumption(instance.player, instance) end
+					return false
+				end
+			}
+			local med = ix.plugin.Get("scavhud")
+			if med then med.medical.provisions[id] = def end
+		end
+	end
+end

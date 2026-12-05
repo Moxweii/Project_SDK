@@ -52,6 +52,17 @@ if (SERVER) then
 			return
 		end
 
+		local handled, accepted, notice = hook.Run("HandleBusinessOrder", client, items)
+		if (handled) then
+			client.ixNextBusiness = CurTime() + 0.5
+			if (notice) then client:Notify(notice) end
+			if (accepted) then
+				net.Start("ixBusinessResponse")
+				net.Send(client)
+			end
+			return
+		end
+
 		if (char:HasMoney(cost)) then
 			char:TakeMoney(cost)
 

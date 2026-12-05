@@ -2,6 +2,8 @@ Schema.name = "Project SDK"
 Schema.description = "Нижнелесогравийск · Алтайский край, 2014 год"
 
 ix.option.SetDefault("language", "russian")
+ix.config.SetDefault("year", 2014)
+ix.config.SetDefault("secondsPerMinute", 5)
 ix.currency.Set("₽", "рубль", "рубли", ix.currency.model)
 
 function ix.currency.Get(amount)

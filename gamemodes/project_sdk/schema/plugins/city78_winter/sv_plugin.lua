@@ -79,6 +79,7 @@ function winter.Use(entity, client)
 	elseif entity:GetSnowDepth() > 5 and not busy(client) and not entity.winterCleaner then
 		local shovel = inv:HasItem("wagtail_shovel")
 		if not shovel then client:Notify("Для уборки нужна лопата.") return end
+		if shovel.GetData and shovel:GetData("wagtailDurability", 100) <= 0 then client:Notify("Лопата сломана. Почините её на верстаке.") return end
 		local time = 2.5 + entity:GetSnowDepth() / 30
 		entity.winterCleaner = client
 		jobs[client] = {character = client:GetCharacter(), pile = entity, tool = shovel, finish = CurTime() + time}
@@ -122,6 +123,7 @@ local function updateJobs(now)
 				job.pile:SetNotSolid(true)
 				job.pile:EmitSound("physics/dirt/dirt_impact_hard1.wav", 49)
 				client:Notify("Проход расчищен. Следующая метель снова принесёт снег.")
+				if hook then hook.Run("WagtailCitySnowCleared", client, job.pile, job.tool) end
 			end
 			stop(client)
 			saveSoon()

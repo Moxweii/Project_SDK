@@ -8,6 +8,7 @@ Schema.wagtailWinter = {
 }
 
 function Schema:GetLocalForecast(date)
+	if GetGlobalBool and GetGlobalBool("wagtailWhiteWall", false) then return self.wagtailWinter[2] end
 	local index = GetGlobalInt and GetGlobalInt("wagtailWinterForecast", 0) or 0
 	if self.wagtailWinter[index] then return self.wagtailWinter[index] end
 	date = date or ix and ix.date and ix.date.current and ix.date.Get()

@@ -59,6 +59,9 @@ function registry.Open(client, entity)
 	local conf = department and registry.departments[department]
 	local character = operator(client)
 	if not conf or not character or not nearby(client, entity) then return end
+	if hook.Run("WagtailRegistryCanUse", client, entity) == false then
+		return client:Notify("Терминал отключён. Район без питания.")
+	end
 	local now = CurTime()
 	local previous = sessions[client]
 	if previous and (previous.entity == entity or now < previous.opened + registry.focusTime) then return end
@@ -183,7 +186,7 @@ function PLUGIN:Think()
 		track()
 	end
 	for client, session in pairs(sessions) do
-		if not valid(client, session) or now >= session.expires
+		if not valid(client, session) or now >= session.expires or hook.Run("WagtailRegistryCanUse", client, session.entity) == false
 			or session.authorized and not member(session.character, session.conf) then
 			endSession(client)
 		elseif session.authorized and now >= session.snapshotAt and (poll or not session.sent) then

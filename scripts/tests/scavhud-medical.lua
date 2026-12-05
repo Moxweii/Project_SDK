@@ -753,6 +753,7 @@ print(string.format("Winter balance at onset of weakness: human %ds, dry tailed 
 local snowClient, snowChar, snowItems = addPlayer(53, 200)
 snowChar:SetData("projectSDKSpecies", "tailed", true)
 local coat = {id = 810, uniqueID = "scav_winter_coat", player = snowClient}
+function coat:GetData(_, fallback) return self.durability or fallback end
 snowItems[coat.id] = coat
 local useCoat = ix.item.list.scav_winter_coat.functions
 assert(useCoat.scavWinterWear.OnCanRun(coat))
@@ -763,6 +764,10 @@ local runtime = {}
 ambient, testWeather = -31, {outdoors = true, weather = thermal.weather.storm, shelter = thermal.shelter.wind}
 med.TickSurvival(snowClient, runtime, snowState, clock)
 assert(snowState.survival.cold > 0 and snowState.survival.cold < thermal.base * storm.weather * storm.shelter * 0.65)
+local insulatedLoss = snowState.survival.cold
+coat.durability, snowState.survival.cold = 0, 0
+med.TickSurvival(snowClient, {}, snowState, clock)
+assert(snowState.survival.cold > insulatedLoss)
 snowItems[coat.id] = nil
 local snowInventory = snowChar:GetInventory()
 snowInventory.GetOwner = function() return snowClient end
@@ -775,6 +780,7 @@ med.TickSurvival(snowClient, {}, snowState, clock + 1)
 math.random = random
 assert(snowState.parts.head.frost and snowState.parts.tail.frost)
 local robeItem = {id = 811, uniqueID = "scav_penal_robe", player = snowClient}
+function robeItem:GetData(_, fallback) return fallback end
 snowItems[robeItem.id] = robeItem
 med.ToggleWinterWear(robeItem, thermal.wear.scav_penal_robe)
 snowState.survival.cold = 93

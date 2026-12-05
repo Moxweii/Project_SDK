@@ -1,0 +1,241 @@
+-- Чистый Lua: права учреждений, выдача, смены, события и хранение.
+local root = "gamemodes/project_sdk/schema/plugins/city78_services/"
+local currentTime, dateTime, realTime = 0, 9 * 3600, 100000
+local clients, handlers, payloads, timers, definitions, globals = {}, {}, {}, {}, {}, {}
+local pending, input, saved
+
+SERVER = true
+MASK_SHOT, MASK_SOLID_BRUSHONLY = 1, 2
+function CurTime() return currentTime end
+os.time = function() return realTime end
+function IsValid(value) return type(value) == "table" and not value.invalid end
+function istable(value) return type(value) == "table" end
+function math.Clamp(value, low, high) return math.min(math.max(value, low), high) end
+function math.Round(value) return math.floor(value + 0.5) end
+function string.Trim(value) return value:match("^%s*(.-)%s*$") end
+function table.Copy(value)
+	local result = {}
+	for key, element in pairs(value) do result[key] = type(element) == "table" and table.Copy(element) or element end
+	return setmetatable(result, getmetatable(value))
+end
+function SortedPairs(value)
+	local keys, index = {}, 0
+	for key in pairs(value) do keys[#keys + 1] = key end
+	table.sort(keys)
+	return function() index = index + 1 return keys[index], value[keys[index]] end
+end
+unpack = table.unpack or unpack
+
+local vec = {}
+vec.__index = vec
+function Vector(x, y, z) return setmetatable({x = x or 0, y = y or 0, z = z or 0}, vec) end
+function vec.__add(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+function vec:DistToSqr(b) return (self.x - b.x) ^ 2 + (self.y - b.y) ^ 2 + (self.z - b.z) ^ 2 end
+function vec:Length2D() return (self.x ^ 2 + self.y ^ 2) ^ 0.5 end
+function SetGlobalBool(key, value) globals[key] = value end
+function SetGlobalFloat(key, value) globals[key] = value end
+util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
+timer = {Create = function(id, _, _, fn) timers[id] = fn end,
+	Exists = function(id) return timers[id] ~= nil end, Remove = function(id) timers[id] = nil end}
+player = {Iterator = function() return ipairs(clients) end, GetAll = function() return clients end}
+ents = {FindByClass = function() return {} end}
+game = {GetMap = function() return "gm_flatgrass" end}
+scripted_ents = {Register = function(entity, class) definitions[class] = entity end}
+net = {
+	Receive = function(id, fn) handlers[id] = fn end,
+	ReadUInt = function() return table.remove(input, 1) end, ReadString = function() return table.remove(input, 1) end,
+	Start = function() pending = nil end, WriteTable = function(value) pending = table.Copy(value) end,
+	Send = function(client) payloads[client] = pending end
+}
+Schema = {GetLocalForecast = function() return {"Позёмка"} end}
+local medicine = {
+	chips = {citizen = {}}, chipStatus = {active = "active"},
+	ReadChip = function(char) return "citizen", char.chip end,
+	Get = function(char) return char.health end,
+	HasTreatment = function() return false end, ExtractionBusy = function() return false end, Scanning = function() return false end,
+	provisions = {}
+}
+ix = {
+	util = {Include = function(file) if file ~= "cl_panel.lua" then dofile(root .. file) end end},
+	date = {Get = function() return {spanseconds = function() return dateTime end} end, GetFormatted = function() return "01.01.2014" end},
+	currency = {Get = function(amount) return amount .. " ₽" end}, faction = {Get = function() return {uniqueID = "gsr"} end},
+	staffRoster = {GetAssignment = function(char) return {}, char.role end},
+	command = {Add = function() end}, plugin = {Get = function() return {medical = medicine} end},
+	item = {list = {}, instances = {}}
+}
+function ix.item.Register(id)
+	ix.item.list[id] = {uniqueID = id, functions = {}}
+	return ix.item.list[id]
+end
+PLUGIN = {
+	SetData = function(_, value) saved = table.Copy(value) end,
+	GetData = function(_, default) return saved or default end
+}
+dofile(root .. "sh_plugin.lua")
+local city, plugin = ix.wagtailCity, PLUGIN
+plugin:InitializedPlugins()
+for id in pairs(city.catalogue) do
+	if not ix.item.list[id] then ix.item.Register(id).name = id end
+end
+for id, def in pairs(city.config.stations) do
+	assert(definitions["wagtail_city_" .. id], id)
+	for _, action in ipairs(def.actions) do assert(city.actions[action], id .. " . " .. action) end
+end
+
+local function character(id, race, department)
+	local client, char, data = {pos = Vector(-3266, 813), actions = {}}, {id = id, money = 250, chip = "active"}, {}
+	char.role = department and {department = department}
+	char.health = {conscious = 100, dose = 0, temp = 366, survival = {respiratory = 0}}
+	local inv = {items = {}, acquired = {}, count = 0}
+	function inv:Add(uniqueID, _, properties)
+		if self.full then return false end
+		self.count = self.count + 1
+		self.acquired[uniqueID] = (self.acquired[uniqueID] or 0) + 1
+		local item = {id = self.count, uniqueID = uniqueID, data = properties or {}}
+		function item:Remove() inv.items[self.id] = nil end
+		function item:GetData(key, fallback)
+			if key == true then return self.data end
+			return self.data[key] or fallback
+		end
+		function item:SetData(key, value) self.data[key] = value end
+		self.items[item.id] = item
+		return true
+	end
+	function inv:GetItems() return self.items end
+	function char:GetInventory() return inv end
+	function char:GetID() return id end
+	function char:GetFaction() return 1 end
+	function char:GetName() return "Житель " .. id end
+	function char:GetProjectSDKSpecies() return race end
+	function char:GetData(key, fallback) return data[key] or fallback end
+	function char:SetData(key, value, silent) assert(silent) data[key] = value end
+	function char:Save() end
+	function char:GetMoney() return self.money end
+	function char:HasMoney(amount) return self.money >= amount end
+	function char:GiveMoney(amount) self.money = self.money + amount end
+	function char:TakeMoney(amount) assert(self.money >= amount) self.money = self.money - amount end
+	function client:IsAdmin() return self.admin == true end
+	function client:IsPlayer() return true end
+	function client:IsRestricted() return false end
+	function client:Alive() return true end
+	function client:GetCharacter() return char end
+	function client:GetPos() return self.pos end
+	function client:EyePos() return self.pos + Vector(0, 0, 52) end
+	function client:GetVelocity() return Vector() end
+	function client:SetLocalVar() end
+	function client:SetAction(title) self.progress = title end
+	function client:Notify(notice) self.notice = notice end
+	clients[#clients + 1] = client
+	return client, char, inv
+end
+local function request(client, id, action, value, wait)
+	currentTime = currentTime + (wait or 0.5)
+	input = {id, action, value}
+	handlers[city.action](action and (48 + (#action + #value) * 8) or 32, client)
+	return payloads[client]
+end
+local function station(id, pos)
+	return {GetClass = function() return "wagtail_city_" .. id end,
+		GetPos = function() return pos end, WorldSpaceCenter = function() return pos end}
+end
+local function offered(payload, id)
+	for _, entry in ipairs(payload.actions) do if entry[1] == id then return true end end
+	return false
+end
+
+local citizen, char, inv = character(1, "human")
+local worker, tailed, otherInv = character(2, "tailed", "gph")
+local clinic, doctor = character(3, "human", "nkz")
+local foo = station("food", citizen.pos)
+city.OpenStation(citizen, foo)
+local food = payloads[citizen]
+assert(offered(food, "order") and not offered(food, "prescribe"))
+assert(request(citizen, food.id, "prescribe", "1") == food)
+assert(request(worker, food.id, "order", "scav_bread") == nil)
+assert(not city.Order(citizen, char, {scav_bread = -1}))
+assert(not city.Order(citizen, char, {scav_antibiotic = 1}))
+local cost, stock = city.Price("scav_bread", char), city.state.stock.food
+request(citizen, food.id, "order", "scav_bread")
+assert(#city.state.orders == 1 and char.money == 250 - cost and city.state.stock.food == stock - 1)
+request(citizen, food.id, "order", "scav_bread", 0.1)
+assert(#city.state.orders == 1)
+local order = city.state.orders[1]
+city.OpenStation(worker, foo)
+request(worker, payloads[worker].id, "claim", tostring(order.id))
+request(citizen, food.id, "claim", tostring(order.id))
+assert(not inv.acquired.scav_bread and not otherInv.acquired.scav_bread)
+dateTime = order.ready
+inv.full = true
+request(citizen, food.id, "claim", tostring(order.id))
+assert(#city.state.orders == 1)
+inv.full = false
+request(citizen, food.id, "claim", tostring(order.id))
+request(citizen, food.id, "claim", tostring(order.id))
+assert(#city.state.orders == 0 and inv.acquired.scav_bread == 1)
+citizen.pos = Vector(0, 0, 0)
+request(citizen, food.id, "order", "scav_bread")
+assert(#city.state.orders == 0)
+citizen.pos = worker.pos
+
+city.OpenStation(citizen, station("clinic", citizen.pos))
+city.OpenStation(clinic, station("clinic", clinic.pos))
+local citizenVisit, clinicVisit = payloads[citizen].id, payloads[clinic].id
+assert(not offered(payloads[citizen], "prescribe") and offered(payloads[clinic], "prescribe"))
+request(citizen, citizenVisit, "queue", "")
+assert(#city.state.tickets == 1)
+request(citizen, citizenVisit, "queue", "")
+assert(#city.state.tickets == 1)
+request(clinic, clinicVisit, "receive", "")
+currentTime = currentTime + city.config.ticketDelay
+city.OpenStation(clinic, station("clinic", clinic.pos))
+request(clinic, payloads[clinic].id, "receive", "")
+request(clinic, payloads[clinic].id, "prescribe", "1")
+assert(city.BusinessOffer(citizen, char, "scav_antibiotic"))
+
+city.OpenStation(worker, station("work", worker.pos))
+local session = {district = "joint"}
+local shift = city.actions.shift.run
+shift(worker, tailed, "", session)
+realTime = realTime + city.config.shiftSeconds
+shift(worker, tailed, "", session)
+shift(worker, tailed, "", session)
+assert(city.Person(tailed).shift.stage == 1)
+for _ = 1, 2 do
+	realTime = realTime + city.config.shiftSeconds / city.config.shiftSteps
+	shift(worker, tailed, "", session)
+end
+assert(city.Person(tailed).pendingWages > 0 and city.Ledger(tailed).loyalty == 0.5)
+city.actions.wage.run(worker, tailed)
+assert(city.Person(tailed).bank == 0)
+dateTime = dateTime + city.config.week
+city.actions.wage.run(worker, tailed)
+assert(city.Person(tailed).bank > 0 and city.Person(tailed).pendingWages == 0)
+tailed.chip = "damaged"
+assert(not city.Chip(tailed) and not city.Order(worker, tailed, {scav_bread = 1}))
+
+assert(city.StartEvent("brokenPipe", "joint"))
+assert(city.state.infrastructure.water == 10 and not city.StartEvent("audit", "civil"))
+assert(otherInv:Add("wagtail_wire"))
+assert(otherInv:Add("wagtail_scrap"))
+local repair = city.actions.repairwater
+assert(repair.check(worker, tailed) and not repair.check(citizen, char))
+repair.run(worker, tailed, "", session)
+assert(city.Busy(worker))
+plugin:PostEntityTakeDamage(worker, nil, true)
+assert(not city.Busy(worker) and city.state.infrastructure.water == 10)
+plugin:Think()
+assert(globals.wagtailMarketRate_food and globals.wagtailPower_joint ~= nil)
+plugin:SaveData()
+local priorBudget = city.state.budget
+city.state.budget = -1
+plugin:LoadData()
+assert(city.state.budget == priorBudget and city.state.event.id == "brokenPipe")
+repair.run(worker, tailed, "", session)
+currentTime = currentTime + 21
+plugin:Think()
+assert(not city.Busy(worker) and city.state.infrastructure.water >= 88 and next(otherInv.items) == nil)
+local payload = {data = {wagtailCity = {bank = 50}, other = true}}
+plugin:FilterCharacterSyncData(char, payload)
+assert(payload.data.wagtailCity == nil and payload.data.other)
+
+print("Городские службы: учреждения, права, выдача, рецепты НКЗ, табели, аварии и сохранение — OK")
