@@ -166,14 +166,14 @@ function city.Give(character, id, data)
 	return inv and ix.item.list[id] and inv:Add(id, 1, data)
 end
 
-function city.FindMaterials(character, requirements)
+function city.FindMaterials(character, requirements, fresh)
 	local items = {}
 	local inv = city.Inventory(character)
 	if not inv then return end
 	for id, quantity in pairs(requirements) do
 		local count = 0
 		for _, item in pairs(inv:GetItems()) do
-			if item.uniqueID == id then
+			if item.uniqueID == id and (not fresh or city.GetFoodGrade(item) < 2) then
 				count = count + 1
 				items[#items + 1] = item
 				if count >= quantity then break end
@@ -230,6 +230,7 @@ local function description(client, session, notice)
 	local payload = {
 		id = session.id, title = title, notice = notice, date = ix.date.GetFormatted("%d.%m.%Y %H:%M"),
 		district = cfg.districts[area].name, actions = actions, lines = lines,
+		stock = station and cfg.stations[station].stocks and city.StockChoices(char, station),
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
 			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
 			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
@@ -270,7 +271,7 @@ function PLUGIN:LoadData()
 	local data = city.NewState()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
 	city.state = data
-	city.seeded = saved.seeded == true
+	city.seedRevision = saved.seedRevision or (saved.seeded and 1 or 0)
 	loading = true
 	for _, entry in ipairs(saved.stations or {}) do
 		if cfg.stations[entry.id] then
@@ -286,11 +287,12 @@ function PLUGIN:LoadData()
 end
 
 function PLUGIN:PostLoadData()
-	if city.seeded or game.GetMap() ~= "rp_nizhnelesograviysk" then return end
+	local revision = city.seedRevision or 0
+	if revision >= cfg.stationSeedRevision or game.GetMap() ~= "rp_nizhnelesograviysk" then return end
 	local placed = {}
 	for entity in pairs(stations) do placed[stationID(entity)] = true end
 	for id, def in pairs(cfg.stations) do
-		if def.point and not placed[id] then
+		if def.point and not placed[id] and (def.seedRevision or 1) > revision then
 			local x, y = unpack(def.point)
 			local trace = util.TraceLine({start = Vector(x, y, 55), endpos = Vector(x, y, -95), mask = MASK_SOLID_BRUSHONLY})
 			if trace.Hit and trace.HitNormal.z >= 0.6 then
@@ -303,7 +305,7 @@ function PLUGIN:PostLoadData()
 			end
 		end
 	end
-	city.seeded = true
+	city.seedRevision = cfg.stationSeedRevision
 	city.Changed()
 end
 
@@ -313,7 +315,7 @@ function PLUGIN:SaveData()
 		local id = stationID(entity)
 		if id then list[#list + 1] = {id = id, pos = entity:GetPos(), angles = entity:GetAngles()} end
 	end
-	self:SetData({state = city.state, stations = list, seeded = city.seeded})
+	self:SetData({state = city.state, stations = list, seedRevision = city.seedRevision})
 end
 
 function PLUGIN:OnUnload()
@@ -334,7 +336,13 @@ function PLUGIN:PlayerDisconnected(client)
 	if city.ClearPlayer then city.ClearPlayer(client) end
 end
 
-PLUGIN.PlayerLoadedCharacter = PLUGIN.PlayerDisconnected
+function PLUGIN:PlayerLoadedCharacter(client, character)
+	self:PlayerDisconnected(client)
+	local inventory = character:GetInventory()
+	if inventory then
+		for _, item in pairs(inventory:GetItems()) do city.MarkFood(item) end
+	end
+end
 
 net.Receive(city.action, function(length, client)
 	if length < 32 or length > (cfg.maxInput + 40) * 8 or CurTime() < (client.wagtailCityNext or 0) then return end

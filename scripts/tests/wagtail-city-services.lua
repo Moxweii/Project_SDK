@@ -33,8 +33,9 @@ function vec.__add(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
 function vec:DistToSqr(b) return (self.x - b.x) ^ 2 + (self.y - b.y) ^ 2 + (self.z - b.z) ^ 2 end
 function vec:Length2D() return (self.x ^ 2 + self.y ^ 2) ^ 0.5 end
 function SetGlobalBool(key, value) globals[key] = value end
-function SetGlobalFloat(key, value) globals[key] = value end
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
+local forecastRoll = 76
+function util.SharedRandom(name) return name == "WagtailForecastLikelihood" and forecastRoll or 1 end
 timer = {Create = function(id, _, _, fn) timers[id] = fn end,
 	Exists = function(id) return timers[id] ~= nil end, Remove = function(id) timers[id] = nil end}
 player = {Iterator = function() return ipairs(clients) end, GetAll = function() return clients end}
@@ -47,7 +48,8 @@ net = {
 	Start = function() pending = nil end, WriteTable = function(value) pending = table.Copy(value) end,
 	Send = function(client) payloads[client] = pending end
 }
-Schema = {GetLocalForecast = function() return {"Позёмка"} end}
+Schema = {}
+dofile("gamemodes/project_sdk/schema/sh_weather.lua")
 local medicine = {
 	chips = {citizen = {}}, chipStatus = {active = "active"},
 	ReadChip = function(char) return "citizen", char.chip end,
@@ -99,7 +101,13 @@ local function character(id, race, department)
 		end
 		function item:SetData(key, value) self.data[key] = value end
 		self.items[item.id] = item
+		plugin:InventoryItemAdded(nil, self, item)
 		return true
+	end
+	function inv:HasItem(id)
+		for _, item in pairs(self.items) do
+			if item.uniqueID == id then return item end
+		end
 	end
 	function inv:GetItems() return self.items end
 	function char:GetInventory() return inv end
@@ -150,10 +158,16 @@ local foo = station("food", citizen.pos)
 city.OpenStation(citizen, foo)
 local food = payloads[citizen]
 assert(offered(food, "order") and not offered(food, "prescribe"))
+assert(#food.stock > 0)
+for _, choice in ipairs(food.stock) do
+	assert(city.catalogue[choice[1]].group == "food" or city.catalogue[choice[1]].group == "fuel")
+end
 assert(request(citizen, food.id, "prescribe", "1") == food)
 assert(request(worker, food.id, "order", "scav_bread") == nil)
-assert(not city.Order(citizen, char, {scav_bread = -1}))
-assert(not city.Order(citizen, char, {scav_antibiotic = 1}))
+assert(not city.Order(char, {scav_bread = -1}))
+assert(not city.Order(char, {scav_antibiotic = 1}))
+request(citizen, food.id, "order", "scav_winter_coat")
+assert(#city.state.orders == 0 and char.money == 250)
 local cost, stock = city.Price("scav_bread", char), city.state.stock.food
 request(citizen, food.id, "order", "scav_bread")
 assert(#city.state.orders == 1 and char.money == 250 - cost and city.state.stock.food == stock - 1)
@@ -190,7 +204,10 @@ currentTime = currentTime + city.config.ticketDelay
 city.OpenStation(clinic, station("clinic", clinic.pos))
 request(clinic, payloads[clinic].id, "receive", "")
 request(clinic, payloads[clinic].id, "prescribe", "1")
-assert(city.BusinessOffer(citizen, char, "scav_antibiotic"))
+assert(city.StockOffer(char, "scav_antibiotic"))
+city.OpenStation(citizen, foo)
+request(citizen, payloads[citizen].id, "order", "scav_antibiotic")
+assert(#city.state.orders == 0, "рецепт не делает антибиотик доступным в совхозмаге")
 
 city.OpenStation(worker, station("work", worker.pos))
 local session = {district = "joint"}
@@ -211,7 +228,7 @@ dateTime = dateTime + city.config.week
 city.actions.wage.run(worker, tailed)
 assert(city.Person(tailed).bank > 0 and city.Person(tailed).pendingWages == 0)
 tailed.chip = "damaged"
-assert(not city.Chip(tailed) and not city.Order(worker, tailed, {scav_bread = 1}))
+assert(not city.Chip(tailed) and not city.Order(tailed, {scav_bread = 1}))
 
 assert(city.StartEvent("brokenPipe", "joint"))
 assert(city.state.infrastructure.water == 10 and not city.StartEvent("audit", "civil"))
@@ -224,7 +241,7 @@ assert(city.Busy(worker))
 plugin:PostEntityTakeDamage(worker, nil, true)
 assert(not city.Busy(worker) and city.state.infrastructure.water == 10)
 plugin:Think()
-assert(globals.wagtailMarketRate_food and globals.wagtailPower_joint ~= nil)
+assert(globals.wagtailPower_joint ~= nil)
 plugin:SaveData()
 local priorBudget = city.state.budget
 city.state.budget = -1
@@ -238,4 +255,53 @@ local payload = {data = {wagtailCity = {bank = 50}, other = true}}
 plugin:FilterCharacterSyncData(char, payload)
 assert(payload.data.wagtailCity == nil and payload.data.other)
 
-print("Городские службы: учреждения, права, выдача, рецепты НКЗ, табели, аварии и сохранение — OK")
+local cellar = station("cellar", citizen.pos)
+local warehouse = station("warehouse", citizen.pos)
+local perishable = "wagtail_fish"
+local foodDay = 86400
+assert(inv:Add(perishable))
+local fish = inv:HasItem(perishable)
+local expiry = city.Now() + foodDay
+assert(fish:GetData("wagtailFoodExpiry") == expiry)
+plugin:InventoryItemAdded(nil, inv, fish)
+assert(fish:GetData("wagtailFoodExpiry") == expiry, "перекладывание не обновляет срок")
+city.OpenStation(citizen, cellar)
+request(citizen, payloads[citizen].id, "store", perishable)
+assert(not inv:HasItem(perishable) and city.Person(char).stock[1].storedAt == city.Now())
+dateTime = dateTime + foodDay * 2
+city.OpenStation(citizen, warehouse)
+request(citizen, payloads[citizen].id, "retrieve", "1")
+assert(not inv:HasItem(perishable), "погреб не открывается через склад ОРС")
+city.OpenStation(citizen, cellar)
+inv.full = true
+request(citizen, payloads[citizen].id, "retrieve", "1")
+assert(city.Person(char).stock[1].data.wagtailFoodExpiry == expiry, "неудачное получение не добавляет срок повторно")
+inv.full = false
+request(citizen, payloads[citizen].id, "retrieve", "1")
+fish = inv:HasItem(perishable)
+assert(fish:GetData("wagtailFoodExpiry") == expiry + foodDay * 1.5)
+assert(city.GetFoodGrade(fish) == 0)
+dateTime = dateTime + foodDay
+local adjusted, freshness = city.FoodProvision(fish, {food = 14, water = 10, heat = 5})
+assert(freshness == 2 and adjusted.food == 4 and adjusted.heat == nil and adjusted.upset == 44)
+assert(not city.FindMaterials(char, {[perishable] = 1}, true))
+city.OpenStation(citizen, cellar)
+request(citizen, payloads[citizen].id, "store", perishable)
+dateTime = dateTime + foodDay
+request(citizen, payloads[citizen].id, "retrieve", "1")
+assert(inv:HasItem(perishable):GetData("wagtailFoodExpiry") == expiry + foodDay * 1.5)
+
+local weatherIndex = Schema:GetWinterWeatherIndex(realTime + Schema.wagtailForecastPeriod)
+local nextWeather = Schema.wagtailWinter[weatherIndex][1]
+local radio = city.actions.weatherReport.run
+local signs = city.actions.weatherSigns.run
+assert(not radio():find(nextWeather, 1, true))
+assert(signs(worker, tailed):find(nextWeather, 1, true))
+forecastRoll = 88
+assert(not signs(worker, tailed):find(nextWeather, 1, true))
+tailed.role.department = "ld"
+assert(signs(worker, tailed):find(nextWeather, 1, true))
+city.EndEvent("Проверка прогноза")
+assert(city.StartEvent("blizzard", "joint") and radio():find("Белая стена", 1, true))
+
+print("Городские службы: права, ассортимент, выдача, рецепты, табели, аварии, сохранение, порча еды и прогноз — OK")

@@ -202,9 +202,14 @@ local function finishConsumption(client, state, action, health)
 		return
 	end
 	clearAction(client, state)
+	local freshness
+	if ix.wagtailCity and ix.wagtailCity.FoodProvision then
+		provision, freshness = ix.wagtailCity.FoodProvision(item, provision)
+	end
 	if portions == 1 then item:Remove() else item:SetData("portions", portions - 1) end
 	med.ApplyProvisions(health, provision)
 	notify(client, med.consumptionDone[provision.kind or "eat"])
+	if freshness == 2 then client:Notify("Продукт оказался испорчен. Появилось недомогание.") end
 end
 
 local function updateAction(client, state, now)

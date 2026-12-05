@@ -47,7 +47,7 @@ local function cycle(person, key, period)
 	return person[key] or 0
 end
 
-function city.BusinessOffer(client, char, id)
+function city.StockOffer(char, id)
 	local item = city.catalogue[id]
 	if not item or not ix.item.list[id] then return nil end
 	if city.state.stock[item.group] < 1 then return nil, "Товар закончился на складе ОРС." end
@@ -57,13 +57,26 @@ function city.BusinessOffer(client, char, id)
 	return city.Price(id, char)
 end
 
-function city.Order(client, char, goods)
+function city.StockChoices(char, station)
+	local result = {}
+	for _, row in ipairs(cfg.catalog) do
+		local id, group = row[1], row[2]
+		if cfg.stations[station].stocks[group] and ix.item.list[id] then
+			local price, reason = city.StockOffer(char, id)
+			local label = itemName(id) .. " · " .. (price and ix.currency.Get(price) or reason)
+			result[#result + 1] = {id, label}
+		end
+	end
+	return result
+end
+
+function city.Order(char, goods)
 	local state, who = city.state, city.Person(char)
 	if not city.Chip(char) then return false, "Для заказа нужен активный чип." end
 	local total, cost, counts, entries = 0, 0, {}, {}
 	for id, quantity in pairs(goods) do
 		if not integer(quantity, cfg.dailyOrders + 2) then return false, "Некорректное количество товара." end
-		local price, err = city.BusinessOffer(client, char, id)
+		local price, err = city.StockOffer(char, id)
 		if not price then return false, err or "Для городского заказа выберите позиции из каталога ОРС." end
 		local group = city.catalogue[id].group
 		counts[group] = (counts[group] or 0) + quantity
@@ -87,8 +100,12 @@ function city.Order(client, char, goods)
 	return true, "Заказ №" .. order.id .. " принят. Получение в ОРС через игровые сутки."
 end
 
-city.Action("order", "Заказать товар", "Код товара из каталога", function(client, char, value)
-	local _, message = city.Order(client, char, {[value:lower()] = 1})
+city.Action("order", "Заказать товар", "Код товара из каталога", function(_, char, value, session)
+	local id = value:lower()
+	local item = city.catalogue[id]
+	local stocks = cfg.stations[session.station].stocks
+	if not item or not stocks[item.group] then return "Эту позицию оформляют в другом учреждении." end
+	local _, message = city.Order(char, {[id] = 1})
 	return message
 end)
 
@@ -541,23 +558,27 @@ city.Action("rent", "Оплатить жильё", nil, function(_, char)
 	return "Аренда продлена на игровую неделю."
 end)
 
-city.Action("store", "Убрать в личный шкафчик", "Код предмета из городского каталога", function(_, char, id)
+city.Action("store", "Убрать в личный шкафчик", "Код предмета из городского каталога", function(_, char, id, session)
+	local cold = session.station == "cellar"
+	if cold and not cfg.foodShelfHours[id] then return "В погреб принимают продукты со сроком хранения." end
 	if not city.catalogue[id] and not cfg.items[id] then return "Шкафчик принимает обычные предметы из городского каталога." end
 	local data = city.Person(char)
 	if #data.stock >= (data.room and 30 or 10) then return "Шкафчик заполнен." end
 	local inv = city.Inventory(char)
 	local item = inv and inv:HasItem(id)
 	if not item or item:GetData("equip") or item:GetData("cityRental") then return "Предмет должен лежать в инвентаре и не быть арендованным или надетым." end
-	data.stock[#data.stock + 1] = {id = id, data = table.Copy(item:GetData(true))}
+	city.MarkFood(item)
+	data.stock[#data.stock + 1] = {id = id, data = table.Copy(item:GetData(true)), storedAt = cold and city.Now() or nil}
 	item:Remove()
 	city.SavePerson(char, data)
-	return "Предмет в шкафчике. Для возврата укажите номер записи."
+	return cold and "Продукт в погребе. Для возврата укажите номер записи." or "Предмет в шкафчике. Для возврата укажите номер записи."
 end)
-city.Action("retrieve", "Забрать из шкафчика", "Номер записи", function(_, char, input)
+city.Action("retrieve", "Забрать из шкафчика", "Номер записи", function(_, char, input, session)
 	local data, index = city.Person(char), integer(input, 30)
 	local row = data.stock[index]
-	if not row then return "Такой записи нет." end
-	if not city.Give(char, row.id, row.data) then return "Освободите место в инвентаре." end
+	if not row or (session.station == "cellar") ~= (row.storedAt ~= nil) then return "Такой записи здесь нет." end
+	local properties = row.storedAt and city.CellarData(row) or row.data
+	if not city.Give(char, row.id, properties) then return "Освободите место в инвентаре." end
 	table.remove(data.stock, index)
 	city.SavePerson(char, data)
 	return "Предмет возвращён."
@@ -588,7 +609,7 @@ local function craft(client, char, id, session)
 	if not recipe or recipe.at ~= session.station then return "Рецепт недоступен на этой станции." end
 	if recipe.at == "workbench" and city.Job(char) ~= "gph" and not city.Inventory(char):HasItem("wagtail_blueprint") then return "Нужна профессия ГПХ или чертёж." end
 	return city.Perform(client, char, recipe.at == "workbench" and 60 or 25, function(current)
-		local items = city.FindMaterials(current, recipe.from)
+		local items = city.FindMaterials(current, recipe.from, recipe.at == "kitchen")
 		if not items then return "Не хватает ингредиентов." end
 		local quality = city.Person(current).fatigue > 80 and 0 or city.Level(current) >= 3 and 2 or 1
 		if not city.Give(current, id, {cityQuality = quality}) then return "Освободите место в инвентаре." end
@@ -687,8 +708,8 @@ end)
 city.Action("feast", "Общая трапеза Слободы", nil, function(_, char, _, session)
 	local data, week = city.Person(char), math.floor(city.Now() / cfg.week)
 	if data.feastWeek == week then return "Вы уже участвовали на этой неделе." end
-	local payment = city.FindMaterials(char, {scav_bread = 1}) or city.FindMaterials(char, {wagtail_potato = 1})
-	if not payment then return "Принесите хлеб или картофель для общего стола." end
+	local payment = city.FindMaterials(char, {scav_bread = 1}, true) or city.FindMaterials(char, {wagtail_potato = 1}, true)
+	if not payment then return "Принесите годный хлеб или картофель для общего стола." end
 	city.UseMaterials(payment)
 	local scav = ix.plugin.Get("scavhud")
 	if scav then
@@ -760,16 +781,6 @@ city.Action("trade", "Услуги менялы", "Код товара · scav_b
 	return stockPurchase(char, id, offer.group, city.Price(id, char) * 2)
 end)
 
-function PLUGIN:HandleBusinessOrder(client, items)
-	local managed = false
-	for id in pairs(items) do if city.catalogue[id] then managed = true break end end
-	if not managed then return end
-	local char = city.Actor(client)
-	if not char then return true, false, "Городской заказ сейчас недоступен." end
-	local success, notice = city.Order(client, char, items)
-	return true, success, notice
-end
-
 local function maxLines(lines) return #lines >= cfg.snapshotRows end
 local function listRecent(lines, rows, test, format, limit)
 	if maxLines(lines) then return end
@@ -818,15 +829,13 @@ function city.DescribeStation(lines, client, char, station)
 				return string.format("Заказ №%d · %s · %s", row.id, itemName(row.goods[1].id), status)
 			end, 5)
 		else
-			for _, row in ipairs(cfg.catalog) do
-				if (station == "food" and (row[2] == "food" or row[2] == "fuel")) or (station == "clothes" and row[2] == "utility") or (station == "clinic" and row[2] == "medicine") then
-					lines[#lines + 1] = itemName(row[1]) .. " · " .. row[1] .. " · " .. ix.currency.Get(city.Price(row[1], char))
-				end
-			end
+			lines[#lines + 1] = "Выберите товар в действии «Заказать товар». Выдача через игровые сутки."
 		end
 	end
-	if station == "warehouse" or station == "dorm" then
-		listRecent(lines, person.stock, nil, function(row, i) return "Шкафчик " .. i .. " · " .. itemName(row.id) end, 8)
+	if station == "warehouse" or station == "dorm" or station == "cellar" then
+		local cold = station == "cellar"
+		listRecent(lines, person.stock, function(row) return cold == (row.storedAt ~= nil) end,
+			function(row, i) return (cold and "Погреб " or "Шкафчик ") .. i .. " · " .. itemName(row.id) end, 8)
 	end
 	if station == "board" or station == "station" then
 		listRecent(lines, state.lost, function(row) return row.owner == id end,

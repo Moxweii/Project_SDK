@@ -37,7 +37,8 @@ for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemod
 done
 
 for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_weather.lua schema/sh_profile.lua schema/sh_mainmenu.lua \
-    schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua; do
+    schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua \
+    schema/cl_spawnitems.lua schema/sv_spawnitems.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
         exit 1
@@ -61,7 +62,7 @@ for path in sh_plugin.lua sh_config.lua sv_plugin.lua cl_plugin.lua \
 done
 
 for path in staff_roster/sh_catalog.lua \
-    city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sv_core.lua \
+    city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sh_food.lua city78_services/sv_core.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua \
     city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do

@@ -7,25 +7,11 @@ ix.wagtailCity = {
 }
 local city = ix.wagtailCity
 ix.util.Include("sh_config.lua")
+ix.util.Include("sh_food.lua")
 ix.util.Include("sv_core.lua")
 ix.util.Include("sv_services.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("cl_panel.lua")
-
-if CLIENT then
-	function PLUGIN:GetBusinessPrice(client, id)
-		for _, row in ipairs(city.config.catalog) do
-			if row[1] == id then
-				local char = client:GetCharacter()
-				local roster = ix.staffRoster
-				local _, job
-				if roster and char then _, job = roster.GetAssignment(char) end
-				local surcharge = job and city.config.roles[job.department] == row[2] and 1 or 1.10
-				return math.max(1, math.Round(row[3] * GetGlobalFloat("wagtailMarketRate_" .. row[2], 1) * surcharge))
-			end
-		end
-	end
-end
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
 local function spawn(_, client, trace, class)
@@ -72,7 +58,7 @@ function PLUGIN:InitializedPlugins()
 		ITEM = previous
 		item.name, item.description, item.model = def.name, def.description or def.name, def.model
 		item.weight, item.price, item.noBusiness = def.weight or 0.2, def.price, def.price == nil
-		item.category = "Городские службы"
+		item.category = def.food and "scavProvisions" or "Городские службы"
 		if id == "wagtail_letter" or id == "wagtail_newspaper" then
 			function item:GetDescription() return self:GetData("letter", self.description) end
 		end

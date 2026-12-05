@@ -37,6 +37,10 @@ if (SERVER) then
 	end
 
 	function ENT:Use(activator)
+		if (ix.business.IsDisabledBySchema()) then
+			return
+		end
+
 		activator:PerformInteraction(ix.config.Get("itemPickupTime", 0.5), self, function(client)
 			if (client:GetCharacter() and client:GetCharacter():GetID() == self:GetNetVar("owner", 0)
 			and hook.Run("CanPlayerOpenShipment", client, self) != false) then

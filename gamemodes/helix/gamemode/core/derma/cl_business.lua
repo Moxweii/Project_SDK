@@ -1,8 +1,4 @@
 
-local function businessPrice(item)
-	return hook.Run("GetBusinessPrice", LocalPlayer(), item.uniqueID) or item.price
-end
-
 local PANEL = {}
 
 function PANEL:Init()
@@ -16,8 +12,7 @@ function PANEL:SetItem(itemTable)
 
 	self.price = self:Add("DLabel")
 	self.price:Dock(BOTTOM)
-	local price = businessPrice(itemTable)
-	self.price:SetText(price and ix.currency.Get(price) or L"free":utf8upper())
+	self.price:SetText(itemTable.price and ix.currency.Get(itemTable.price) or L"free":utf8upper())
 	self.price:SetContentAlignment(5)
 	self.price:SetTextColor(color_white)
 	self.price:SetFont("ixSmallFont")
@@ -402,7 +397,7 @@ function PANEL:OnQuantityChanged()
 
 		if (itemTable and v > 0) then
 			valid = valid + 1
-			price = price + (v * (businessPrice(itemTable) or 0))
+			price = price + (v * (itemTable.price or 0))
 		end
 	end
 
@@ -439,11 +434,10 @@ function PANEL:SetCart(items)
 			slot.name = slot:Add("DLabel")
 			slot.name:SetPos(40, 2)
 			slot.name:SetFont("ixChatFont")
-			local price = businessPrice(itemTable)
 			slot.name:SetText(string.format(
 				"%s (%s)",
 				L(itemTable.GetName and itemTable:GetName() or L(itemTable.name)),
-				price and ix.currency.Get(price) or L"free":utf8upper()
+				itemTable.price and ix.currency.Get(itemTable.price) or L"free":utf8upper()
 			))
 			slot.name:SetTextColor(color_white)
 			slot.name:SizeToContents()
@@ -501,7 +495,7 @@ end
 vgui.Register("ixBusinessCheckout", PANEL, "DFrame")
 
 hook.Add("CreateMenuButtons", "ixBusiness", function(tabs)
-	if (hook.Run("BuildBusinessMenu") != false) then
+	if (ix.business.IsEnabled() and hook.Run("BuildBusinessMenu") != false) then
 		tabs["business"] = function(container)
 			container:Add("ixBusiness")
 		end

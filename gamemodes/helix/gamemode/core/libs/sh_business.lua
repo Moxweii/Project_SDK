@@ -1,3 +1,12 @@
+ix.business = ix.business or {}
+
+function ix.business.IsDisabledBySchema()
+	return Schema and Schema.disableBusiness == true
+end
+
+function ix.business.IsEnabled()
+	return not ix.business.IsDisabledBySchema() and ix.config.Get("allowBusiness", true)
+end
 
 if (SERVER) then
 	util.AddNetworkString("ixBusinessBuy")
@@ -7,6 +16,10 @@ if (SERVER) then
 	util.AddNetworkString("ixShipmentClose")
 
 	net.Receive("ixBusinessBuy", function(length, client)
+		if (!ix.business.IsEnabled()) then
+			return
+		end
+
 		if (client.ixNextBusiness and client.ixNextBusiness > CurTime()) then
 			client:NotifyLocalized("businessTooFast")
 			return
@@ -52,17 +65,6 @@ if (SERVER) then
 			return
 		end
 
-		local handled, accepted, notice = hook.Run("HandleBusinessOrder", client, items)
-		if (handled) then
-			client.ixNextBusiness = CurTime() + 0.5
-			if (notice) then client:Notify(notice) end
-			if (accepted) then
-				net.Start("ixBusinessResponse")
-				net.Send(client)
-			end
-			return
-		end
-
 		if (char:HasMoney(cost)) then
 			char:TakeMoney(cost)
 
@@ -86,6 +88,10 @@ if (SERVER) then
 	end)
 
 	net.Receive("ixShipmentUse", function(length, client)
+		if (ix.business.IsDisabledBySchema()) then
+			return
+		end
+
 		local uniqueID = net.ReadString()
 		local drop = net.ReadBool()
 
@@ -143,6 +149,10 @@ if (SERVER) then
 	end)
 else
 	net.Receive("ixShipmentOpen", function()
+		if (ix.business.IsDisabledBySchema()) then
+			return
+		end
+
 		local entity = net.ReadEntity()
 		local items = net.ReadTable()
 

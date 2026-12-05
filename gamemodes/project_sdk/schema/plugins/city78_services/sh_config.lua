@@ -5,8 +5,8 @@ local metal = "models/props_junk/garbage_metalcan001a.mdl"
 local box = "models/props_lab/box01a.mdl"
 local radio = "models/props_lab/citizenradio.mdl"
 local cabinet = "models/props_c17/lockers001a.mdl"
-local function station(name, model, z, point, actions)
-	return {name = name, model = model, z = z, point = point, actions = actions}
+local function station(name, model, z, point, actions, stocks)
+	return {name = name, model = model, z = z, point = point, actions = actions, stocks = stocks}
 end
 
 city.config = {
@@ -15,6 +15,22 @@ city.config = {
 	shiftSeconds = 1800, shiftSteps = 3, incomeTax = 12, bioTax = 5, rent = 10,
 	dailyLoyalty = 10, dailyOrders = 3, accountLimit = 100, accountFee = 0,
 	initialBudget = 600, sleeps = {bed = 100, dorm = 70, floor = 40},
+	stationSeedRevision = 2,
+	cellarAging = 0.25,
+	forecastAccuracy = {city = 70, tailed = 82, forest = 92},
+	weatherSigns = {
+		"Ветер разбрасывает сухой снег ещё до того, как видимость падает.",
+		"Под ногами ломкий снег, а с открытой стороны тянет резким холодом.",
+		"Порывы разворачивают снежные вихри поперёк улицы.",
+		"Снег начинает плыть длинными полосами у самой земли.",
+		"У сугробов тянутся редкие струйки позёмки. Верхушки деревьев почти неподвижны."
+	},
+	foodShelfHours = {
+		scav_bread = {72, 120}, wagtail_potato = {168}, wagtail_fish = {24},
+		wagtail_berries = {48}, wagtail_meal = {12}, scav_broth = {12},
+		scav_ration_city = {720}, scav_ration_worker = {720},
+		scav_ration_forest = {720}, scav_ration_patrol = {720}
+	},
 	curfewHuman = 22, curfewTailed = 20, curfewEnd = 6, curfewFine = 10, curfewRepeat = 3,
 	trainHours = {7, 14, 20}, powerCapacity = 100, outageHours = 4, outageDuration = 30,
 	factions = {gs = true, gsr = true, vdk = true, pack = true},
@@ -31,11 +47,12 @@ city.config = {
 		board = station("Доска объявлений", cabinet, 0, {-3400, 1309}, {"read", "post", "parcel", "lost", "newspaper"}),
 		desk = station("Приёмная НКТ", screen, 0, {-2739, 1640}, {"apply", "appeal", "permit", "dossier", "read", "resolve", "publish", "fine", "amnesty"}),
 		warehouse = station("Распределитель ОРС", cabinet, 0, {-1808, 3206}, {"claim", "ration", "fuel", "deliver", "utill", "store", "retrieve"}),
-		clothes = station("Универмаг", cabinet, 0, {-4054, 1150}, {"order", "repairwear"}),
-		food = station("Совхозмаг", cabinet, 0, {-3266, 813}, {"order", "claim"}),
-		clinic = station("Регистратура НКЗ", screen, 0, {-3752, 1142}, {"queue", "receive", "order", "prescribe", "ward"}),
+		clothes = station("Универмаг", cabinet, 0, {-4054, 1150}, {"order", "repairwear"}, {utility = true}),
+		food = station("Совхозмаг", cabinet, 0, {-3266, 813}, {"order", "claim"}, {food = true, fuel = true}),
+		clinic = station("Регистратура НКЗ", screen, 0, {-3752, 1142}, {"queue", "receive", "order", "prescribe", "ward"}, {medicine = true}),
 		bath = station("Городская баня", cabinet, 0, {-4390, 1112}, {"wash"}),
 		dorm = station("Общежитие Слободы", "models/props_c17/furniturebed001a.mdl", 0, {-4671, 773}, {"dorm", "room", "rent", "store", "retrieve"}),
+		cellar = station("Холодный погреб", crate, 0, {-4554, 773}, {"store", "retrieve"}),
 		work = station("Табельная смен", screen, 0, {-1436, 3220}, {"shift", "wage", "task", "contract"}),
 		kitchen = station("Общая кухня", "models/props_c17/furniturestove001a.mdl", 0, {-5486, 1696}, {"cook", "boil", "feast"}),
 		tap = station("Водоразборная колонка", "models/props_canal/mattpipe.mdl", 0, {-4314, 780}, {"drawWater"}),
@@ -47,9 +64,9 @@ city.config = {
 		station = station("Вокзал", screen, 0, {-5177, 2350}, {"train", "parcel", "lost", "buyTicket"}),
 		lab = station("Заброшенная лаборатория", "models/props_lab/crematorcase.mdl", 0, {333, -3368}, {"search", "measure"}),
 		factory = station("Заброшенный завод", crate, 0, {3244, -1646}, {"search", "measure"}),
-		forest = station("Лесная тропа", crate, 0, {-3567, -3088}, {"forage", "tracks", "caravan", "packGift", "packTrial"}),
-		river = station("Переправа", crate, 0, {-3346, -1070}, {"fish", "ford"}),
-		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"broadcast", "lecture"}),
+		forest = station("Лесная тропа", crate, 0, {-3567, -3088}, {"forage", "tracks", "weatherSigns", "caravan", "packGift", "packTrial"}),
+		river = station("Переправа", crate, 0, {-3346, -1070}, {"fish", "ford", "weatherSigns"}),
+		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"broadcast", "weatherReport", "lecture"}),
 		market = station("Меняла", crate, 0, {-3751, 456}, {"trade", "bank", "withdraw", "sendMoney"}),
 		council = station("Городской диспетчер", screen, 0, {-2844, 2248}, {"task", "contract", "read", "publish", "resolve", "event", "cleanup"})
 	},
@@ -110,3 +127,5 @@ city.config = {
 		cleanup = {name = "Субботник", department = "gph", hours = 5, unrest = -2, act = "cleanup"}
 	}
 }
+
+city.config.stations.cellar.seedRevision = 2

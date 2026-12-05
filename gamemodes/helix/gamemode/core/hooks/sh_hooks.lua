@@ -124,7 +124,7 @@ function GM:TranslateActivity(client, act)
 end
 
 function GM:CanPlayerUseBusiness(client, uniqueID)
-	if (!ix.config.Get("allowBusiness", true)) then
+	if (!ix.business.IsEnabled()) then
 		return false
 	end
 

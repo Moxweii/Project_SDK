@@ -533,7 +533,6 @@ function PLUGIN:Think()
 		calendar(now)
 		electricity(now)
 		train(now)
-		for group in pairs(cfg.stock) do SetGlobalFloat("wagtailMarketRate_" .. group, city.MarketFactor(group)) end
 		for i = #state.tasks, 1, -1 do
 			if now >= state.tasks[i].expires then
 				table.remove(state.tasks, i)
@@ -686,6 +685,40 @@ city.Action("broadcast", "Настроить городскую волну", nil
 	local rows = city.state.posts
 	return rows[#rows] and rows[#rows].text or ("Погодная сводка · " .. Schema:GetLocalForecast()[1])
 end)
+
+local function projectedWeather(accuracy)
+	local now, period = os.time(), Schema.wagtailForecastPeriod
+	local slot = math.floor(now / period)
+	local untilChange = (slot + 1) * period
+	local actual = Schema:GetWinterWeatherIndex(untilChange)
+	local likelihood = util.SharedRandom("WagtailForecastLikelihood", 0, 100, slot)
+	local count = #Schema.wagtailWinter
+	if likelihood >= accuracy then
+		local offset = math.min(count - 1, math.floor(util.SharedRandom("WagtailForecastOffset", 1, count, slot)))
+		actual = (actual + offset - 1) % count + 1
+	end
+	return actual, math.ceil((untilChange - now) / 60)
+end
+
+city.Action("weatherReport", "Прослушать прогноз погоды", nil, function()
+	if activeEvent("storm") or activeEvent("blackout") then return "В эфире помехи. Попробуйте позже." end
+	if activeEvent("blizzard") then return "Штормовое предупреждение. «Белая стена». Ищите укрытие." end
+	local index, minutes = projectedWeather(cfg.forecastAccuracy.city)
+	local forecast = Schema.wagtailWinter[index]
+	return string.format("Прогноз · %s, %d °C. Вероятная смена через %d мин. %s", forecast[1], forecast[2], minutes, forecast[3])
+end)
+
+city.Action("weatherSigns", "Прочесть приметы погоды", nil, function(client, char)
+	if not city.Outside(client) then return "Под крышей приметы не прочесть." end
+	if activeEvent("blizzard") then return "Снег уже закрывает горизонт. «Белая стена». Ищите укрытие." end
+	local tailed = city.Race(char) == "tailed"
+	local role = tailed and city.Job(char)
+	local forest = role == "ld" or role == "pa" or role == "sh" or role == "camp"
+	local index = projectedWeather(forest and cfg.forecastAccuracy.forest or tailed and cfg.forecastAccuracy.tailed or cfg.forecastAccuracy.city)
+	local hint = cfg.weatherSigns[index]
+	return tailed and (hint .. " Похоже, скоро придёт " .. Schema.wagtailWinter[index][1] .. ".") or hint
+end)
+
 city.Action("lecture", "Прослушать лекцию", nil, function(client, char)
 	local person, day = city.Person(char), city.Day()
 	if person.lectureDay == day then return "Лекция за сегодня уже зачтена." end

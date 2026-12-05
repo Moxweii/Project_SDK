@@ -54,23 +54,38 @@ local function show(data)
 	input:DockMargin(0, 5, 0, 0)
 	input:SetEnabled(false)
 	input:SetPlaceholderText("Выберите действие из списка")
+	local stock = footer:Add("DComboBox")
+	stock:Dock(TOP)
+	stock:SetTall(36)
+	stock:DockMargin(0, 5, 0, 0)
+	stock:SetVisible(false)
+	for _, option in ipairs(data.stock or {}) do stock:AddChoice(option[2], option[1]) end
 	submit:Dock(BOTTOM)
 	submit:SetTall(35)
 	submit:SetText("Выполнить")
 	submit:SetEnabled(false)
 	for _, entry in ipairs(data.actions or {}) do choice:AddChoice(entry[2], entry) end
-	local selected
+	local selected, product
+	stock.OnSelect = function(_, _, _, id)
+		product = id
+		submit:SetEnabled(true)
+	end
 	choice.OnSelect = function(_, _, _, entry)
 		selected = entry
+		product = nil
+		local order = entry[1] == "order"
+		input:SetVisible(not order)
+		stock:SetVisible(order)
+		stock:SetValue("Выберите товар")
 		input:SetText("")
 		input:SetEnabled(entry[3] ~= nil)
 		input:SetPlaceholderText(entry[3] or "Достаточно нажать «Выполнить»")
-		submit:SetEnabled(true)
+		submit:SetEnabled(not order)
 	end
 	submit.DoClick = function()
 		if selected then
 			submit:SetEnabled(false)
-			send(data.id, selected[1], input:GetValue():utf8sub(1, city.config.maxInput / 2))
+			send(data.id, selected[1], product or input:GetValue():utf8sub(1, city.config.maxInput / 2))
 			local button = submit
 			timer.Simple(1, function() if IsValid(button) then button:SetEnabled(true) end end)
 		end

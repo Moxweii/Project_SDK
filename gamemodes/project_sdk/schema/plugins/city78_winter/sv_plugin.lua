@@ -180,7 +180,7 @@ function PLUGIN:Think()
 	stateAt = now + 3
 	if #Schema.wagtailWinter > 0 then
 		-- Метель меняется каждые шесть реальных минут; карты видят одинаковый прогноз.
-		local index = (math.floor(os.time() / 360) % #Schema.wagtailWinter) + 1
+		local index = Schema:GetWinterWeatherIndex(os.time())
 		if index ~= weather then weather = index SetGlobalInt("wagtailWinterForecast", weather) end
 	end
 	updateHeat(now)

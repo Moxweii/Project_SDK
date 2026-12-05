@@ -1,4 +1,5 @@
 -- Состояние из одного расписания используется погодой, меню и температурой тела.
+Schema.wagtailForecastPeriod = 360
 Schema.wagtailWinter = {
 	{"Пурга", -29, "Укройтесь под крышей. Открытые участки быстро заметает.", "snow", 0.84, 1000, 0.66, false, "storm"},
 	{"Буран", -36, "На ветру опасно задерживаться. Держите котельную в работе.", "snow", 1.00, 640, 0.89, false, "storm"},
@@ -6,6 +7,10 @@ Schema.wagtailWinter = {
 	{"Низовая метель", -21, "Снег стелется вдоль земли. У входов снова растут сугробы.", "snow", 0.70, 1800, 0.79, true, "storm"},
 	{"Позёмка", -17, "Слабый перенос снега. Самое время расчистить проходы.", "snow", 0.36, 2400, 0.35, true, "frost"}
 }
+
+function Schema:GetWinterWeatherIndex(timestamp)
+	return math.floor(timestamp / self.wagtailForecastPeriod) % #self.wagtailWinter + 1
+end
 
 function Schema:GetLocalForecast(date)
 	if GetGlobalBool and GetGlobalBool("wagtailWhiteWall", false) then return self.wagtailWinter[2] end
