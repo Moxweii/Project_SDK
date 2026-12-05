@@ -14,10 +14,12 @@ ix.util.Include("sv_coldwave.lua")
 ix.util.Include("sv_queues.lua")
 ix.util.Include("sv_services.lua")
 ix.util.Include("sv_civic.lua")
+ix.util.Include("sv_archive.lua")
 ix.util.Include("sv_housing.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
 ix.util.Include("sv_offices.lua")
+ix.util.Include("cl_archive.lua")
 ix.util.Include("cl_panel.lua")
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
@@ -67,7 +69,7 @@ function PLUGIN:InitializedPlugins()
 		item.weight, item.price, item.noBusiness = def.weight or 0.2, def.price, def.price == nil
 		item.category = def.food and "scavProvisions" or "Городские службы"
 		if id == "wagtail_letter" or id == "wagtail_newspaper" or id == "wagtail_fieldnotes"
-			or id == "wagtail_civic_receipt" or id == "wagtail_housing_extract" then
+			or id == "wagtail_civic_receipt" or id == "wagtail_housing_extract" or id == "wagtail_pay_statement" then
 			function item:GetDescription() return self:GetData("letter", self.description) end
 		end
 		if def.food then

@@ -6,6 +6,22 @@ local sectors = {"centre", "civil", "sloboda", "joint", "industry"}
 local eventIDs = {"blizzard", "blackout", "brokenPipe", "epidemic", "foodShortage", "audit", "raid", "wreck", "festival", "storm", "fire", "cleanup"}
 
 local function activeEvent(id) return city.state.event and city.state.event.id == id end
+local function displayMode(now)
+	if activeEvent("blackout") then return 1 end
+	if activeEvent("raid") then return 2 end
+	if activeEvent("blizzard") or city.IsColdWave(now) then return 3 end
+	if not ix.date.current then return 0 end
+	local date = ix.date.Get()
+	local month, day = date:getmonth(), date:getday()
+	if month == 12 and day >= 30 or month == 1 and day <= 7 then return 4 end
+	return 0
+end
+
+local function syncDisplay(now)
+	local mode = displayMode(now)
+	if GetGlobalInt("wagtailCityVisual", 0) ~= mode then SetGlobalInt("wagtailCityVisual", mode) end
+end
+
 local function notify(text) for _, client in player.Iterator() do if client:GetCharacter() then client:Notify(text) end end end
 local function medical(character)
 	local scav = ix.plugin.Get("scavhud")
@@ -91,6 +107,7 @@ function city.StartEvent(id, area)
 	if id == "brokenPipe" then state.infrastructure.water = math.min(state.infrastructure.water, 10) end
 	if id == "foodShortage" then state.stock.food = math.floor(state.stock.food * 0.6) end
 	if id == "blizzard" then SetGlobalBool("wagtailWhiteWall", true) end
+	syncDisplay(city.Now())
 	city.Post(nil, event.name .. " · " .. cfg.districts[district].name, true)
 	city.Journal("Событие", event.name, district)
 	notify("Городская сводка · " .. event.name .. ".")
@@ -110,6 +127,7 @@ function city.EndEvent(reason)
 	end
 	state.event = nil
 	SetGlobalBool("wagtailWhiteWall", false)
+	syncDisplay(city.Now())
 	city.Journal("Событие", cfg.events[event.id].name .. " · " .. reason, event.district)
 end
 
@@ -535,6 +553,7 @@ function PLUGIN:Think()
 		if state.event and now >= state.event.untilTime then city.EndEvent("Истёк срок") end
 		SetGlobalBool("wagtailWhiteWall", activeEvent("blizzard") and true or false)
 		city.TickColdWave(now)
+		syncDisplay(now)
 		city.TickExploration(now)
 		city.TickQueues()
 		city.ProcessHousing(now)
@@ -629,16 +648,13 @@ city.Action("forage", "Собрать лесные запасы", nil, function(
 		return "Найдено · " .. ix.item.list[item].name
 	end, "Собираю припасы…")
 end)
-city.Action("tracks", "Осмотреть метки тропы", nil, function(client, char)
-	if city.Race(char) ~= "tailed" and not city.Inventory(char):HasItem("wagtail_compass") then return "Чтобы прочесть тропу, нужен компас или знакомство с метками Стаи." end
-	local found
-	for _, target in player.Iterator() do
-		if target ~= client and target:Alive() and client:GetPos():DistToSqr(target:GetPos()) <= (activeEvent("blizzard") and 170 or 340) ^ 2 then
-			found = target:GetVelocity():Length2D() > 25
-			if found then break end
-		end
+city.Action("tracks", "Прочесть следы на снегу", nil, function(client, char)
+	local inventory = city.Inventory(char)
+	if city.Race(char) ~= "tailed" and not (inventory and inventory:HasItem("wagtail_compass")) then
+		return "Для чтения следов понадобится компас или знакомство с метками Стаи."
 	end
-	return found and "Рядом слышны шаги. След ведёт вдоль тропы." or "Свежих следов поблизости нет."
+	local winter = ix.wagtailWinter
+	return winter and winter.ReadTracks and winter.ReadTracks(client, char) or "Следы сейчас недоступны."
 end)
 city.Action("fish", "Порыбачить", nil, function(client, char)
 	local person, day = city.Person(char), city.Day()

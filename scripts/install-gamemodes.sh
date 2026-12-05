@@ -21,7 +21,9 @@ interface_vignette="$repo_root/materials/project_sdk/ui/vignette.png"
 interface_destination="$1/garrysmod/materials/project_sdk/ui"
 weather_source="$repo_root/materials/project_sdk/weather"
 weather_materials=("$weather_source/drift_snow.vmt" "$weather_source/drift_snow.vtf"
-    "$weather_source/vapor.vmt" "$weather_source/vapor.vtf" "$weather_source/frost.png")
+    "$weather_source/vapor.vmt" "$weather_source/vapor.vtf" "$weather_source/frost.png"
+    "$weather_source/bootprint.vmt" "$weather_source/bootprint.vtf"
+    "$weather_source/tailgroove.vmt" "$weather_source/tailgroove.vtf")
 weather_destination="$1/garrysmod/materials/project_sdk/weather"
 fonts_source="$repo_root/resource/fonts"
 menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt"
@@ -69,9 +71,11 @@ for path in staff_roster/sh_catalog.lua \
     city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sh_food.lua city78_services/sv_core.lua \
     city78_services/sh_exploration.lua city78_services/sv_exploration.lua city78_services/sv_offices.lua \
     city78_services/sv_civic.lua city78_services/sv_housing.lua city78_services/sv_queues.lua city78_services/sv_coldwave.lua \
+    city78_services/sv_archive.lua city78_services/cl_archive.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua city78_winter/cl_weather.lua \
+    city78_winter/sh_tracks.lua city78_winter/sv_tracks.lua city78_winter/cl_tracks.lua \
     city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/$path" || ! -s "$schema_dir/schema/plugins/$path" ]]; then
         printf 'Плагин Project Wagtail неполный: %s.\n' "$path" >&2

@@ -35,6 +35,8 @@ function vec:DistToSqr(b) return (self.x - b.x) ^ 2 + (self.y - b.y) ^ 2 + (self
 function vec:Length2D() return (self.x ^ 2 + self.y ^ 2) ^ 0.5 end
 function SetGlobalBool(key, value) globals[key] = value end
 function GetGlobalBool(key, default) if globals[key] == nil then return default else return globals[key] end end
+function SetGlobalInt(key, value) globals[key] = value end
+function GetGlobalInt(key, default) return globals[key] or default end
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
 local forecastRoll = 76
 function util.SharedRandom(name) return name == "WagtailForecastLikelihood" and forecastRoll or 1 end
@@ -62,7 +64,7 @@ local medicine = {
 	provisions = {}
 }
 ix = {
-	util = {Include = function(file) if file ~= "cl_panel.lua" then dofile(root .. file) end end},
+	util = {Include = function(file) if not file:match("^cl_") then dofile(root .. file) end end},
 	date = {Get = function()
 		return {stamp = dateTime, spanseconds = function(self) return self.stamp end,
 			addseconds = function(self, offset) self.stamp = self.stamp + offset return self end}
@@ -230,11 +232,32 @@ for _ = 1, 2 do
 	shift(worker, tailed, "", session)
 end
 assert(city.Person(tailed).pendingWages > 0 and city.Ledger(tailed).loyalty == 0.5)
+local archivedShift = city.Person(tailed).payroll[1]
+local workView = payloads[worker].id
+local livePay = request(worker, workView, "payrollOpen", "").archive
+assert(livePay.week == tostring(archivedShift.week) and livePay.status == "Текущая неделя")
+assert(#livePay.lines >= 5 and not livePay.canPrint and not livePay.canDispute)
 city.actions.wage.run(worker, tailed)
 assert(city.Person(tailed).bank == 0)
 dateTime = dateTime + city.config.week
 city.actions.wage.run(worker, tailed)
 assert(city.Person(tailed).bank > 0 and city.Person(tailed).pendingWages == 0)
+local closedPay = request(worker, workView, "payrollOpen", "").archive
+assert(closedPay.canPrint and closedPay.canDispute and closedPay.payout.paid == ix.currency.Get(city.Person(tailed).bank))
+otherInv.full = true
+assert(request(worker, workView, "payrollPrint", "").archive.canPrint)
+otherInv.full = false
+assert(request(worker, workView, "payrollPrint", "").archive.printed)
+request(worker, workView, "payrollPrint", "")
+assert(otherInv.acquired.wagtail_pay_statement == 1)
+request(worker, workView, "payrollOpen", "99999999")
+request(worker, workView, "payrollDispute", "Чужая неделя")
+assert(#city.state.applications == 0)
+request(worker, workView, "payrollOpen", "")
+request(worker, workView, "payrollDispute", "Прошу сверить подоходное удержание")
+assert(city.state.applications[1].owner == tailed:GetID() and city.state.applications[1].department == "gik")
+assert(city.state.applications[1].kind == "payroll")
+table.remove(city.state.applications, 1)
 tailed.chip = "damaged"
 assert(not city.Chip(tailed) and not city.Order(tailed, {scav_bread = 1}))
 
@@ -258,7 +281,8 @@ assert(city.state.budget == priorBudget and city.state.event.id == "brokenPipe")
 repair.run(worker, tailed, "", session)
 currentTime = currentTime + 21
 plugin:Think()
-assert(not city.Busy(worker) and city.state.infrastructure.water >= 88 and next(otherInv.items) == nil)
+assert(not city.Busy(worker) and city.state.infrastructure.water >= 88)
+assert(not otherInv:HasItem("wagtail_wire") and not otherInv:HasItem("wagtail_scrap") and otherInv:HasItem("wagtail_pay_statement"))
 local payload = {data = {wagtailCity = {bank = 50}, other = true}}
 plugin:FilterCharacterSyncData(char, payload)
 assert(payload.data.wagtailCity == nil and payload.data.other)
@@ -753,4 +777,31 @@ assert(city.state.coldWave.starts == dateTime + 3600 and not Schema:IsColdWave()
 city.CancelColdWave()
 assert(not city.state.coldWave.starts and not Schema:IsColdWave())
 
-print("Городские службы: ведомства, касса, жилфонд, очереди и календарь морозов — OK")
+-- Личные заметки идут только тому персонажу, который открыл свой архив.
+local memo = "Видел свет у проходной.\nНайду дежурного завтра."
+city.PersonLog(thirdChar, "Получен пропуск")
+third.pos = civicTerminal:GetPos()
+city.OpenStation(third, civicTerminal)
+local archiveVisit = payloads[third].id
+assert(not payloads[third].archive)
+local diary = request(third, archiveVisit, "diaryWrite", memo).archive
+assert(diary.filter == "personal" and #diary.items == 1 and diary.items[1].text == memo)
+diary = request(third, archiveVisit, "diaryOpen", "service 99").archive
+assert(diary.page == diary.pages and diary.items[1].text == "Получен пропуск")
+local other = request(first, archiveVisit, "diaryOpen", "")
+assert(not other or not other.archive)
+request(first, 0)
+local reader = request(first, payloads[first].id, "diaryOpen", "personal 1")
+assert(#reader.archive.items == 0)
+local syncData = {data = {wagtailCity = city.Person(thirdChar), visible = true}}
+plugin:FilterCharacterSyncData(third, syncData)
+assert(not syncData.data.wagtailCity and syncData.data.visible)
+assert(city.StartEvent("blackout", "centre") and globals.wagtailCityVisual == 1)
+city.EndEvent("Проверка")
+assert(globals.wagtailCityVisual == 0)
+assert(city.StartEvent("raid", "centre") and globals.wagtailCityVisual == 2)
+city.EndEvent("Проверка")
+assert(city.StartEvent("blizzard", "centre") and globals.wagtailCityVisual == 3)
+city.EndEvent("Проверка")
+
+print("Городские службы: жилфонд, очереди, мороз, личный дневник и расчётные листы — OK")

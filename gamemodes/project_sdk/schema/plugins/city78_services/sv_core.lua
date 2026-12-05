@@ -223,7 +223,7 @@ function city.Action(id, title, prompt, func, check)
 	city.actions[id] = {title = title, prompt = prompt, run = func, check = check}
 end
 
-local summaryActions = {"dossier", "read", "municipal"}
+local summaryActions = {"dossier", "diaryOpen", "diaryWrite", "payrollOpen", "tracks", "read", "municipal"}
 local function actionList(session)
 	if session.office then return session.office.actions end
 	return session.station and cfg.stations[session.station].actions or summaryActions
@@ -271,6 +271,7 @@ local function description(client, session, notice)
 		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
 		choices = (station == "civic" or station == "dorm") and city.CivicChoices(),
 		civic = station == "civic",
+		archive = city.ArchiveSnapshot(char, session),
 		cards = station == "civic" and city.CivicCards(char),
 		queue = queue,
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
@@ -387,6 +388,7 @@ end
 function PLUGIN:OnUnload()
 	stopping = true
 	SetGlobalBool("wagtailColdWave", false)
+	SetGlobalInt("wagtailCityVisual", 0)
 	timer.Remove(nextSave)
 	if city.ClearFinds then city.ClearFinds() end
 	for entity in pairs(stations) do if IsValid(entity) then entity:Remove() end end
@@ -412,8 +414,12 @@ function PLUGIN:PlayerLoadedCharacter(client, character)
 	end
 end
 
+function PLUGIN:OnCharacterCreated(_, character)
+	city.PersonLog(character, "Заведено личное дело №" .. character:GetID())
+end
+
 net.Receive(city.action, function(length, client)
-	if length < 32 or length > (cfg.maxInput + 40) * 8 or CurTime() < (client.wagtailCityNext or 0) then return end
+	if length < 32 or length > (cfg.archive.noteBytes + 40) * 8 or CurTime() < (client.wagtailCityNext or 0) then return end
 	client.wagtailCityNext = CurTime() + 0.35
 	local id = net.ReadUInt(32)
 	local char = city.Actor(client)
@@ -425,7 +431,10 @@ net.Receive(city.action, function(length, client)
 	if session.station and not near(client, session.entity) then sessions[client] = nil return end
 	if session.access and not session.access(client, char) then sessions[client] = nil return end
 	local name, value = net.ReadString(), net.ReadString()
-	if #name > 30 or #value > cfg.maxInput or value:find("[%z\1-\31]") then return end
+	local diary = name == "diaryWrite"
+	local limit = diary and cfg.archive.noteBytes or cfg.maxInput
+	local controls = diary and "[%z\1-\9\11-\31]" or "[%z\1-\31]"
+	if #name > 30 or #value > limit or value:find(controls) then return end
 	local def = city.actions[name]
 	local list = actionList(session)
 	local found = false
@@ -433,8 +442,9 @@ net.Receive(city.action, function(length, client)
 	if not found or not def or not allowed(client, char, session.station, def)
 		or session.office and not city.OfficeCanAct(char, session.office, name) then return end
 	session.nextCall = CurTime() + 0.45
-	session.expires = CurTime() + city.StationSessionTime(session.station)
+	if not city.ArchiveActions[name] then session.archive = nil end
 	local result = def.run(client, char, string.Trim(value), session)
+	session.expires = CurTime() + (session.archive and cfg.archive.session or city.StationSessionTime(session.station))
 	description(client, session, result)
 end)
 

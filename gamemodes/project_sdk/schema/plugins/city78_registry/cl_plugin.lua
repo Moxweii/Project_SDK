@@ -1,5 +1,6 @@
 local registry = ix.cityRegistry
-local theme = ix.wagtailServiceUI.color
+local ui = ix.wagtailServiceUI
+local theme = ui.color
 local state = registry.states
 local session, closing, previousView, renderedView, dismissed, panel
 local click
@@ -232,14 +233,20 @@ local function drawLog(data, accent, mx, my)
 	label(data.tab == "signal" and data.tally or ("Записей · " .. #rows), 164, 315, muted, smallFont)
 end
 
-local function idle(accent)
+local function idle(accent, mode)
 	rect(23, 76, width - 46, height - 122, glass)
-	label("ТЕРМИНАЛ ГОТОВ", width / 2, 159, text, titleFont, TEXT_ALIGN_CENTER)
+	if mode then
+		ui.CityMotif(mode, width / 2, 128, 27)
+		label(mode.label, width / 2, 170, mode.color, titleFont, TEXT_ALIGN_CENTER)
+	else
+		label("ТЕРМИНАЛ ГОТОВ", width / 2, 159, text, titleFont, TEXT_ALIGN_CENTER)
+	end
 	label("[E] ОТКРЫТЬ", width / 2, 217, accent, bodyFont, TEXT_ALIGN_CENTER)
 end
 
 local function paintTerminal(conf, data, mx, my)
-	local accent = conf.color
+	local mode = ui.CityMode()
+	local accent = mode and mode.color or conf.color
 	cut(0, 0, width, height, 12, paper, true)
 	cut(0, 0, width, height, 12, accent, false)
 	rect(7, 9, width - 14, 43, glass)
@@ -249,7 +256,7 @@ local function paintTerminal(conf, data, mx, my)
 	rect(20, 53, width - 40, 1, accent)
 	label(conf.name .. " / " .. conf.caption, 20, 31, text, titleFont)
 	if not data then
-		idle(accent)
+		idle(accent, mode)
 	else
 		rect(550, 16, 30, 26, inside(mx, my, 550, 16, 30, 26) and alert or rowBg)
 		label("×", 565, 28, text, bodyFont, TEXT_ALIGN_CENTER)
@@ -259,6 +266,7 @@ local function paintTerminal(conf, data, mx, my)
 			drawAccess(data)
 		end
 		label("E / Esc · закрыть", 23, 345, muted, smallFont)
+		if mode then label(mode.label, width - 23, 345, accent, smallFont, TEXT_ALIGN_RIGHT) end
 	end
 	if ix.option.Get("scavhudEffects", true) then
 		for y = 10, height - 10, 5 do rect(9, y, width - 18, 1, scan) end

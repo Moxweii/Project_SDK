@@ -6,6 +6,7 @@ local noop = function() end
 local callbacks, packet, sent, drawn, audio = {}, {}, {}, {}, {}
 local time, clicker, pressed = 0, false, false
 local x, y = 0, 0
+local visualMode = 0
 local popup
 local function read() return table.remove(packet, 1) end
 function IsValid(value) return value and not value.invalid end
@@ -13,6 +14,7 @@ function Color(r,g,b,a) return {r=r,g=g,b=b,a=a or 255} end
 function Material() return {IsError=function() return false end} end
 function ScrW() return 1280 end
 function ScrH() return 720 end
+function GetGlobalInt() return visualMode end
 function Matrix() return {Identity=noop, SetTranslation=noop, SetScale=noop} end
 vgui = {Create = function(kind)
 	assert(kind == "DPanel")
@@ -53,7 +55,7 @@ net={Receive=function(channel,fn) callbacks[channel]=fn end,ReadUInt=read,ReadEn
 ix={util={Include=function(name) if name~="sv_plugin.lua" then dofile(root..name) end end},option={Get=function(_,default) return default end},gui={}, faction={Get=function() return {name="Галактический Союз"} end}}
 input={LookupBinding=function() return "e" end,GetKeyCode=function() return 5 end,IsButtonDown=function() return pressed end,IsKeyDown=function() return false end}
 util={IntersectRayWithPlane=function() return {} end, TraceLine=function() return {Hit=false} end}
-surface={CreateFont=noop,SetDrawColor=noop,DrawRect=noop,DrawLine=noop,DrawPoly=noop,SetMaterial=noop,DrawTexturedRect=noop,
+surface={CreateFont=noop,SetDrawColor=noop,DrawRect=noop,DrawOutlinedRect=noop,DrawLine=noop,DrawPoly=noop,SetMaterial=noop,DrawTexturedRect=noop,
 	GetAlphaMultiplier=function() return 1 end,SetAlphaMultiplier=noop,PlaySound=function(path) audio[#audio+1]=path end}
 draw={NoTexture=noop,SimpleText=function(value) assert(type(value)=="string"); drawn[value]=true end}
 cam={Start3D2D=noop,End3D2D=noop,PushModelMatrix=noop,PopModelMatrix=noop}
@@ -117,6 +119,12 @@ assert(drawn["СИГНАЛЫ"] and drawn["Вне карты"] and drawn["Пос�
 click(156,80)
 popup:Paint(1280,720)
 assert(drawn["ОЛ"] and drawn["26"])
+for mode, title in ipairs({"ПЕРЕБОЙ СЕТИ", "КРАСНАЯ ТРЕВОГА", "СНЕЖНОЕ ПРЕДУПРЕЖДЕНИЕ", "ПРАЗДНИЧНЫЙ ЭФИР"}) do
+	visualMode = mode
+	popup:Paint(1280,720)
+	assert(drawn[title])
+end
+visualMode = 0
 click(510,80)
 assert(drawn["СЛУЖБА ›"] and sent[#sent][1] == registry.service and sent[#sent][2] == 21)
 pressed=true

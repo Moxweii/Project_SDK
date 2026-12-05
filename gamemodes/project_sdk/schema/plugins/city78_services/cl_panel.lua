@@ -5,6 +5,7 @@ local sections = {
 	{"Очередь", "ticketTake ticketStatus ticketCancel ticketExchange queue receive"},
 	{"Платежи", "civicTax civicTaxPart civicDebt civicDebtPart civicReceipt bank withdraw sendMoney wage"},
 	{"Жильё и документы", "civicHousing room rent civicCertificate permit"},
+	{"Личный архив", "diaryOpen payrollOpen"},
 	{"Приёмная", "apply appeal dossier civicGuide civicGuideStep resolve fine amnesty"},
 	{"Снабжение", "order claim ration fuel deliver utill store retrieve buyVoucher voucherMeal trade"},
 	{"Здоровье и быт", "wash dorm prescribe ward drawWater boil cook feast"},
@@ -17,6 +18,8 @@ for index, section in ipairs(sections) do
 	for id in section[2]:gmatch("%S+") do actionSection[id] = index end
 end
 sections[#sections + 1] = {"Управление"}
+local archiveViews = {diaryOpen = "diary", payrollOpen = "payroll"}
+local archiveCommands = {diaryWrite = true, payrollPrint = true, payrollDispute = true}
 
 local function send(id, action, input)
 	net.Start(city.action)
@@ -166,13 +169,14 @@ local function show(data)
 	if dismissed == data.id then return end
 	if not IsValid(window) or window.session ~= data.id then
 		if IsValid(window) then window:Remove() end
-		window = ui.Frame(data.title, 1020, 680)
+		window = ui.Frame(data.title, 1020, 680, true)
 		window.session = data.id
 		window.OnClose = function() dismissed = data.id end
 		window.body = window:Add("DPanel")
 		window.body:Dock(FILL)
 		window.body.Paint = nil
 	end
+	window.archivePending = 0
 	local oldNav = window.nav
 	local offset = IsValid(oldNav) and oldNav:GetVBar():GetScroll() or 0
 	local body = window.body
@@ -196,9 +200,24 @@ local function show(data)
 	detail:Dock(FILL)
 	local entries, buttons = {}, {}
 	for _, entry in ipairs(data.actions or {}) do
-		local index = actionSection[entry[1]] or #sections
-		if not entries[index] then entries[index] = {} end
-		entries[index][#entries[index] + 1] = entry
+		if not archiveCommands[entry[1]] then
+			local index = actionSection[entry[1]] or #sections
+			if not entries[index] then entries[index] = {} end
+			entries[index][#entries[index] + 1] = entry
+		end
+	end
+
+	local function sendArchive(action, value, control)
+		if RealTime() < window.archivePending then
+			if IsValid(control) then control:SetEnabled(true) end
+			return
+		end
+		window.archivePending = RealTime() + 1.6
+		if IsValid(control) then
+			control:SetEnabled(false)
+			timer.Simple(2, function() if IsValid(control) then control:SetEnabled(true) end end)
+		end
+		send(data.id, action, value)
 	end
 
 	local function selectEntry(entry, retainNotice)
@@ -207,6 +226,20 @@ local function show(data)
 		window.active = entry and entry[1] or "overview"
 		for id, button in pairs(buttons) do button.wagtailActive = id == window.active end
 		caption(detail, data.district .. "  /  " .. data.date, font.small, c.muted, 3)
+		local archive = archiveViews[window.active]
+		if archive then
+			caption(detail, entry[2], font.title, c.text, 12)
+			if retainNotice and data.notice then notice(detail, data.notice) end
+			if data.archive and data.archive.view == archive then
+				city.DrawArchive(detail, data.archive, sendArchive)
+			else
+				local open = ui.Button(detail:Add("DButton"), "Загрузить страницу", "primary")
+				open:Dock(TOP)
+				open:SetTall(scale(40))
+				open.DoClick = function() sendArchive(entry[1], "", open) end
+			end
+			return
+		end
 		caption(detail, data.civic and "Касса и регистрация" or "Сведения учреждения", font.title, c.text, 12)
 		if data.cards then cards(detail, data.cards) end
 		if data.queue then showQueue(detail, data.queue) end
@@ -236,7 +269,12 @@ local function show(data)
 		button:SetWrap(true)
 		button:SetTooltip(title)
 		buttons[entry and entry[1] or "overview"] = button
-		button.DoClick = function() selectEntry(entry, false) end
+		button.DoClick = function()
+			selectEntry(entry, false)
+			if entry and archiveViews[entry[1]] and (not data.archive or data.archive.view ~= archiveViews[entry[1]]) then
+				sendArchive(entry[1], "")
+			end
+		end
 		if entry and window.active == entry[1] then selected = entry end
 	end
 	navButton("Сводка")

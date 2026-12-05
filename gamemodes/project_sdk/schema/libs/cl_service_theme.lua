@@ -14,6 +14,16 @@ ix.wagtailServiceUI = ui
 local c, font = ui.color, ui.font
 local glass = Material("project_sdk/ui/vignette.png", "smooth")
 local mono = file.Exists("resource/fonts/IBMPlexMono-Medium.ttf", "GAME") and "IBM Plex Mono Medium" or "Lucida Console"
+local cityModes = {
+	{color = Color(188, 195, 199), label = "ПЕРЕБОЙ СЕТИ", pattern = "reserve"},
+	{color = Color(241, 150, 143), label = "КРАСНАЯ ТРЕВОГА", pattern = "alert"},
+	{color = Color(163, 205, 230), label = "СНЕЖНОЕ ПРЕДУПРЕЖДЕНИЕ", pattern = "snow"},
+	{color = Color(219, 201, 140), label = "ПРАЗДНИЧНЫЙ ЭФИР", pattern = "holiday"}
+}
+
+function ui.CityMode()
+	return GetGlobalInt and cityModes[GetGlobalInt("wagtailCityVisual", 0)]
+end
 
 function ui.Scale(value)
 	return math.Round(value * math.Clamp(ScrH() / 1080, 0.83, 1.33))
@@ -38,6 +48,33 @@ function ui.Box(w, h, color, outline)
 	ui.Rect(0, 0, w, h, color)
 	surface.SetDrawColor(outline or c.line)
 	surface.DrawOutlinedRect(0, 0, w, h)
+end
+
+function ui.CityMotif(mode, x, y, size)
+	surface.SetDrawColor(mode.color)
+	local s = size / 2
+	if mode.pattern == "snow" then
+		surface.DrawLine(x - s, y, x + s, y)
+		surface.DrawLine(x - s * 0.55, y - s, x + s * 0.55, y + s)
+		surface.DrawLine(x - s * 0.55, y + s, x + s * 0.55, y - s)
+	elseif mode.pattern == "holiday" then
+		for i = 1, 3 do
+			local base = y + s * (i * 0.55 - 0.85)
+			surface.DrawLine(x, base - s * 0.69, x - s * i / 3, base)
+			surface.DrawLine(x, base - s * 0.69, x + s * i / 3, base)
+			surface.DrawLine(x - s * i / 3, base, x + s * i / 3, base)
+		end
+		surface.DrawLine(x, y + s * 0.8, x, y + s)
+	elseif mode.pattern == "alert" then
+		surface.DrawLine(x, y - s, x + s, y + s)
+		surface.DrawLine(x, y - s, x - s, y + s)
+		surface.DrawLine(x - s, y + s, x + s, y + s)
+		surface.DrawLine(x, y - s * 0.2, x, y + s * 0.34)
+		surface.DrawRect(x, y + s * 0.54, 1, 2)
+	else
+		surface.DrawOutlinedRect(x - s, y - s * 0.59, size, size * 0.65)
+		surface.DrawLine(x - s * 0.56, y + s * 0.72, x + s * 0.56, y - s * 0.72)
+	end
 end
 
 function ui.Label(parent, value, face, color)
@@ -126,7 +163,7 @@ function ui.Scroll(scroll)
 	return scroll
 end
 
-function ui.Frame(title, width, height)
+function ui.Frame(title, width, height, cityWindow)
 	local frame = vgui.Create("DFrame")
 	frame:SetTitle("")
 	frame:ShowCloseButton(false)
@@ -139,9 +176,14 @@ function ui.Frame(title, width, height)
 		surface.SetDrawColor(c.paper)
 		surface.DrawTexturedRect(1, 1, w - 2, h - 2)
 		ui.Rect(1, 1, w - 2, ui.Scale(48), c.panel)
-		ui.Rect(1, 1, ui.Scale(76), 2, c.accent)
-		ui.Rect(1, ui.Scale(49), w - 2, 1, c.line)
+		local mode = cityWindow and ui.CityMode()
+		ui.Rect(1, 1, ui.Scale(76), 2, mode and mode.color or c.accent)
+		ui.Rect(1, ui.Scale(49), w - 2, 1, mode and mode.color or c.line)
 		draw.SimpleText(title, font.strong, ui.Scale(18), ui.Scale(25), c.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+		if mode then
+			ui.CityMotif(mode, w - ui.Scale(60), ui.Scale(25), ui.Scale(16))
+			draw.SimpleText(mode.label, font.small, w - ui.Scale(76), ui.Scale(25), mode.color, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+		end
 	end
 	local close = ui.Button(frame:Add("DButton"), "×")
 	close:SetTextInset(0, 0)

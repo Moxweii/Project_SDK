@@ -14,6 +14,7 @@ city.config = {
 	minute = 60, day = 86400, week = 604800, orderDelay = 86400, ticketDelay = 55,
 	serviceQueues = {stations = {"warehouse", "bath", "desk"}, life = 900, call = 65, estimate = 35, exchange = 45},
 	coldWave = {first = 6, interval = 35, warning = 1, duration = 7, unrest = 2, fuelPrice = 1.5},
+	archive = {session = 240, noteBytes = 560, noteLines = 6, notes = 64, pageSize = 6, payrollWeeks = 12, reviewDays = 30},
 	shiftSeconds = 1800, shiftSteps = 3, incomeTax = 12, bioTax = 5, rent = 10,
 	dailyLoyalty = 10, dailyOrders = 3, accountLimit = 100, accountFee = 0,
 	initialBudget = 600, sleeps = {bed = 100, dorm = 70, floor = 40},
@@ -60,7 +61,8 @@ city.config = {
 		desk = station("Приёмная НКТ", screen, 0, {-2739, 1640}, {"civicGuideStep", "apply", "appeal", "permit", "dossier", "read", "resolve", "publish", "fine", "amnesty"}),
 		civic = station("Гражданский терминал", screen, 0, {-2690, 1870},
 			{"civicTax", "civicTaxPart", "civicDebt", "civicDebtPart", "civicReceipt",
-			"civicHousing", "room", "rent", "civicCertificate", "permit", "civicGuide", "appeal", "dossier"}),
+			"civicHousing", "room", "rent", "civicCertificate", "permit", "civicGuide", "appeal", "dossier",
+			"diaryOpen", "diaryWrite", "payrollOpen", "payrollPrint", "payrollDispute"}),
 		warehouse = station("Распределитель ОРС", cabinet, 0, {-1808, 3206}, {"civicGuideStep", "claim", "ration", "fuel", "deliver", "utill", "store", "retrieve", "buyVoucher", "voucherMeal"}),
 		clothes = station("Универмаг", cabinet, 0, {-4054, 1150}, {"order", "repairwear"}, {utility = true}),
 		food = station("Совхозмаг", cabinet, 0, {-3266, 813}, {"order", "claim"}, {food = true, fuel = true}),
@@ -68,7 +70,8 @@ city.config = {
 		bath = station("Городская баня", cabinet, 0, {-4390, 1112}, {"wash"}),
 		dorm = station("Общежитие Слободы", "models/props_c17/furniturebed001a.mdl", 0, {-4671, 773}, {"dorm", "room", "rent", "store", "retrieve"}),
 		cellar = station("Холодный погреб", crate, 0, {-4554, 773}, {"store", "retrieve"}),
-		work = station("Табельная смен", screen, 0, {-1436, 3220}, {"civicGuideStep", "shift", "wage", "task", "contract"}),
+		work = station("Табельная смен", screen, 0, {-1436, 3220},
+			{"civicGuideStep", "shift", "wage", "payrollOpen", "payrollPrint", "payrollDispute", "task", "contract"}),
 		kitchen = station("Общая кухня", "models/props_c17/furniturestove001a.mdl", 0, {-5486, 1696}, {"cook", "boil", "feast"}),
 		tap = station("Водоразборная колонка", "models/props_canal/mattpipe.mdl", 0, {-4314, 780}, {"drawWater"}),
 		power = station("Подстанция ГПХ", "models/props_lab/powerbox02d.mdl", 0, {4014, 1052}, {"power", "repairpower", "priority"}),
@@ -106,7 +109,8 @@ city.config = {
 		wagtail_bath_voucher = {name = "Талон в баню", model = "models/props_c17/paper01.mdl", weight = 0.01},
 		wagtail_meal_voucher = {name = "Талон на обед", model = "models/props_c17/paper01.mdl", weight = 0.01},
 		wagtail_civic_receipt = {name = "Квитанция городской кассы", model = "models/props_c17/paper01.mdl", weight = 0.01},
-		wagtail_housing_extract = {name = "Выписка о регистрации жилья", model = "models/props_c17/paper01.mdl", weight = 0.02}
+		wagtail_housing_extract = {name = "Выписка о регистрации жилья", model = "models/props_c17/paper01.mdl", weight = 0.02},
+		wagtail_pay_statement = {name = "Расчётный лист", model = "models/props_c17/paper01.mdl", weight = 0.02}
 	},
 	catalog = {
 		{ "scav_ration_city", "food", 26 }, { "scav_ration_worker", "food", 38 }, { "scav_ration_forest", "food", 27 },

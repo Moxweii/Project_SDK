@@ -278,7 +278,8 @@ city.Action("shift", "Табель · начать или продолжить �
 		city.SavePerson(char, data)
 		return "Принята отметка " .. shift.stage .. " из " .. cfg.shiftSteps .. "."
 	end
-	local gross = city.RoundMoney((cfg.rates[shift.department] or 40) * (1 + 0.05 * city.Level(char)) * (data.fatigue > 80 and 0.8 or 1))
+	local base = cfg.rates[shift.department] or 40
+	local gross = city.RoundMoney(base * (1 + 0.05 * city.Level(char)) * (data.fatigue > 80 and 0.8 or 1))
 	local incomeTax = city.RoundMoney(gross * cfg.incomeTax / 100)
 	local bioTax = city.Race(char) == "tailed" and city.RoundMoney(gross * cfg.bioTax / 100) or 0
 	local tax = city.RoundMoney(incomeTax + bioTax)
@@ -293,6 +294,7 @@ city.Action("shift", "Табель · начать или продолжить �
 	data.finishWeek, data.shift = week, nil
 	city.Budget(tax)
 	city.RecordWithholding(data, gross, incomeTax, bioTax)
+	city.RecordPayroll(data, week, shift.department, base, gross, incomeTax, bioTax)
 	city.state.weekStats[shift.department] = (city.state.weekStats[shift.department] or 0) + 1
 	local ledger = city.Ledger(char)
 	ledger.shifts = (ledger.shifts or 0) + 1
@@ -315,6 +317,7 @@ city.Action("wage", "Получить начисления", nil, function(_, ch
 	local netPay = city.RoundMoney(accrued - debt)
 	if city.state.budget < netPay then return "В бюджете недостаточно денег для выплаты." end
 	data.bank, data.debt, data.availableWages = city.RoundMoney((data.bank or 0) + netPay), city.RoundMoney((data.debt or 0) - debt), 0
+	city.RecordPayrollPayout(data, accrued, debt, netPay)
 	city.Budget(-netPay)
 	city.PersonLog(char, "Оплата смен · зачислено " .. netPay .. ", погашено долга " .. debt)
 	city.Changed()
@@ -391,7 +394,8 @@ city.Action("amnesty", "Утвердить амнистию", "ID персона
 	return "Амнистия внесена в журнал."
 end, departments("gik", "kvd"))
 
-local requests = {housing = "nkt", permit = "nkt", appeal = "kpgb", complaint = "kpgb", supply = "ors", treatment = "nkz", transfer = "gik"}
+local requests = {housing = "nkt", permit = "nkt", appeal = "kpgb", complaint = "kpgb", supply = "ors", treatment = "nkz",
+	transfer = "gik", payroll = "gik"}
 local function apply(char, kind, message, housing, session)
 	local state = city.state
 	if not requests[kind] or #message < 4 then return "Укажите тип заявки и описание." end
@@ -422,6 +426,7 @@ city.SubmitApplication = apply
 city.Action("apply", "Подать заявку", "Тип housing / permit / complaint / supply / treatment / transfer, затем текст", function(_, char, value, session)
 	local kind, detail = value:match("^(%w+)%s+(.+)$")
 	if kind == "housing" then return city.HousingRequest(char, "flat", detail, session) end
+	if kind == "payroll" then return "Откройте расчётный лист нужной недели и нажмите «Оспорить начисление»." end
 	return kind and apply(char, kind, detail, nil, session) or "Укажите тип заявки и описание."
 end)
 city.Action("appeal", "Подать апелляцию", "Опишите взыскание и основание для пересмотра", function(_, char, value, session)

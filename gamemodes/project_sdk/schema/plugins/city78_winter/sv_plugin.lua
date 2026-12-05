@@ -9,6 +9,7 @@ local function openToWeather(pos, filter)
 	local trace = util.TraceLine({start = pos, endpos = pos + up, filter = filter, mask = MASK_SOLID_BRUSHONLY})
 	return trace.HitSky == true or not trace.Hit
 end
+winter.OpenToWeather = openToWeather
 
 local function saveSoon()
 	if not loading and not unloading then timer.Create("wagtailWinterSave", 0.7, 1, function() plugin:SaveData() end) end
@@ -332,6 +333,7 @@ end
 
 function PLUGIN:OnUnload()
 	unloading = true
+	if winter.StopTracks then winter.StopTracks() end
 	self.wagtailMapLampsPlaced = nil
 	timer.Remove("wagtailWinterSave")
 	for client in pairs(jobs) do stop(client) end

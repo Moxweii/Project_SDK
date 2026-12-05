@@ -94,9 +94,12 @@ for _, definition in ipairs(winter.definitions) do
 	scripted_ents.Register(ent, definition.class)
 end
 
+ix.util.Include("sh_tracks.lua")
 ix.util.Include("sv_plugin.lua")
+ix.util.Include("sv_tracks.lua")
 ix.util.Include("cl_weather.lua")
 ix.util.Include("cl_plugin.lua")
+ix.util.Include("cl_tracks.lua")
 
 if SERVER then
 	resource.AddFile("materials/project_sdk/weather/drift_snow.vmt")
@@ -104,6 +107,10 @@ if SERVER then
 	resource.AddFile("materials/project_sdk/weather/frost.png")
 	resource.AddFile("materials/project_sdk/weather/vapor.vmt")
 	resource.AddFile("materials/project_sdk/weather/vapor.vtf")
+	for _, name in ipairs({"bootprint", "tailgroove"}) do
+		resource.AddFile("materials/project_sdk/weather/" .. name .. ".vmt")
+		resource.AddFile("materials/project_sdk/weather/" .. name .. ".vtf")
+	end
 end
 
 function PLUGIN:InitializedPlugins()
@@ -119,5 +126,16 @@ function PLUGIN:InitializedPlugins()
 		item.name, item.description, item.model, item.price, item.weight = unpack(data)
 		if not util.IsValidModel(item.model) then item.model = "models/props_lab/box01a.mdl" end
 		item.category = "Коммунальное хозяйство"
+		if id == "wagtail_shovel" then
+			item.functions.SweepTracks = {
+				name = "Замести следы",
+				icon = "icon16/arrow_refresh.png",
+				OnCanRun = function(instance) return IsValid(instance.player) and not IsValid(instance.entity) end,
+				OnRun = function(instance)
+					winter.SweepTracks(instance.player)
+					return false
+				end
+			}
+		end
 	end
 end
