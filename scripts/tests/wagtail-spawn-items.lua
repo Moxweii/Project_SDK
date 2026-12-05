@@ -119,7 +119,15 @@ function RunConsoleCommand(command, id) requests[#requests + 1] = {command, id} 
 function string.Trim(value) return value:match("^%s*(.-)%s*$") end
 string.utf8lower = string.lower
 SortedPairs = pairs
+Color = function(...) return {...} end
+Material = noop
+file = {Exists = function() return false end}
+surface = {CreateFont = noop}
+math.Round = math.Round or function(value) return math.floor(value + 0.5) end
+math.Clamp = math.Clamp or function(value, low, high) return math.min(math.max(value, low), high) end
+function ScrH() return 1080 end
 
+dofile(schema .. "libs/cl_service_theme.lua")
 dofile(schema .. "cl_spawnitems.lua")
 local ui = menu()
 local search, tree, scroll = ui.children[1], ui.children[3], ui.children[4]

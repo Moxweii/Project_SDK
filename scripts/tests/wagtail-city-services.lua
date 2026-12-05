@@ -665,4 +665,61 @@ request(guideClient, atWork, "civicGuideStep", "")
 request(guideClient, atWork, "civicGuideStep", "")
 assert(itinerary.done and city.Ledger(guideChar).loyalty == 1)
 
-print("Городские службы: вылазки, допуск, касса, квитанции, жилфонд и памятка «Первый день» — OK")
+-- Очередь в баню. Место нельзя обойти, а обмен требует запроса с обеих сторон.
+dateTime = allocationAt + 9 * 3600
+city.state.infrastructure.water = 100
+local first, firstChar = character(25, "human")
+local second, secondChar = character(26, "tailed")
+local third, thirdChar = character(27, "human")
+for _, visitor in ipairs({firstChar, secondChar, thirdChar}) do city.Person(visitor).hygiene = 40 end
+local publicBath = station("bath", first.pos)
+for _, client in ipairs({first, second, third}) do city.OpenStation(client, publicBath) end
+local firstVisit, secondVisit, thirdVisit = payloads[first].id, payloads[second].id, payloads[third].id
+local firstPass = request(first, firstVisit, "ticketTake", "").queue
+local secondPass = request(second, secondVisit, "ticketTake", "").queue
+local thirdPass = request(third, thirdVisit, "ticketTake", "").queue
+assert(firstPass.position == 1 and firstPass.remaining == city.config.serviceQueues.call)
+assert(secondPass.position == 2 and secondPass.estimate and thirdPass.position == 3)
+assert(request(second, secondVisit, "ticketTake", "").queue.id == secondPass.id)
+request(second, secondVisit, "wash", "")
+assert(city.Person(secondChar).hygiene == 40 and secondChar.money == 250)
+request(second, secondVisit, "ticketExchange", tostring(firstPass.id))
+assert(request(second, secondVisit, "ticketExchange", tostring(thirdPass.id)).queue.id == secondPass.id)
+assert(request(third, thirdVisit, "ticketStatus", "").queue.id == thirdPass.id)
+assert(request(third, thirdVisit, "ticketExchange", tostring(secondPass.id)).queue.id == secondPass.id)
+assert(request(second, secondVisit, "ticketStatus", "").queue.position == 3)
+
+firstChar.money = 0
+assert(request(first, firstVisit, "wash", "").queue.id == firstPass.id)
+firstChar.money = 10
+assert(request(first, firstVisit, "wash", "").queue.id == nil and firstChar.money == 8)
+assert(third.notice:find(tostring(secondPass.id), 1, true))
+assert(request(third, thirdVisit, "ticketStatus", "").queue.remaining)
+realTime = realTime + city.config.serviceQueues.call + 1
+city.TickQueues()
+assert(request(third, thirdVisit, "ticketStatus", "").queue.id == nil)
+assert(request(second, secondVisit, "wash", "").queue.id == nil and secondChar.money == 248)
+
+-- При закрытии бани вызов приостанавливается. Услуги разных учреждений независимы.
+city.state.infrastructure.water = 0
+local suspended = request(third, thirdVisit, "ticketTake", "").queue
+assert(suspended.id and not suspended.remaining and not suspended.estimate)
+city.TickQueues()
+city.state.infrastructure.water = 100
+city.TickQueues()
+assert(request(third, thirdVisit, "ticketStatus", "").queue.remaining)
+assert(request(third, thirdVisit, "ticketCancel", "").queue.id == nil)
+local frontDesk = station("desk", first.pos)
+city.OpenStation(first, frontDesk)
+city.OpenStation(second, frontDesk)
+local deskA, deskB = payloads[first].id, payloads[second].id
+request(first, deskA, "ticketTake", "")
+request(second, deskB, "apply", "permit Нужен пропуск на смену")
+assert(payloads[second].queue.position == 2)
+local count = #city.state.applications
+request(first, deskA, "ticketCancel", "")
+request(second, deskB, "apply", "permit Нужен пропуск на смену")
+assert(#city.state.applications == count + 1 and payloads[second].queue.id == nil)
+assert(payloads[resident].cards[1][1] == "Городские сборы")
+
+print("Городские службы: ведомства, касса, жилфонд и электронная очередь с обменом — OK")

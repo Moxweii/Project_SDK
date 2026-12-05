@@ -1,5 +1,22 @@
-local city = ix.wagtailCity
-local window
+local city, ui = ix.wagtailCity, ix.wagtailServiceUI
+local c, font, scale = ui.color, ui.font, ui.Scale
+local window, dismissed
+local sections = {
+	{"Очередь", "ticketTake ticketStatus ticketCancel ticketExchange queue receive"},
+	{"Платежи", "civicTax civicTaxPart civicDebt civicDebtPart civicReceipt bank withdraw sendMoney wage"},
+	{"Жильё и документы", "civicHousing room rent civicCertificate permit"},
+	{"Приёмная", "apply appeal dossier civicGuide civicGuideStep resolve fine amnesty"},
+	{"Снабжение", "order claim ration fuel deliver utill store retrieve buyVoucher voucherMeal trade"},
+	{"Здоровье и быт", "wash dorm prescribe ward drawWater boil cook feast"},
+	{"Смены и хозяйство", "shift task contract power repairpower priority waterStatus repairwater extinguish cleanup craft rentTool returnTool repairwear plant irrigate harvest"},
+	{"Связь и маршруты", "officePost officeSend officeRead officeRoute officeSurvey read publish post paperLetter newspaper broadcast weatherReport lecture cross inspect train buyTicket parcel lost"},
+	{"Вылазки", "takeRumor archiveRumor rumorClue search measure forage tracks fish ford weatherSigns caravan packGift packTrial"}
+}
+local actionSection = {}
+for index, section in ipairs(sections) do
+	for id in section[2]:gmatch("%S+") do actionSection[id] = index end
+end
+sections[#sections + 1] = {"Управление"}
 
 local function send(id, action, input)
 	net.Start(city.action)
@@ -11,119 +28,237 @@ local function send(id, action, input)
 	net.SendToServer()
 end
 
-local function caption(parent, label, font)
-	local row = parent:Add("DLabel")
+local function caption(parent, label, face, color, margin)
+	local row = ui.Label(parent, label, face, color)
 	row:Dock(TOP)
-	row:DockMargin(0, 0, 0, 5)
-	row:SetFont(font or "ixSmallFont")
-	row:SetText(label)
-	row:SetWrap(true)
-	row:SetAutoStretchVertical(true)
+	row:DockMargin(0, 0, 0, scale(margin or 6))
 	return row
 end
 
+local function notice(parent, value)
+	local box = parent:Add("DPanel")
+	box:Dock(TOP)
+	box:DockMargin(0, 0, 0, scale(12))
+	box:DockPadding(scale(12), scale(9), scale(12), scale(9))
+	box:SizeToChildren(false, true)
+	box:SetTall(scale(40))
+	box.Paint = function(_, w, h)
+		ui.Box(w, h, c.raised)
+		ui.Rect(0, 0, 2, h, c.notice)
+	end
+	local row = caption(box, value, font.body, c.notice, 0)
+	row.OnSizeChanged = function(_, _, height) box:SetTall(height + scale(18)) end
+end
+
+local function cards(parent, entries)
+	local row = parent:Add("DPanel")
+	row:SetTall(scale(71))
+	row:Dock(TOP)
+	row:DockMargin(0, 0, 0, scale(12))
+	row.Paint = nil
+	local cells, gap = {}, scale(8)
+	for index, entry in ipairs(entries) do
+		local item = row:Add("DPanel")
+		cells[index] = item
+		item:DockPadding(scale(11), scale(9), scale(11), 0)
+		item.Paint = function(_, w, h) ui.Box(w, h, c.panel) end
+		caption(item, entry[1], font.body, c.muted, 4)
+		caption(item, entry[2], font.amount, c.text, 0)
+	end
+	row.PerformLayout = function(_, w, h)
+		for index, cell in ipairs(cells) do
+			local left = math.floor((w + gap) * (index - 1) / #cells)
+			local right = math.floor((w + gap) * index / #cells) - gap
+			cell:SetPos(left, 0)
+			cell:SetSize(right - left, h)
+		end
+	end
+end
+
+local function showQueue(parent, queue)
+	local box = parent:Add("DPanel")
+	box:Dock(TOP)
+	box:SetTall(scale(58))
+	box:DockMargin(0, 0, 0, scale(12))
+	box:DockPadding(scale(12), scale(8), scale(12), 0)
+	box.Paint = function(_, w, h) ui.Box(w, h, c.panel, queue.remaining and c.accent) end
+	local title = queue.id and ("Талон №" .. queue.id .. "   ·   Место " .. queue.position)
+		or string.format("Электронная очередь   ·   Ожидают: %d", queue.waiting)
+	caption(box, title, font.strong, c.text, 3)
+	local text = caption(box, queue.status, font.body, c.muted, 0)
+	if queue.remaining then
+		local deadline, last = RealTime() + queue.remaining, nil
+		text.Think = function(self)
+			local seconds = math.max(0, math.ceil(deadline - RealTime()))
+			if seconds == last then return end
+			last = seconds
+			self:SetText(seconds > 0 and ("Вас вызывают · осталось " .. seconds .. " сек.")
+				or "Время вызова истекло. Обновите талон.")
+		end
+	elseif queue.estimate then
+		text:SetText(queue.status .. " · ориентир " .. math.max(1, math.ceil(queue.estimate / 60)) .. " мин.")
+	end
+end
+
+local function actionForm(parent, data, entry)
+	local extra = data.choices and data.choices[entry[1]]
+	local source = extra or entry[1] == "order" and data.stock or entry[1] == "takeRumor" and data.rumors
+	local useOptions = entry[1] == "order" or entry[1] == "takeRumor" or extra ~= nil
+	local label = caption(parent, entry[2], font.strong, c.text, 8)
+	local field, value, pending
+	local submit = ui.Button(parent:Add("DButton"), "Выполнить", "primary")
+	submit:Dock(TOP)
+	submit:SetTall(scale(39))
+	submit:DockMargin(0, 0, 0, scale(15))
+	label:SetZPos(0)
+	submit:SetZPos(2)
+
+	local function canSubmit()
+		if pending then return false end
+		if useOptions then return value ~= nil end
+		return not field or field:GetValue():Trim() ~= ""
+	end
+	local function submitAction()
+		if not canSubmit() then return end
+		local answer = value or field and field:GetValue():Trim() or ""
+		if #answer > city.config.maxInput then
+			label:SetText("Сократите ввод. Лимит: " .. city.config.maxInput .. " байт.")
+			return
+		end
+		pending = true
+		submit:SetText("Запрос отправлен")
+		submit:SetEnabled(false)
+		send(data.id, entry[1], answer)
+		timer.Simple(3, function()
+			if not IsValid(submit) then return end
+			pending = false
+			submit:SetText("Повторить запрос")
+			label:SetText("Ответ не получен. Если вы отошли от устройства, подойдите и нажмите E.")
+			submit:SetEnabled(canSubmit())
+		end)
+	end
+
+	if useOptions then
+		field = ui.Combo(parent:Add("DComboBox"))
+		field:SetValue(source and #source > 0 and (entry[3] or "Выберите вариант") or "Доступных вариантов нет")
+		for _, option in ipairs(source or {}) do field:AddChoice(option[2], option[1]) end
+		field:SetEnabled(source and #source > 0 or false)
+		field.OnSelect = function(_, _, _, id) value = id submit:SetEnabled(canSubmit()) end
+	elseif entry[3] then
+		label:SetText(entry[2] .. "\n" .. entry[3])
+		field = ui.Entry(parent:Add("DTextEntry"))
+		field:SetPlaceholderText("Введите данные")
+		field:SetUpdateOnType(true)
+		field.OnValueChange = function() submit:SetEnabled(canSubmit()) end
+		field.OnEnter = submitAction
+	end
+	if field then
+		field:Dock(TOP)
+		field:SetZPos(1)
+		field:SetTall(scale(38))
+		field:DockMargin(0, 0, 0, scale(8))
+	end
+	submit.DoClick = submitAction
+	submit:SetEnabled(canSubmit())
+end
+
 local function show(data)
+	if dismissed == data.id then return end
 	if not IsValid(window) or window.session ~= data.id then
 		if IsValid(window) then window:Remove() end
-		window = vgui.Create("DFrame")
+		window = ui.Frame(data.title, 1020, 680)
 		window.session = data.id
-		window:SetTitle(data.title)
-		window:SetSize(math.min(770, ScrW() - 24), math.min(610, ScrH() - 24))
-		window:Center()
-		window:MakePopup()
-		if derma.GetNamedSkin("scavhud") then window:SetSkin("scavhud") end
+		window.OnClose = function() dismissed = data.id end
 		window.body = window:Add("DPanel")
 		window.body:Dock(FILL)
-		window.body:DockPadding(12, 12, 12, 10)
-		window.body.Paint = function() end
+		window.body.Paint = nil
 	end
+	local oldNav = window.nav
+	local offset = IsValid(oldNav) and oldNav:GetVBar():GetScroll() or 0
 	local body = window.body
 	body:Clear()
-	local notice = data.notice or data.event
-	local footer = body:Add("DPanel")
-	footer:Dock(BOTTOM)
-	footer:DockMargin(0, 8, 0, 0)
-	footer:SetTall(116)
-	footer.Paint = function() end
-	local choice, input, submit = footer:Add("DComboBox"), footer:Add("DTextEntry"), footer:Add("DButton")
-	choice:Dock(TOP)
-	choice:SetTall(31)
-	choice:SetValue("Выберите действие")
-	input:Dock(TOP)
-	input:SetTall(36)
-	input:DockMargin(0, 5, 0, 0)
-	input:SetEnabled(false)
-	input:SetPlaceholderText("Выберите действие из списка")
-	local optionsBox = footer:Add("DComboBox")
-	optionsBox:Dock(TOP)
-	optionsBox:SetTall(36)
-	optionsBox:DockMargin(0, 5, 0, 0)
-	optionsBox:SetVisible(false)
-	submit:Dock(BOTTOM)
-	submit:SetTall(35)
-	submit:SetText("Выполнить")
-	submit:SetEnabled(false)
-	for _, entry in ipairs(data.actions or {}) do choice:AddChoice(entry[2], entry) end
-	local selected, selectedValue, useOptions, waiting
-	local function updateSubmit()
-		submit:SetEnabled(selected ~= nil and not waiting and (not useOptions or selectedValue ~= nil))
+
+	local page = body:Add("DPanel")
+	page:Dock(FILL)
+	page.Paint = nil
+	local side = body:Add("DPanel")
+	side:Dock(LEFT)
+	side:SetWide(scale(262))
+	side:DockMargin(0, 0, scale(14), 0)
+	side:DockPadding(scale(10), scale(10), scale(10), scale(10))
+	side.Paint = function(_, w, h) ui.Box(w, h, c.panel) end
+	caption(side, "Доступные операции", font.strong, c.muted, 10)
+	local nav = ui.Scroll(side:Add("DScrollPanel"))
+	nav:Dock(FILL)
+	window.nav = nav
+
+	local detail = ui.Scroll(page:Add("DScrollPanel"))
+	detail:Dock(FILL)
+	local entries, buttons = {}, {}
+	for _, entry in ipairs(data.actions or {}) do
+		local index = actionSection[entry[1]] or #sections
+		if not entries[index] then entries[index] = {} end
+		entries[index][#entries[index] + 1] = entry
 	end
-	optionsBox.OnSelect = function(_, _, _, id)
-		selectedValue = id
-		updateSubmit()
-	end
-	choice.OnSelect = function(_, _, _, entry)
-		selected = entry
-		selectedValue = nil
-		local order, rumor = entry[1] == "order", entry[1] == "takeRumor"
-		local extra = data.choices and data.choices[entry[1]]
-		useOptions = order or rumor or extra ~= nil
-		input:SetVisible(not useOptions)
-		optionsBox:SetVisible(useOptions)
-		optionsBox:Clear()
-		local options = extra or order and data.stock or rumor and data.rumors
-		if useOptions then
-			for _, row in ipairs(options or {}) do optionsBox:AddChoice(row[2], row[1]) end
-			optionsBox:SetValue(options and #options > 0 and entry[3] or "Доступных вариантов нет")
-			optionsBox:SetEnabled(options and #options > 0 or false)
+
+	local function selectEntry(entry, retainNotice)
+		detail:Clear()
+		detail:GetVBar():SetScroll(0)
+		window.active = entry and entry[1] or "overview"
+		for id, button in pairs(buttons) do button.wagtailActive = id == window.active end
+		caption(detail, data.district .. "  /  " .. data.date, font.small, c.muted, 3)
+		caption(detail, data.civic and "Касса и регистрация" or "Сведения учреждения", font.title, c.text, 12)
+		if data.cards then cards(detail, data.cards) end
+		if data.queue then showQueue(detail, data.queue) end
+		local message = retainNotice and data.notice or data.event
+		if message then notice(detail, message) end
+		if entry then actionForm(detail, data, entry) end
+		if not entry and not data.civic then
+			for _, line in ipairs(data.stats or {}) do caption(detail, line, font.body, c.muted) end
 		end
-		input:SetText("")
-		input:SetEnabled(entry[3] ~= nil)
-		input:SetPlaceholderText(entry[3] or "Достаточно нажать «Выполнить»")
-		updateSubmit()
-	end
-	submit.DoClick = function()
-		if selected and not waiting and (not useOptions or selectedValue) then
-			waiting = true
-			updateSubmit()
-			send(data.id, selected[1], selectedValue or input:GetValue():utf8sub(1, city.config.maxInput / 2))
-			local button = submit
-			timer.Simple(1, function()
-				if not IsValid(button) then return end
-				waiting = false
-				updateSubmit()
-			end)
+		if #(data.lines or {}) > 0 then
+			caption(detail, "Записи", font.strong, c.accent, 7)
+			for index, line in ipairs(data.lines) do
+				local record = caption(detail, line, font.body, c.text, 2)
+				record:SetTextInset(scale(9), 0)
+				record:SetTall(scale(26))
+				record.Paint = function(_, w, h) ui.Rect(0, 0, w, h, index % 2 == 0 and c.raised or c.panel) end
+			end
 		end
 	end
-	local title = data.civic and "ГОРОДСКАЯ КАССА И РЕГИСТРАТУРА" or data.district
-	caption(body, title .. " · " .. data.date, "ixMediumFont")
-	if notice then caption(body, notice, "ixSmallFont") end
-	local scroll = body:Add("DScrollPanel")
-	scroll:Dock(FILL)
-	if not data.civic then
-		for _, line in ipairs(data.stats or {}) do caption(scroll, line) end
+
+	local selected
+	local function navButton(title, entry)
+		local button = ui.Button(nav:Add("DButton"), title)
+		button:Dock(TOP)
+		button:DockMargin(0, 0, scale(3), scale(4))
+		button:SetTall(scale(43))
+		button:SetWrap(true)
+		button:SetTooltip(title)
+		buttons[entry and entry[1] or "overview"] = button
+		button.DoClick = function() selectEntry(entry, false) end
+		if entry and window.active == entry[1] then selected = entry end
 	end
-	for _, line in ipairs(data.lines or {}) do caption(scroll, line) end
+	navButton("Сводка")
+	for index, section in ipairs(sections) do
+		local group = entries[index]
+		if group then
+			local heading = caption(nav, section[1], font.small, c.accent, 5)
+			heading:DockMargin(scale(5), scale(10), 0, scale(5))
+			for _, entry in ipairs(group) do navButton(entry[2], entry) end
+		end
+	end
+	selectEntry(selected, true)
+	timer.Simple(0, function() if IsValid(nav) then nav:GetVBar():SetScroll(offset) end end)
 end
 
 net.Receive(city.snapshot, function() show(net.ReadTable()) end)
 
 function PLUGIN:CreateMenuButtons(tabs)
 	tabs["Городские службы"] = {Create = function(_, container)
-		local open = container:Add("DButton")
+		local open = ui.Button(container:Add("DButton"), "Открыть городскую сводку и личное дело", "primary")
 		open:Dock(TOP)
-		open:SetTall(40)
-		open:SetText("Открыть городскую сводку и личное дело")
+		open:SetTall(scale(42))
 		open.DoClick = function() send(0) end
 	end}
 end

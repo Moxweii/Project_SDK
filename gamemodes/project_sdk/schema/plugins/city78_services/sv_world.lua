@@ -523,6 +523,7 @@ function PLUGIN:Think()
 		if state.event and now >= state.event.untilTime then city.EndEvent("Истёк срок") end
 		SetGlobalBool("wagtailWhiteWall", activeEvent("blizzard") and true or false)
 		city.TickExploration(now)
+		city.TickQueues()
 		city.ProcessHousing(now)
 		calendar(now)
 		electricity(now)

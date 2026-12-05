@@ -61,6 +61,9 @@ local playerPos = Vector(500,0,0)
 local player={GetPos=function() return playerPos end,Alive=function() return true end}
 function LocalPlayer() return player end
 MOUSE_LEFT, KEY_ESCAPE = 107, 70
+hook = {Add = noop}
+function math.Round(n) return math.floor(n + 0.5) end
+dofile("gamemodes/project_sdk/schema/libs/cl_service_theme.lua")
 dofile(root.."sh_plugin.lua")
 local registry=ix.cityRegistry
 local status=registry.states
@@ -113,7 +116,7 @@ popup:Paint(1280,720)
 assert(drawn["СИГНАЛЫ"] and drawn["Вне карты"] and drawn["Последний сигнал · 96 с"])
 click(156,80)
 popup:Paint(1280,720)
-assert(drawn["01   ОЛ"] and drawn["26"])
+assert(drawn["ОЛ"] and drawn["26"])
 click(510,80)
 assert(drawn["СЛУЖБА ›"] and sent[#sent][1] == registry.service and sent[#sent][2] == 21)
 pressed=true

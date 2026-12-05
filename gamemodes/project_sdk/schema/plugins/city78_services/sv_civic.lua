@@ -223,10 +223,8 @@ end
 function city.CivicLines(lines, char)
 	local person = city.Person(char)
 	local record = account(person)
-	lines[#lines + 1] = "Наличные " .. money(char:GetMoney()) .. " · счёт " .. money(person.bank or 0)
-	lines[#lines + 1] = "К оплате " .. money(taxDue(record)) .. " · коммунальный сбор " .. money(record.utility)
-		.. " · регистрационный сбор " .. money(record.registry)
-	lines[#lines + 1] = "Недельный тариф " .. money(tax.utilities + tax.registry) .. " · взыскания " .. money(person.debt or 0)
+	lines[#lines + 1] = "Начисления · коммунальный сбор " .. money(record.utility) .. " · регистрационный сбор " .. money(record.registry)
+	lines[#lines + 1] = "Недельный тариф " .. money(tax.utilities + tax.registry) .. " · счёт " .. money(person.bank or 0)
 	if record.lastWage then
 		local row = record.lastWage
 		lines[#lines + 1] = "Последняя смена · начислено " .. money(row.gross) .. " · подоходный удержан " .. money(row.income)
@@ -237,6 +235,12 @@ function city.CivicLines(lines, char)
 	if receipt then
 		lines[#lines + 1] = "Последняя квитанция №" .. receipt.id .. " · " .. receipt.title .. " · " .. money(receipt.amount)
 	end
+end
+
+function city.CivicCards(char)
+	local person = city.Person(char)
+	return {{"Городские сборы", money(taxDue(account(person)))}, {"Взыскания", money(person.debt or 0)},
+		{"Наличные", money(char:GetMoney())}}
 end
 
 function PLUGIN:CharacterVarChanged(character, field, before, after)

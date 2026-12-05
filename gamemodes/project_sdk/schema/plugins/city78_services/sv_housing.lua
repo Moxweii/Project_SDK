@@ -69,7 +69,7 @@ local function freeSlots(kind, now)
 	return result
 end
 
-function city.HousingRequest(char, kind, details)
+function city.HousingRequest(char, kind, details, session)
 	local tier = rules[kind]
 	if kind ~= "dorm" and kind ~= "flat" then return "Выберите общежитие или городской жилфонд." end
 	local allowed, failure = canRequest(char, kind)
@@ -78,7 +78,7 @@ function city.HousingRequest(char, kind, details)
 	local ledger = city.Ledger(char)
 	local score = math.Round((ledger.loyalty or 0) * 10) + math.min(100, (ledger.shifts or 0) * 2) - (ledger.violation or 0) * 5
 	local message = tier.name .. (details and (" · " .. details) or " · заявка из гражданского терминала")
-	local notice = city.SubmitApplication(char, "housing", message, {kind = kind, score = score})
+	local notice = city.SubmitApplication(char, "housing", message, {kind = kind, score = score}, session)
 	return notice
 end
 

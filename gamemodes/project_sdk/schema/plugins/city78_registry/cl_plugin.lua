@@ -1,16 +1,17 @@
 local registry = ix.cityRegistry
+local theme = ix.wagtailServiceUI.color
 local state = registry.states
 local session, closing, previousView, renderedView, dismissed, panel
 local click
 local width, height = registry.width, registry.height
-local paper = Color(7, 20, 26, 230)
-local dark, glass, rowBg = Color(6, 15, 20), Color(12, 31, 39), Color(20, 47, 57)
-local text, muted, alert, success = Color(229, 239, 233), Color(150, 178, 179), Color(242, 148, 127), Color(144, 226, 170)
-local scan, shade = Color(0, 0, 0, 34), Color(0, 0, 0, 115)
+local paper = Color(14, 19, 21, 245)
+local dark, glass, rowBg = theme.field, theme.panel, theme.selected
+local text, muted, alert, success = theme.text, theme.muted, Color(242, 148, 127), Color(144, 226, 170)
+local scan, shade = Color(0, 0, 0, 24), Color(0, 0, 0, 78)
 local backdrop = Color(4, 10, 13, 184)
 local gradient = Material("vgui/gradient-r")
 local vignette = Material("project_sdk/ui/vignette.png", "smooth")
-local headings = {"01   ОЛ", "02   ОН", "03   СМЕНЫ", "04   ПАЙКИ"}
+local headings = {"ОЛ", "ОН", "СМЕНЫ", "ПАЙКИ"}
 local sounds = {key = "buttons/button15.wav", denied = "buttons/button10.wav", granted = "buttons/button9.wav",
 	close = "buttons/lightswitch2.wav"}
 local titleFont, bodyFont, smallFont = "WagtailRegistryTitle", "WagtailRegistryBody", "WagtailRegistrySmall"
@@ -187,8 +188,9 @@ local function drawLog(data, accent, mx, my)
 	local rows, conf = data.rows, data.conf
 	if conf.signal then tab(data, "СИГНАЛЫ", "signal", 22, accent) end
 	if conf.ledger then tab(data, "УЧЁТ", "ledger", conf.signal and 138 or 22, accent) end
-	rect(454, 65, 123, 30, inside(mx, my, 454, 65, 123, 30) and rowBg or glass)
-	label("СЛУЖБА ›", 515, 80, accent, smallFont, TEXT_ALIGN_CENTER)
+	local serviceHovered = inside(mx, my, 454, 65, 123, 30)
+	rect(454, 65, 123, 30, serviceHovered and text or accent)
+	label("СЛУЖБА ›", 515, 80, dark, smallFont, TEXT_ALIGN_CENTER)
 	local first = (data.page - 1) * rowsPerPage
 	local selected = data.byID[data.selected]
 	for i = 1, rowsPerPage do
@@ -221,18 +223,19 @@ local function drawLog(data, accent, mx, my)
 	else
 		label("ВЫБЕРИТЕ ЗАПИСЬ", 372, 126, muted, smallFont)
 	end
-	rect(22, 303, 46, 25, inside(mx, my, 22, 303, 46, 25) and accent or rowBg)
-	rect(104, 303, 46, 25, inside(mx, my, 104, 303, 46, 25) and accent or rowBg)
-	label("‹", 45, 315, text, nil, TEXT_ALIGN_CENTER)
-	label("›", 127, 315, text, nil, TEXT_ALIGN_CENTER)
+	local backHovered, nextHovered = inside(mx, my, 22, 303, 46, 25), inside(mx, my, 104, 303, 46, 25)
+	rect(22, 303, 46, 25, backHovered and accent or rowBg)
+	rect(104, 303, 46, 25, nextHovered and accent or rowBg)
+	label("‹", 45, 315, backHovered and dark or text, nil, TEXT_ALIGN_CENTER)
+	label("›", 127, 315, nextHovered and dark or text, nil, TEXT_ALIGN_CENTER)
 	label(tostring(data.page), 85, 315, text, smallFont, TEXT_ALIGN_CENTER)
 	label(data.tab == "signal" and data.tally or ("Записей · " .. #rows), 164, 315, muted, smallFont)
 end
 
 local function idle(accent)
 	rect(23, 76, width - 46, height - 122, glass)
-	label("АРХИВНЫЙ УЗЕЛ / ОЖИДАНИЕ", width / 2, 159, accent, titleFont, TEXT_ALIGN_CENTER)
-	label("[E] ВОЙТИ", width / 2, 217, text, bodyFont, TEXT_ALIGN_CENTER)
+	label("ТЕРМИНАЛ ГОТОВ", width / 2, 159, text, titleFont, TEXT_ALIGN_CENTER)
+	label("[E] ОТКРЫТЬ", width / 2, 217, accent, bodyFont, TEXT_ALIGN_CENTER)
 end
 
 local function paintTerminal(conf, data, mx, my)

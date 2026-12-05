@@ -73,14 +73,17 @@ city.Action("buyVoucher", "Купить бумажный талон", "bath — 
 	return "Получен передаваемый талон."
 end)
 
-city.Action("voucherMeal", "Получить обед по талону", nil, function(_, char)
+city.Action("voucherMeal", "Получить обед по талону", nil, function(_, char, _, session)
 	local tickets = city.FindMaterials(char, {wagtail_meal_voucher = 1})
 	if not tickets then return "Нужен бумажный талон на обед." end
 	if city.state.stock.food < 1 then return "Склад пуст. Талон остался у вас." end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
 	if not city.Give(char, "scav_ration_city") then return "Освободите место в инвентаре." end
 	city.UseMaterials(tickets)
 	city.state.stock.food = city.state.stock.food - 1
 	city.Changed()
+	city.CompleteQueue(session, turn)
 	return "Обед выдан. Талон погашен."
 end)
 
@@ -151,16 +154,19 @@ city.Action("order", "Заказать товар", "Выберите товар
 	return message
 end)
 
-city.Action("claim", "Получить заказ", "Номер заказа", function(_, char, value)
+city.Action("claim", "Получить заказ", "Номер заказа", function(_, char, value, session)
 	local order, index = findByID(city.state.orders, integer(value))
 	if not order or order.owner ~= char:GetID() then return "Ваш заказ с таким номером не найден." end
 	if city.Now() < order.ready then return "Заказ ещё комплектуется." end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
 	local entry = order.goods[1]
 	if not entry or not city.Give(char, entry.id) then return "Освободите место в инвентаре." end
 	entry.left = entry.left - 1
 	if entry.left == 0 then table.remove(order.goods, 1) end
 	if #order.goods == 0 then table.remove(city.state.orders, index) end
 	city.Journal("Снабжение", "Выдана позиция заказа №" .. order.id)
+	city.CompleteQueue(session, turn)
 	return "Выдано · " .. itemName(entry.id) .. "."
 end)
 
@@ -175,12 +181,14 @@ local function stockPurchase(char, id, group, fee)
 	return "Выдано · " .. itemName(id) .. "."
 end
 
-city.Action("ration", "Получить рабочий паёк", nil, function(_, char)
+city.Action("ration", "Получить рабочий паёк", nil, function(_, char, _, session)
 	if not city.Chip(char) then return "Нужен активный чип." end
 	local person, week = city.Person(char), math.floor(city.Now() / cfg.week)
 	if person.rationWeek == week then return "Паёк на эту неделю уже получен." end
 	if person.shiftWeek ~= week or (person.weekShifts or 0) < 3 then return "Сначала завершите три смены этой недели." end
 	if city.state.stock.food < 1 or city.state.budget < 8 then return "Бесплатная выдача приостановлена из-за нехватки запаса." end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
 	if not city.Give(char, "scav_ration_worker") then return "Освободите место в инвентаре." end
 	city.Budget(-8)
 	city.state.stock.food = city.state.stock.food - 1
@@ -190,22 +198,26 @@ city.Action("ration", "Получить рабочий паёк", nil, function(
 	char:SetData("city78Registry", ledger, true)
 	city.PersonLog(char, "Рабочий паёк выдан")
 	city.Changed()
+	city.CompleteQueue(session, turn)
 	return "Рабочий паёк выдан."
 end)
 
-city.Action("fuel", "Получить уголь по норме", nil, function(_, char)
+city.Action("fuel", "Получить уголь по норме", nil, function(_, char, _, session)
 	if not city.Chip(char) then return "Нужен активный чип." end
 	local person, week = city.Person(char), math.floor(city.Now() / cfg.week)
 	local count, level = cycle(person, "coal", week), city.Level(char)
 	if count >= (level >= 5 and 3 or level >= 3 and 2 or 1) then return "Недельная норма уже выдана." end
 	local state = city.state
 	if state.stock.fuel < 1 or state.budget < 9 then return "Выдача приостановлена. Проверьте поставки." end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
 	if not city.Give(char, "wagtail_coal") then return "Освободите место в инвентаре." end
 	state.stock.fuel = state.stock.fuel - 1
 	city.Budget(-9)
 	person.coal = count + 1
 	city.PersonLog(char, "Выдан мешок угля из недельной нормы")
 	city.Changed()
+	city.CompleteQueue(session, turn)
 	return "Мешок угля выдан."
 end)
 
@@ -380,7 +392,7 @@ city.Action("amnesty", "Утвердить амнистию", "ID персона
 end, departments("gik", "kvd"))
 
 local requests = {housing = "nkt", permit = "nkt", appeal = "kpgb", complaint = "kpgb", supply = "ors", treatment = "nkz", transfer = "gik"}
-local function apply(char, kind, message, housing)
+local function apply(char, kind, message, housing, session)
 	local state = city.state
 	if not requests[kind] or #message < 4 then return "Укажите тип заявки и описание." end
 	local now = city.Now()
@@ -390,25 +402,31 @@ local function apply(char, kind, message, housing)
 		end
 	end
 	if #state.applications >= cfg.maxPending then return "Архив заявок заполнен." end
-	if housing and not paid(char, cfg.civic.tariffs.housing) then
+	if housing and not char:HasMoney(cfg.civic.tariffs.housing) then
 		return "Подача заявки стоит " .. ix.currency.Get(cfg.civic.tariffs.housing) .. "."
 	end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
+	if housing then paid(char, cfg.civic.tariffs.housing) end
 	local id = city.ID()
 	state.applications[#state.applications + 1] = {id = id, owner = char:GetID(), kind = kind, department = requests[kind],
 		status = "waiting", detail = message, postedAt = now, housing = housing,
 		untilTime = now + (housing and cfg.civic.housing.applicationDays or kind == "appeal" and 7 or 1) * cfg.day}
 	city.PersonLog(char, "Отправлена заявка №" .. id)
 	city.Changed()
+	city.CompleteQueue(session, turn)
 	return "Заявка №" .. id .. " отправлена. Ответ можно посмотреть в личном деле."
 end
 city.SubmitApplication = apply
 
-city.Action("apply", "Подать заявку", "Тип housing / permit / complaint / supply / treatment / transfer, затем текст", function(_, char, value)
+city.Action("apply", "Подать заявку", "Тип housing / permit / complaint / supply / treatment / transfer, затем текст", function(_, char, value, session)
 	local kind, detail = value:match("^(%w+)%s+(.+)$")
-	if kind == "housing" then return city.HousingRequest(char, "flat", detail) end
-	return kind and apply(char, kind, detail) or "Укажите тип заявки и описание."
+	if kind == "housing" then return city.HousingRequest(char, "flat", detail, session) end
+	return kind and apply(char, kind, detail, nil, session) or "Укажите тип заявки и описание."
 end)
-city.Action("appeal", "Подать апелляцию", "Опишите взыскание и основание для пересмотра", function(_, char, value) return apply(char, "appeal", value) end)
+city.Action("appeal", "Подать апелляцию", "Опишите взыскание и основание для пересмотра", function(_, char, value, session)
+	return apply(char, "appeal", value, nil, session)
+end)
 
 city.Action("resolve", "Рассмотреть заявку", "Номер, ok или no, затем объяснение", function(client, char, value)
 	local idText, status, reason = value:match("^(%d+)%s+(%a+)%s+(.+)$")
@@ -522,6 +540,22 @@ city.Action("inspect", "Сверить документы", "ID персонаж
 	return text
 end, departments("ms", "kvd", "bsms"))
 
+function city.ClinicQueueSnapshot(char, district)
+	local own, position, waiting = nil, 1, 0
+	for _, row in ipairs(city.state.tickets) do
+		if row.owner == char:GetID() then own = row end
+		if row.district == district then waiting = waiting + 1 end
+	end
+	if not own then return {status = "Талон НКЗ не взят", waiting = waiting} end
+	for _, row in ipairs(city.state.tickets) do
+		if row.district == own.district and (row.urgent and not own.urgent or row.urgent == own.urgent and row.id < own.id) then
+			local patient, client = activeCharacter(row.owner)
+			if patient and client:Alive() then position = position + 1 end
+		end
+	end
+	return {id = own.id, position = position, status = own.urgent and "Неотложный приём" or "Ожидайте вызова врача"}
+end
+
 city.Action("queue", "Взять талон НКЗ", nil, function(_, char, _, session)
 	local state = city.state
 	for _, ticket in ipairs(state.tickets) do if ticket.owner == char:GetID() then return "У вас уже есть талон №" .. ticket.id end end
@@ -581,7 +615,7 @@ city.Action("ward", "Занять койку", nil, function(client, char)
 	return "Койка закреплена на шесть игровых часов."
 end)
 
-city.Action("wash", "Помыться в бане", nil, function(_, char)
+city.Action("wash", "Помыться в бане", nil, function(_, char, _, session)
 	local state = city.state
 	local hour = city.Hour()
 	if hour < 8 or hour >= 21 then return "Баня открыта с 08:00 до 21:00." end
@@ -589,13 +623,17 @@ city.Action("wash", "Помыться в бане", nil, function(_, char)
 	local data = city.Person(char)
 	if data.hygiene >= 99 then return "Вы уже чисты." end
 	local tickets = city.FindMaterials(char, {wagtail_bath_voucher = 1})
+	if not tickets and not char:HasMoney(2) then return "Вход стоит 2 ₽ или один талон." end
+	local turn, wait = city.GetQueueTurn(char, session)
+	if wait then return wait end
 	if tickets then
 		city.UseMaterials(tickets)
-	elseif not paid(char, 2) then
-		return "Вход стоит 2 ₽ или один талон."
+	else
+		paid(char, 2)
 	end
 	data.hygiene = 100
 	city.PersonLog(char, "Посещение бани")
+	city.CompleteQueue(session, turn)
 	return "Чистота восстановлена."
 end)
 

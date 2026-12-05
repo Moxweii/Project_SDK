@@ -35,7 +35,7 @@ function city.NewState()
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
-		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}}
+		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}, publicQueues = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -235,6 +235,7 @@ local function description(client, session, notice)
 	local person, ledger = city.Person(char), city.Ledger(char)
 	local area = session.district
 	local district = state.district[area]
+	local queue = city.QueueSnapshot(char, session)
 	local actions, lines = {}, {}
 	local ids = actionList(session)
 	for _, id in ipairs(ids) do
@@ -255,7 +256,7 @@ local function description(client, session, notice)
 	end
 	if not session.office then city.CivicGuidance(lines, char, station) end
 	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
-	local title = session.office and session.office.title or station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
+	local title = session.office and session.office.title or station and cfg.stations[station].name or "Городская сводка"
 	local payload = {
 		id = session.id, title = title, notice = notice, date = ix.date.GetFormatted("%d.%m.%Y %H:%M"),
 		district = cfg.districts[area].name, actions = actions, lines = lines,
@@ -263,6 +264,8 @@ local function description(client, session, notice)
 		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
 		choices = (station == "civic" or station == "dorm") and city.CivicChoices(),
 		civic = station == "civic",
+		cards = station == "civic" and city.CivicCards(char),
+		queue = queue,
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
 			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
 			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
@@ -279,7 +282,7 @@ end
 local function open(client, char, station, entity, office, access)
 	serial = serial % 4294967295 + 1
 	local value = {id = serial, character = char, station = station, entity = entity, office = office, access = access,
-		district = city.District(client:GetPos()), expires = CurTime() + cfg.session, nextCall = CurTime() + 0.15}
+		district = city.District(client:GetPos()), expires = CurTime() + city.StationSessionTime(station), nextCall = CurTime() + 0.15}
 	local anchor = office and office.anchor and city.GetStation(office.anchor)
 	if IsValid(anchor) then value.district = city.District(anchor:GetPos()) end
 	sessions[client] = value
@@ -421,7 +424,7 @@ net.Receive(city.action, function(length, client)
 	if not found or not def or not allowed(client, char, session.station, def)
 		or session.office and not city.OfficeCanAct(char, session.office, name) then return end
 	session.nextCall = CurTime() + 0.45
-	session.expires = CurTime() + cfg.session
+	session.expires = CurTime() + city.StationSessionTime(session.station)
 	local result = def.run(client, char, string.Trim(value), session)
 	description(client, session, result)
 end)
