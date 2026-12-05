@@ -44,7 +44,7 @@ city.config = {
 		forest = {name = "Лес", point = {600, -3300}, demand = 0}
 	},
 	stations = {
-		board = station("Доска объявлений", cabinet, 0, {-3400, 1309}, {"read", "post", "parcel", "lost", "newspaper"}),
+		board = station("Доска объявлений", cabinet, 0, {-3400, 1309}, {"takeRumor", "archiveRumor", "read", "post", "parcel", "lost", "newspaper"}),
 		desk = station("Приёмная НКТ", screen, 0, {-2739, 1640}, {"apply", "appeal", "permit", "dossier", "read", "resolve", "publish", "fine", "amnesty"}),
 		warehouse = station("Распределитель ОРС", cabinet, 0, {-1808, 3206}, {"claim", "ration", "fuel", "deliver", "utill", "store", "retrieve"}),
 		clothes = station("Универмаг", cabinet, 0, {-4054, 1150}, {"order", "repairwear"}, {utility = true}),
@@ -62,11 +62,11 @@ city.config = {
 		garden = station("Грядка Слободы", crate, 0, {-4802, 598}, {"plant", "irrigate", "harvest"}),
 		checkpoint = station("Считыватель КПП", screen, 0, {483, 1557}, {"cross", "inspect", "permit"}),
 		station = station("Вокзал", screen, 0, {-5177, 2350}, {"train", "parcel", "lost", "buyTicket"}),
-		lab = station("Заброшенная лаборатория", "models/props_lab/crematorcase.mdl", 0, {333, -3368}, {"search", "measure"}),
-		factory = station("Заброшенный завод", crate, 0, {3244, -1646}, {"search", "measure"}),
-		forest = station("Лесная тропа", crate, 0, {-3567, -3088}, {"forage", "tracks", "weatherSigns", "caravan", "packGift", "packTrial"}),
-		river = station("Переправа", crate, 0, {-3346, -1070}, {"fish", "ford", "weatherSigns"}),
-		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"broadcast", "weatherReport", "lecture"}),
+		lab = station("Заброшенная лаборатория", "models/props_lab/crematorcase.mdl", 0, {333, -3368}, {"rumorClue", "search", "measure"}),
+		factory = station("Заброшенный завод", crate, 0, {3244, -1646}, {"rumorClue", "search", "measure"}),
+		forest = station("Лесная тропа", crate, 0, {-3567, -3088}, {"rumorClue", "forage", "tracks", "weatherSigns", "caravan", "packGift", "packTrial"}),
+		river = station("Переправа", crate, 0, {-3346, -1070}, {"rumorClue", "fish", "ford", "weatherSigns"}),
+		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"broadcast", "takeRumor", "weatherReport", "lecture"}),
 		market = station("Меняла", crate, 0, {-3751, 456}, {"trade", "bank", "withdraw", "sendMoney"}),
 		council = station("Городской диспетчер", screen, 0, {-2844, 2248}, {"task", "contract", "read", "publish", "resolve", "event", "cleanup"})
 	},
@@ -86,7 +86,8 @@ city.config = {
 		wagtail_rail_ticket = {name = "Билет на поезд", model = "models/props_c17/paper01.mdl", weight = 0.02},
 		wagtail_pass = {name = "Городской пропуск", model = "models/props_c17/paper01.mdl", weight = 0.02},
 		wagtail_letter = {name = "Запечатанное письмо", model = "models/props_c17/paper01.mdl", weight = 0.02},
-		wagtail_newspaper = {name = "Городская правда", model = "models/props_c17/paper01.mdl", weight = 0.05}
+		wagtail_newspaper = {name = "Городская правда", model = "models/props_c17/paper01.mdl", weight = 0.05},
+		wagtail_fieldnotes = {name = "Полевые записи", model = "models/props_c17/paper01.mdl", weight = 0.05}
 	},
 	catalog = {
 		{ "scav_ration_city", "food", 26 }, { "scav_ration_worker", "food", 38 }, { "scav_ration_forest", "food", 27 },

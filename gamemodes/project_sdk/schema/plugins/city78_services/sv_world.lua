@@ -3,7 +3,7 @@ local cfg = city.config
 local jobs, rests = {}, {}
 local nextTick, previousTick = 0, nil
 local sectors = {"centre", "civil", "sloboda", "joint", "industry"}
-local eventIDs = {"blizzard", "blackout", "brokenPipe", "epidemic", "foodShortage", "audit", "raid", "emission", "wreck", "festival", "storm", "fire", "cleanup"}
+local eventIDs = {"blizzard", "blackout", "brokenPipe", "epidemic", "foodShortage", "audit", "raid", "wreck", "festival", "storm", "fire", "cleanup"}
 
 local function activeEvent(id) return city.state.event and city.state.event.id == id end
 local function notify(text) for _, client in player.Iterator() do if client:GetCharacter() then client:Notify(text) end end end
@@ -79,19 +79,25 @@ end
 function city.StartEvent(id, area)
 	local state, event = city.state, cfg.events[id]
 	if state.event or not event then return false end
+	if id == "emission" and game.GetMap() ~= cfg.exploration.map then return false end
 	local district = cfg.districts[area] and area or "joint"
-	state.event = {id = id, district = district, untilTime = city.Now() + event.hours * 3600}
-	state.event.task = taskRecord(event.department, district, event.act, event.hours * 3600, event.name)
+	local duration = event.hours * 3600
+	local warning = id == "emission" and os.time() + 180 or nil
+	if warning then duration = duration + math.ceil(180 / math.max(1, ix.date.timeScale or 5)) * 60 end
+	state.event = {id = id, district = district, untilTime = city.Now() + duration, warningUntil = warning}
+	state.event.task = taskRecord(event.department, district, event.act, duration, event.name)
 	state.unrest = math.Clamp(state.unrest + event.unrest, 0, 100)
 	if id == "blackout" then state.infrastructure.power = math.min(state.infrastructure.power, 55) end
 	if id == "brokenPipe" then state.infrastructure.water = math.min(state.infrastructure.water, 10) end
 	if id == "foodShortage" then state.stock.food = math.floor(state.stock.food * 0.6) end
 	if id == "blizzard" then SetGlobalBool("wagtailWhiteWall", true) end
-	if id == "emission" then state.event.warningUntil = os.time() + 180 end
 	city.Post(nil, event.name .. " · " .. cfg.districts[district].name, true)
 	city.Journal("Событие", event.name, district)
 	notify("Городская сводка · " .. event.name .. ".")
-	if id == "emission" then notify("Сирена укрытия. До выброса три минуты. Уйдите с открытого участка.") end
+	if warning then
+		city.WarnEmission()
+		notify("Сирена укрытия. До выброса три минуты. Уйдите с открытого участка.")
+	end
 	return true
 end
 
@@ -405,15 +411,6 @@ local function curfew(client, char, p, district, now)
 	end
 end
 
-local regions = {lab = {x = 266, y = -3300, radius = 390}, factory = {x = 3244, y = -1646, radius = 330}}
-local function dangerAt(pos)
-	for id, zone in pairs(regions) do
-		local dist = (pos.x - zone.x) ^ 2 + (pos.y - zone.y) ^ 2
-		local size = zone.radius * (activeEvent("emission") and 1.65 or 1)
-		if dist < size ^ 2 then return id, 1 - math.sqrt(dist) / size end
-	end
-end
-
 local function stampTrace(client, char, p, now)
 	if not city.Chip(char) then return end
 	local pos = client:GetPos()
@@ -460,11 +457,9 @@ local function simulate(client, char, now, delta, sick)
 				client:Notify("Появились признаки респираторного недомогания.")
 			end
 		end
-		local zone, strength = dangerAt(client:GetPos())
-		if zone and game.GetMap() == "rp_nizhnelesograviysk" then
-			local emission = activeEvent("emission") and os.time() >= (city.state.event.warningUntil or 0)
-			local dose = emission and city.Outside(client) and 8800 or 1900
-			health.dose = math.min(20000000, health.dose + strength * delta * dose)
+		local zone, dose = city.MeasureExposure(client, now)
+		if zone then
+			health.dose = math.min(20000000, health.dose + delta * dose)
 			if p.lastZone ~= zone then
 				p.lastZone = zone
 				if (p.permitUntil or 0) <= now and (p.anomalyViolation or 0) < city.Day(now) then
@@ -530,6 +525,7 @@ function PLUGIN:Think()
 		local state = city.state
 		if state.event and now >= state.event.untilTime then city.EndEvent("Истёк срок") end
 		SetGlobalBool("wagtailWhiteWall", activeEvent("blizzard") and true or false)
+		city.TickExploration(now)
 		calendar(now)
 		electricity(now)
 		train(now)
@@ -597,12 +593,17 @@ city.Action("search", "Осмотреть заброшенный объект", 
 end)
 
 city.Action("measure", "Замерить радиацию", nil, function(client, char, _, session)
-	if not city.Inventory(char):HasItem("scav_dosimeter") then return "Нужен дозиметр." end
-	local zone, strength = dangerAt(client:GetPos())
-	city.CompleteTask(char, "measure", session.district)
-	local rate = math.floor((strength or 0) * (activeEvent("emission") and 8800 or 1900))
-	city.PersonLog(char, "Замер · " .. tostring(rate) .. " мкЗв за игровой тик")
-	return zone and ("Измерено " .. rate .. " мкЗв/с у опасной зоны.") or "В этом месте превышения нет."
+	if not city.FindMaterials(char, {scav_dosimeter = 1}) then return "Нужен дозиметр." end
+	local now = city.Now()
+	local zone, measured = city.MeasureExposure(client, now)
+	local rate = math.floor(measured)
+	local mark = city.Clock(now) .. " · " .. cfg.stations[session.station].name .. " · " .. rate .. " мкЗв/с"
+	city.PersonLog(char, "Последний замер · " .. mark)
+	if zone then
+		city.CompleteTask(char, "measure", session.district)
+		return "Замер сохранён в личном деле. " .. mark .. "."
+	end
+	return "В этом месте превышения нет. Замер сохранён в личном деле."
 end)
 
 city.Action("forage", "Собрать лесные запасы", nil, function(client, char)

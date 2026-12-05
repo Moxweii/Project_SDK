@@ -63,6 +63,7 @@ done
 
 for path in staff_roster/sh_catalog.lua \
     city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sh_food.lua city78_services/sv_core.lua \
+    city78_services/sh_exploration.lua city78_services/sv_exploration.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua \
     city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do

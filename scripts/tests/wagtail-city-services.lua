@@ -2,7 +2,7 @@
 local root = "gamemodes/project_sdk/schema/plugins/city78_services/"
 local currentTime, dateTime, realTime = 0, 9 * 3600, 100000
 local clients, handlers, payloads, timers, definitions, globals = {}, {}, {}, {}, {}, {}
-local pending, input, saved
+local pending, input, saved, sirens
 
 SERVER = true
 MASK_SHOT, MASK_SOLID_BRUSHONLY = 1, 2
@@ -30,6 +30,7 @@ local vec = {}
 vec.__index = vec
 function Vector(x, y, z) return setmetatable({x = x or 0, y = y or 0, z = z or 0}, vec) end
 function vec.__add(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+function vec.__sub(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
 function vec:DistToSqr(b) return (self.x - b.x) ^ 2 + (self.y - b.y) ^ 2 + (self.z - b.z) ^ 2 end
 function vec:Length2D() return (self.x ^ 2 + self.y ^ 2) ^ 0.5 end
 function SetGlobalBool(key, value) globals[key] = value end
@@ -40,12 +41,14 @@ timer = {Create = function(id, _, _, fn) timers[id] = fn end,
 	Exists = function(id) return timers[id] ~= nil end, Remove = function(id) timers[id] = nil end}
 player = {Iterator = function() return ipairs(clients) end, GetAll = function() return clients end}
 ents = {FindByClass = function() return {} end}
-game = {GetMap = function() return "gm_flatgrass" end}
+local currentMap = "gm_flatgrass"
+game = {GetMap = function() return currentMap end}
 scripted_ents = {Register = function(entity, class) definitions[class] = entity end}
 net = {
 	Receive = function(id, fn) handlers[id] = fn end,
 	ReadUInt = function() return table.remove(input, 1) end, ReadString = function() return table.remove(input, 1) end,
 	Start = function() pending = nil end, WriteTable = function(value) pending = table.Copy(value) end,
+	Broadcast = function() sirens = (sirens or 0) + 1 end,
 	Send = function(client) payloads[client] = pending end
 }
 Schema = {}
@@ -304,4 +307,154 @@ assert(signs(worker, tailed):find(nextWeather, 1, true))
 city.EndEvent("Проверка прогноза")
 assert(city.StartEvent("blizzard", "joint") and radio():find("Белая стена", 1, true))
 
-print("Городские службы: права, ассортимент, выдача, рецепты, табели, аварии, сохранение, порча еды и прогноз — OK")
+city.EndEvent("Проверка вылазок")
+local sites = {}
+for index, id in ipairs({"board", "radio", "forest", "river", "lab", "factory"}) do
+	local marker = station(id, Vector(index * 280, index * 190))
+	function marker:EntIndex() return index end
+	function marker:CallOnRemove() end
+	function marker:GetAngles() return {} end
+	city.TrackStation(marker)
+	sites[id] = marker
+end
+local spawned = {}
+function ents.Create(class)
+	assert(class == "wagtail_city_find")
+	local entity = {}
+	function entity:SetPos(pos) self.pos = pos end
+	function entity:GetPos() return self.pos end
+	function entity:WorldSpaceCenter() return self.pos end
+	function entity:SetModel(model) self.model = model end
+	function entity:Spawn() spawned[#spawned + 1] = self end
+	function entity:Remove() self.invalid = true end
+	return entity
+end
+function util.IsInWorld() return true end
+function util.IsValidModel() return true end
+function util.TraceHull() return {Hit = false} end
+local traceBlocked
+function util.TraceLine(trace)
+	if trace.mask == MASK_SHOT and traceBlocked then return {Hit = true} end
+	if trace.start.z > trace.endpos.z and trace.mask == MASK_SOLID_BRUSHONLY then
+		return {Hit = true, HitNormal = Vector(0, 0, 1), HitPos = Vector(trace.endpos.x, trace.endpos.y, 0)}
+	end
+	return {Hit = false}
+end
+local random = math.random
+local storyRolls = 0
+math.random = function(limit)
+	if limit == 100 then
+		storyRolls = storyRolls + 1
+		return storyRolls == 1 and 1 or 100
+	end
+	return 1
+end
+city.TickExploration(city.Now())
+math.random = random
+assert(#city.state.expeditions.rumors == 2 and #spawned == 3)
+local lead = city.state.expeditions.rumors[1]
+local story = city.config.exploration.stories[lead.story]
+local function visit(client, id)
+	client.pos = sites[id]:GetPos()
+	city.OpenStation(client, sites[id])
+	return payloads[client].id
+end
+local boardID = visit(citizen, "board")
+assert(#payloads[citizen].rumors == 2)
+for _, choice in ipairs(payloads[citizen].rumors) do assert(#choice == 2) end
+request(citizen, boardID, "takeRumor", tostring(lead.id + 1000))
+assert(not city.Person(char).research)
+request(citizen, boardID, "takeRumor", tostring(lead.id))
+local dossier = city.Person(char).research[currentMap]
+local active = dossier.active
+assert(active.stage == 1 and not offered(payloads[citizen], "archiveRumor"))
+request(citizen, boardID, "takeRumor", tostring(city.state.expeditions.rumors[2].id))
+assert(dossier.active == active)
+request(citizen, visit(citizen, story.last), "rumorClue", "")
+assert(not city.Busy(citizen) and active.stage == 1)
+request(citizen, visit(citizen, story.first), "rumorClue", "")
+assert(city.Busy(citizen))
+citizen.pos = Vector(0, 0, 5000)
+currentTime = currentTime + 12
+plugin:Think()
+assert(not city.Busy(citizen) and active.stage == 1)
+
+for _, site in ipairs({story.first, story.last}) do
+	request(citizen, visit(citizen, site), "rumorClue", "")
+	assert(city.Busy(citizen))
+	currentTime = currentTime + 12
+	plugin:Think()
+end
+assert(active.stage == 3)
+local money = char.money
+inv.full = true
+boardID = visit(citizen, "board")
+request(citizen, boardID, "archiveRumor", "")
+assert(dossier.active == active and char.money == money)
+inv.full = false
+request(citizen, boardID, "archiveRumor", "")
+request(citizen, boardID, "archiveRumor", "")
+assert(not dossier.active and dossier.resolved[tostring(lead.id)])
+assert(inv.acquired[story.reward] == 1 and char.money == money + city.config.exploration.storyCash)
+request(citizen, boardID, "takeRumor", tostring(lead.id))
+assert(not dossier.active, "выданная вылазка не должна запускаться повторно")
+
+local falseLead = city.state.expeditions.rumors[2]
+local falseStory = city.config.exploration.stories[falseLead.story]
+request(worker, visit(worker, "radio"), "takeRumor", tostring(falseLead.id))
+local otherDossier = city.Person(tailed).research[currentMap]
+assert(otherDossier.active.stage == 1 and not otherDossier.active.genuine)
+for _, site in ipairs({falseStory.first, falseStory.last}) do
+	request(worker, visit(worker, site), "rumorClue", "")
+	currentTime = currentTime + 12
+	plugin:Think()
+end
+local otherMoney = tailed.money
+request(worker, visit(worker, "board"), "archiveRumor", "")
+local account = otherInv:HasItem("wagtail_fieldnotes")
+assert(account and account:GetData("letter"):find(falseStory.falsehood, 1, true))
+assert(otherMoney == tailed.money and not otherDossier.active)
+
+local entry = city.state.expeditions.finds[1]
+local stash = spawned[1]
+assert(stash.WagtailFind == entry.id)
+city.TakeFind(citizen, stash)
+assert(not entry.claimed, "до точки нужно дойти")
+citizen.pos, worker.pos = stash:GetPos(), stash:GetPos()
+traceBlocked = true
+city.TakeFind(citizen, stash)
+traceBlocked = false
+inv.full = true
+city.TakeFind(citizen, stash)
+assert(not entry.claimed and not stash.invalid)
+inv.full = false
+local existing = inv.acquired[entry.item] or 0
+city.TakeFind(citizen, stash)
+city.TakeFind(worker, stash)
+assert(entry.claimed and stash.invalid and inv.acquired[entry.item] == existing + 1)
+assert(not otherInv.acquired[entry.item])
+plugin:SaveData()
+assert(saved.state.expeditions.finds[1].claimed)
+city.ClearFinds()
+local previous = #spawned
+city.TickExploration(city.Now())
+assert(#spawned == previous + 2, "найденный предмет не должен появляться повторно")
+
+local fieldPos = Vector(-100, -3300)
+assert(not city.RadiationAt(fieldPos, city.Now()))
+currentMap = "rp_nizhnelesograviysk"
+local wave = city.config.exploration.driftHours * 3600
+local _, near = city.RadiationAt(fieldPos, wave * 0.75)
+local _, far = city.RadiationAt(fieldPos, wave * 0.25)
+assert(near > far)
+city.EndEvent("Проверка радиации")
+local exp = city.state.expeditions
+exp.emissionCycle = math.floor(city.Day() / city.config.exploration.emissionDays) - 1
+city.TickExploration(city.Now())
+assert(city.state.event and city.state.event.id == "emission" and sirens == 1)
+local _, normal, warning = city.RadiationAt(fieldPos, wave * 0.25)
+realTime = realTime + 181
+local _, expanded, during = city.RadiationAt(fieldPos, wave * 0.25)
+assert(not warning and during and expanded > normal)
+
+print("Городские службы: права, выдача, сохранение, еда, прогноз, вылазки, находки и радиация — OK")

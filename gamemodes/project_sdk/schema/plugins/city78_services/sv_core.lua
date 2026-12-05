@@ -25,7 +25,8 @@ function city.NewState()
 	local result = {budget = cfg.initialBudget, order = 52, unrest = 22, trust = 52,
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, plants = {},
-		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {}}
+		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
+		expeditions = {rumors = {}, finds = {}}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -224,6 +225,7 @@ local function description(client, session, notice)
 		local def = city.actions[id]
 		if def and allowed(client, char, station, def) then actions[#actions + 1] = {id, def.title, def.prompt} end
 	end
+	if city.ExplorationLines then city.ExplorationLines(lines, client, char, station) end
 	if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
 	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
 	local title = station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
@@ -231,6 +233,7 @@ local function description(client, session, notice)
 		id = session.id, title = title, notice = notice, date = ix.date.GetFormatted("%d.%m.%Y %H:%M"),
 		district = cfg.districts[area].name, actions = actions, lines = lines,
 		stock = station and cfg.stations[station].stocks and city.StockChoices(char, station),
+		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
 			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
 			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
@@ -257,6 +260,18 @@ function city.OpenStation(client, entity)
 	if char and id and near(client, entity) then open(client, char, id, entity) end
 end
 
+function city.CanReachStation(client, entity, id)
+	return stationID(entity) == id and near(client, entity)
+end
+
+function city.GetStation(id)
+	local result
+	for entity in pairs(stations) do
+		if stationID(entity) == id and (not result or entity:EntIndex() < result:EntIndex()) then result = entity end
+	end
+	return result
+end
+
 function city.TrackStation(entity)
 	stations[entity] = true
 	entity:CallOnRemove("wagtailCityStation", function(removed)
@@ -268,6 +283,7 @@ end
 
 function PLUGIN:LoadData()
 	local saved = self:GetData({})
+	if city.ClearFinds then city.ClearFinds() end
 	local data = city.NewState()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
 	city.state = data
@@ -321,6 +337,7 @@ end
 function PLUGIN:OnUnload()
 	stopping = true
 	timer.Remove(nextSave)
+	if city.ClearFinds then city.ClearFinds() end
 	for entity in pairs(stations) do if IsValid(entity) then entity:Remove() end end
 end
 

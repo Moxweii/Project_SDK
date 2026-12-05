@@ -54,40 +54,54 @@ local function show(data)
 	input:DockMargin(0, 5, 0, 0)
 	input:SetEnabled(false)
 	input:SetPlaceholderText("Выберите действие из списка")
-	local stock = footer:Add("DComboBox")
-	stock:Dock(TOP)
-	stock:SetTall(36)
-	stock:DockMargin(0, 5, 0, 0)
-	stock:SetVisible(false)
-	for _, option in ipairs(data.stock or {}) do stock:AddChoice(option[2], option[1]) end
+	local optionsBox = footer:Add("DComboBox")
+	optionsBox:Dock(TOP)
+	optionsBox:SetTall(36)
+	optionsBox:DockMargin(0, 5, 0, 0)
+	optionsBox:SetVisible(false)
 	submit:Dock(BOTTOM)
 	submit:SetTall(35)
 	submit:SetText("Выполнить")
 	submit:SetEnabled(false)
 	for _, entry in ipairs(data.actions or {}) do choice:AddChoice(entry[2], entry) end
-	local selected, product
-	stock.OnSelect = function(_, _, _, id)
-		product = id
-		submit:SetEnabled(true)
+	local selected, selectedValue, useOptions, waiting
+	local function updateSubmit()
+		submit:SetEnabled(selected ~= nil and not waiting and (not useOptions or selectedValue ~= nil))
+	end
+	optionsBox.OnSelect = function(_, _, _, id)
+		selectedValue = id
+		updateSubmit()
 	end
 	choice.OnSelect = function(_, _, _, entry)
 		selected = entry
-		product = nil
-		local order = entry[1] == "order"
-		input:SetVisible(not order)
-		stock:SetVisible(order)
-		stock:SetValue("Выберите товар")
+		selectedValue = nil
+		local order, rumor = entry[1] == "order", entry[1] == "takeRumor"
+		useOptions = order or rumor
+		input:SetVisible(not useOptions)
+		optionsBox:SetVisible(useOptions)
+		optionsBox:Clear()
+		local options = order and data.stock or rumor and data.rumors
+		if useOptions then
+			for _, row in ipairs(options or {}) do optionsBox:AddChoice(row[2], row[1]) end
+			optionsBox:SetValue(options and #options > 0 and entry[3] or "Доступных вариантов нет")
+			optionsBox:SetEnabled(options and #options > 0 or false)
+		end
 		input:SetText("")
 		input:SetEnabled(entry[3] ~= nil)
 		input:SetPlaceholderText(entry[3] or "Достаточно нажать «Выполнить»")
-		submit:SetEnabled(not order)
+		updateSubmit()
 	end
 	submit.DoClick = function()
-		if selected then
-			submit:SetEnabled(false)
-			send(data.id, selected[1], product or input:GetValue():utf8sub(1, city.config.maxInput / 2))
+		if selected and not waiting and (not useOptions or selectedValue) then
+			waiting = true
+			updateSubmit()
+			send(data.id, selected[1], selectedValue or input:GetValue():utf8sub(1, city.config.maxInput / 2))
 			local button = submit
-			timer.Simple(1, function() if IsValid(button) then button:SetEnabled(true) end end)
+			timer.Simple(1, function()
+				if not IsValid(button) then return end
+				waiting = false
+				updateSubmit()
+			end)
 		end
 	end
 	caption(body, data.district .. " · " .. data.date, "ixMediumFont")
@@ -112,4 +126,5 @@ end
 
 function PLUGIN:OnUnload()
 	if IsValid(window) then window:Remove() end
+	city.StopSiren()
 end

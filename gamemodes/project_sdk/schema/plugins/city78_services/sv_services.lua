@@ -100,7 +100,7 @@ function city.Order(char, goods)
 	return true, "Заказ №" .. order.id .. " принят. Получение в ОРС через игровые сутки."
 end
 
-city.Action("order", "Заказать товар", "Код товара из каталога", function(_, char, value, session)
+city.Action("order", "Заказать товар", "Выберите товар", function(_, char, value, session)
 	local id = value:lower()
 	local item = city.catalogue[id]
 	local stocks = cfg.stations[session.station].stocks
