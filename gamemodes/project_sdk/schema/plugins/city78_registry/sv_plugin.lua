@@ -82,10 +82,20 @@ end
 
 function PLUGIN:KeyPress(client, key)
 	if key ~= IN_USE or not operator(client) then return end
-	local trace = client:GetEyeTraceNoCursor()
-	if registry.IsEntity(trace.Entity) and nearby(client, trace.Entity) then
-		registry.Open(client, trace.Entity)
+	local target = client:GetEyeTraceNoCursor().Entity
+	if registry.Use(client, target) then return end
+	for entity in pairs(terminals) do
+		if entity ~= target and registry.Use(client, entity) then return end
 	end
+end
+
+function registry.Use(client, entity)
+	if not IsValid(client) or not client:IsPlayer() or not registry.IsEntity(entity) then return end
+	local screen = ix.wagtailStation
+	local x, y = screen.Aim(client, entity, registry.distance, true)
+	if not screen.Inside(x, y, screen.login) then return end
+	registry.Open(client, entity)
+	return true
 end
 
 local function track()

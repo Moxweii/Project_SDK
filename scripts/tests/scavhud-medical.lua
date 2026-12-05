@@ -445,6 +445,39 @@ assert(Schema:GetResidentProfile(targetChar).age == 38 and Schema:GetResidentPro
 assert(Schema:GetResidentProfile(otherChar).height >= 165)
 print("Resident profile: validation, initial persistence and existing characters passed.")
 
+local registration
+ix.char.RegisterVar = function(name, entry)
+	assert(name == "wagtailTraits")
+	registration = entry
+end
+ix.util = ix.util or {}
+ix.util.Include = function() end
+dofile("gamemodes/project_sdk/schema/sh_traits.lua")
+local traits = ix.wagtailTraits
+assert(traits.Get(otherChar, "strength") == 4 and traits.StaminaCapacity(otherChar) == 100)
+local build = {strength = 8, agility = 7, intelligence = 2, attention = 2, composure = 2, toughness = 3, bogus = 99}
+local checked = registration:OnValidate(build)
+assert(checked.strength == 8 and checked.bogus == nil)
+build.agility = 8
+assert(registration:OnValidate(build) == false)
+build.strength, build.agility = 9, 6
+assert(registration:OnValidate(build) == false)
+build.strength, build.agility = 8, "7"
+assert(registration:OnValidate(build) == false)
+build.agility = 7.5
+assert(registration:OnValidate(build) == false)
+assert(registration:OnValidate(nil).attention == 4)
+registration:OnAdjust(nil, {wagtailTraits = checked}, checked, payload)
+assert(payload.data.weight == 82 and payload.data.wagtailTraits.strength == 8)
+targetChar:SetData("wagtailTraits", checked, true)
+assert(traits.StaminaCapacity(targetChar) == 118)
+assert(Schema:AdjustStaminaOffset(target, -1) > -1 and Schema:AdjustStaminaOffset(target, 1) > 1)
+local mass, carry = med.CarryLoad(targetChar, {{weight = 30}})
+assert(mass == 30 and carry == 35)
+assert(med.EncodeLoad(targetChar, {{weight = 30}}, med.signals.none) == 1)
+targetChar:SetData("wagtailTraits", nil, true)
+print("Wagtail characteristics: budget, limits, typed submission, existing profiles, stamina and carrying passed.")
+
 local function projected(client, character, when)
 	PLUGIN:PlayerLoadedCharacter(client)
 	at(when)

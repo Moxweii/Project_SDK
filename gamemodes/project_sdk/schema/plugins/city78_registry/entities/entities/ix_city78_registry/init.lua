@@ -3,11 +3,13 @@ AddCSLuaFile("cl_init.lua")
 include("shared.lua")
 
 function ENT:SpawnFunction(client, trace, class)
-	if not client:IsAdmin() or not trace.Hit or trace.HitNormal.z < 0.55 then return end
+	if not client:IsAdmin() or not trace.Hit then return end
+	local pos, angles = ix.wagtailStation.SpawnPose(client, trace)
+	if not pos then return end
 	local entity = ents.Create(class)
 	if not IsValid(entity) then return end
-	entity:SetPos(trace.HitPos)
-	entity:SetAngles(Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0))
+	entity:SetPos(pos)
+	entity:SetAngles(angles)
 	entity:Spawn()
 	return entity
 end
@@ -16,7 +18,7 @@ function ENT:Initialize()
 	local registry = ix.cityRegistry
 	local department = registry and registry.Department(self)
 	if department then self:SetDepartment(department) end
-	self:SetModel("models/props_combine/combine_interface001.mdl")
+	self:SetModel(ix.wagtailStation.model)
 	self:PhysicsInit(SOLID_VPHYSICS)
 	self:SetMoveType(MOVETYPE_NONE)
 	self:SetSolid(SOLID_VPHYSICS)
@@ -32,5 +34,5 @@ function ENT:Initialize()
 end
 
 function ENT:Use(client)
-	if ix.cityRegistry then ix.cityRegistry.Open(client, self) end
+	if ix.cityRegistry then ix.cityRegistry.Use(client, self) end
 end

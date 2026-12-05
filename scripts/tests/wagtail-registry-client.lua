@@ -1,148 +1,162 @@
--- Проверка клиентского окна с задержкой репликации энтити, входом по фракции и просмотром реестра.
-local root = "gamemodes/project_sdk/schema/plugins/city78_registry/"
+-- Проверка 3D2D-навигации без курсора, видимости по дистанции и работы реестра.
+local root = "gamemodes/project_sdk/schema/"
+local registryRoot = root .. "plugins/city78_registry/"
 SERVER = false
 PLUGIN = {}
 local noop = function() end
-local callbacks, packet, sent, drawn, audio = {}, {}, {}, {}, {}
-local time, clicker, pressed = 0, false, false
-local x, y = 0, 0
-local visualMode = 0
-local popup
+local callbacks, packet, sent, drawn = {}, {}, {}, {}
+local time, x, y, visualMode, escape, blocked = 0, 250, 240, 0, false, false
 local function read() return table.remove(packet, 1) end
 function IsValid(value) return value and not value.invalid end
-function Color(r,g,b,a) return {r=r,g=g,b=b,a=a or 255} end
-function Material() return {IsError=function() return false end} end
-function ScrW() return 1280 end
-function ScrH() return 720 end
+function Color(r, g, b, a) return {r = r, g = g, b = b, a = a or 255} end
+function Material() return {} end
 function GetGlobalInt() return visualMode end
-function Matrix() return {Identity=noop, SetTranslation=noop, SetScale=noop} end
-vgui = {Create = function(kind)
-	assert(kind == "DPanel")
-	popup = {w = 0, h = 0}
-	function popup:GetWide() return self.w end
-	function popup:GetTall() return self.h end
-	function popup:SetSize(w, h) self.w, self.h = w, h end
-	function popup:CursorPos() return x, y end
-	function popup:MakePopup() clicker = true end
-	function popup:Remove() clicker = false; self.invalid = true end
-	popup.SetPos, popup.RequestFocus = noop, noop
-	return popup
-end}
+function GetGlobalString(_, default) return default end
 function RealTime() return time end
-CurTime = RealTime
-function math.Clamp(n,a,b) return math.min(b,math.max(n,a)) end
-function math.Approach(a,b,d) return a < b and math.min(a+d,b) or math.max(a-d,b) end
-function Lerp(n,a,b) return a+(b-a)*n end
+function math.Clamp(n, a, b) return math.min(b, math.max(a, n)) end
+function math.Approach(a, b, d) return a < b and math.min(a + d, b) or math.max(a - d, b) end
+function table.Empty(t) for k in pairs(t) do t[k] = nil end end
 local vec = {}
 vec.__index = vec
-function Vector(x,y,z) return setmetatable({x=x or 0,y=y or 0,z=z or 0},vec) end
-function vec.__add(a,b) return Vector(a.x+b.x,a.y+b.y,a.z+b.z) end
-function vec.__unm(v) return Vector(-v.x,-v.y,-v.z) end
-function vec.__mul(v,n) return Vector(v.x*n,v.y*n,v.z*n) end
-function vec:AngleEx(up) return {face=self,up=up} end
-function vec:Dot(v) return self.x*v.x+self.y*v.y+self.z*v.z end
-function vec:DistToSqr(v) return (self.x-v.x)^2+(self.y-v.y)^2+(self.z-v.z)^2 end
-function LerpVector(n,a,b) return a*(1-n)+b*n end
-function LerpAngle(n,a,b) if n==0 then return a end return b end
-angle_zero={}
-function EyePos() return Vector() end
-function LocalToWorld(pos,_,origin) return pos+origin end
-function WorldToLocal() return Vector(x*ix.cityRegistry.scale,-y*ix.cityRegistry.scale,0) end
-function string:utf8sub(a,b) return self:sub(a,b) end
-file={Exists=function() return true end}
-net={Receive=function(channel,fn) callbacks[channel]=fn end,ReadUInt=read,ReadEntity=read,ReadBool=read,ReadFloat=read,ReadString=read,ReadInt=read,
-	Start=function(channel) sent[#sent+1]={channel} end,WriteUInt=function(n) table.insert(sent[#sent],n) end,SendToServer=noop}
-ix={util={Include=function(name) if name~="sv_plugin.lua" then dofile(root..name) end end},option={Get=function(_,default) return default end},gui={}, faction={Get=function() return {name="Галактический Союз"} end}}
-input={LookupBinding=function() return "e" end,GetKeyCode=function() return 5 end,IsButtonDown=function() return pressed end,IsKeyDown=function() return false end}
-util={IntersectRayWithPlane=function() return {} end, TraceLine=function() return {Hit=false} end}
-surface={CreateFont=noop,SetDrawColor=noop,DrawRect=noop,DrawOutlinedRect=noop,DrawLine=noop,DrawPoly=noop,SetMaterial=noop,DrawTexturedRect=noop,
-	GetAlphaMultiplier=function() return 1 end,SetAlphaMultiplier=noop,PlaySound=function(path) audio[#audio+1]=path end}
-draw={NoTexture=noop,SimpleText=function(value) assert(type(value)=="string"); drawn[value]=true end}
-cam={Start3D2D=noop,End3D2D=noop,PushModelMatrix=noop,PopModelMatrix=noop}
-local playerPos = Vector(500,0,0)
-local player={GetPos=function() return playerPos end,Alive=function() return true end}
-function LocalPlayer() return player end
-MOUSE_LEFT, KEY_ESCAPE = 107, 70
-hook = {Add = noop}
-function math.Round(n) return math.floor(n + 0.5) end
-dofile("gamemodes/project_sdk/schema/libs/cl_service_theme.lua")
-dofile(root.."sh_plugin.lua")
-local registry=ix.cityRegistry
-local status=registry.states
-local terminal={GetDepartment=function() return 1 end,GetClass=function() return registry.entity end,GetPos=function() return Vector() end}
-local panelAngle={Up=function() return Vector(1,0,0) end,Right=function() return Vector(0,0,-1) end}
-registry.Surface=function() return Vector(),panelAngle end
-local function receive(code,id,...)
-	packet={code,terminal,id,1,...}
-	callbacks[registry.state]()
-	assert(#packet==0)
+function Vector(x, y, z) return setmetatable({x = x or 0, y = y or 0, z = z or 0}, vec) end
+function vec.__sub(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
+function vec:Dot(v) return self.x * v.x + self.y * v.y + self.z * v.z end
+function vec:DistToSqr(v) return (self.x - v.x) ^ 2 + (self.y - v.y) ^ 2 + (self.z - v.z) ^ 2 end
+angle_zero = {}
+function WorldToLocal() return Vector(x * ix.wagtailStation.scale, -y * ix.wagtailStation.scale, 0) end
+function string:utf8sub(a, b)
+	return self:sub(utf8.offset(self, a), (utf8.offset(self, b + 1) or #self + 1) - 1)
 end
-local function click(px,py)
-	local scale = math.min(ScrW() * 0.89 / registry.width, ScrH() * 0.82 / registry.height, 1.65)
-	x, y = (ScrW() - registry.width * scale) / 2 + px * scale, (ScrH() - registry.height * scale) / 2 + py * scale
-	popup:OnMousePressed(MOUSE_LEFT)
+file = {Exists = function() return true end}
+net = {Receive = function(channel, fn) callbacks[channel] = fn end, ReadUInt = read, ReadEntity = read,
+	ReadBool = read, ReadFloat = read, ReadString = read, ReadInt = read,
+	Start = function(channel) sent[#sent + 1] = {channel} end,
+	WriteUInt = function(n) table.insert(sent[#sent], n) end, SendToServer = noop}
+local modeNames = {"ПЕРЕБОЙ СЕТИ", "КРАСНАЯ ТРЕВОГА", "СНЕЖНОЕ ПРЕДУПРЕЖДЕНИЕ", "ПРАЗДНИЧНЫЙ ЭФИР"}
+ix = {util = {Include = function(name) if name ~= "sv_plugin.lua" then dofile(registryRoot .. name) end end},
+	option = {Get = function(_, default) return default end}, gui = {},
+	faction = {Get = function() return {name = "Галактический Союз"} end},
+	wagtailServiceUI = {CityMode = function()
+		if modeNames[visualMode] then return {label = modeNames[visualMode], color = Color(1, 1, 1)} end
+	end}}
+input = {IsKeyDown = function() return escape end}
+util = {IntersectRayWithPlane = function() return Vector() end, TraceLine = function() return {Hit = blocked} end}
+surface = {CreateFont = noop, SetDrawColor = noop, DrawRect = noop, DrawOutlinedRect = noop, DrawLine = noop,
+	SetMaterial = noop, DrawTexturedRect = noop, SetFont = noop, GetTextSize = function(s) return (utf8.len(s) or #s) * 8 end,
+	GetAlphaMultiplier = function() return 1 end, SetAlphaMultiplier = noop, PlaySound = noop}
+draw = {SimpleText = function(value) assert(type(value) == "string") drawn[value] = true end}
+cam = {Start3D2D = noop, End3D2D = noop}
+local playerPos, eyeDir = Vector(500, 0, 0), Vector(-1, 0, 0)
+function EyePos() return playerPos end
+local player = {GetPos = EyePos, EyePos = EyePos, Alive = function() return true end,
+	EyeAngles = function() return {Forward = function() return eyeDir end} end}
+function LocalPlayer() return player end
+
+dofile(root .. "libs/sh_station_screen.lua")
+dofile(root .. "libs/cl_station_screen.lua")
+dofile(registryRoot .. "sh_plugin.lua")
+local screen, registry = ix.wagtailStation, ix.cityRegistry
+local status = registry.states
+local terminal = {GetDepartment = function() return 1 end, GetClass = function() return registry.entity end,
+	GetPos = function() return Vector() end}
+screen.Surface = function() return Vector(), {Up = function() return Vector(1, 0, 0) end} end
+local function receive(code, id, ...)
+	packet = {code, terminal, id, 1, ...}
+	callbacks[registry.state]()
+	assert(#packet == 0)
+end
+local function click(px, py)
+	x, y = px, py
+	return PLUGIN:PlayerBindPress(player, "+use", true)
 end
 
 registry.Draw(terminal)
-assert(terminal.wagtailLight == 0)
-playerPos = Vector()
-time = 0.1
+assert(terminal.wagtailScreenFade == 0)
+playerPos, time = Vector(60, 0, 0), 0.1
 registry.Draw(terminal)
-assert(terminal.wagtailLight > 0 and terminal.wagtailLight < 1)
-playerPos = Vector(500,0,0)
-time = 0.2
+assert(terminal.wagtailScreenFade > 0 and terminal.wagtailScreenFade < 1 and drawn["E   ·   ПОДКЛЮЧИТЬСЯ"])
+assert(screen.Aim(player, terminal, registry.distance, true))
+eyeDir = Vector(1, 0, 0)
+assert(not screen.Aim(player, terminal, registry.distance, true))
+eyeDir = Vector(-1, 0, 0)
+playerPos, time = Vector(500, 0, 0), 0.2
 registry.Draw(terminal)
-assert(terminal.wagtailLight == 0)
-playerPos = Vector()
-terminal.wagtailLightTime = nil
-time = 0
-PLUGIN:RenderScene(Vector(-60,10,5), angle_zero, 90)
-pressed=true
-receive(status.granted,21,"Оператор")
-assert(clicker and PLUGIN:HUDShouldDraw()==false and PLUGIN:PreDrawViewModel()==true)
-local initial=PLUGIN:CalcView(player,Vector(-60,10,5),angle_zero,90)
-assert(initial.origin.x==-60 and initial.fov==90)
-time=0.31
-local front=PLUGIN:CalcView(player,Vector(-60,10,5),angle_zero,90)
-assert(front.origin.x>55 and front.angles.face.x==-1 and front.angles.up.z==1)
-PLUGIN:Think()
-assert(clicker,"holding the opening key cannot close the screen")
-pressed=false
-PLUGIN:Think()
-time = 0.44
-popup:Paint(1280,720)
+assert(terminal.wagtailScreenFade == 0 and not screen.Aim(player, terminal, registry.distance))
+
+playerPos, time = Vector(60, 0, 0), 0.4
+receive(status.granted, 21, "Оператор")
+registry.Draw(terminal)
+assert(PLUGIN:HUDShouldDraw() == false and PLUGIN:PreDrawViewModel() == true)
 assert(drawn["ДОСТУП РАЗРЕШЁН"] and drawn["Оператор"] and drawn["Галактический Союз"])
-time=1.1
-receive(status.records,21,1,77,"Лев","Г1",5,true,1,-1,96,26,10,8,2)
-popup:Paint(1280,720)
+receive(status.records, 21, 1, 77, "Лев", "Г1", 5, true, 1, -1, 96, 26, 10, 8, 2)
+registry.Draw(terminal)
 assert(drawn["СИГНАЛЫ"] and drawn["Вне карты"] and drawn["Последний сигнал · 96 с"])
-click(156,80)
-popup:Paint(1280,720)
+assert(not click(400, 293), "blank area must not capture E")
+assert(click(156, 80))
+registry.Draw(terminal)
 assert(drawn["ОЛ"] and drawn["26"])
-for mode, title in ipairs({"ПЕРЕБОЙ СЕТИ", "КРАСНАЯ ТРЕВОГА", "СНЕЖНОЕ ПРЕДУПРЕЖДЕНИЕ", "ПРАЗДНИЧНЫЙ ЭФИР"}) do
+for mode, title in ipairs(modeNames) do
 	visualMode = mode
-	popup:Paint(1280,720)
+	registry.Draw(terminal)
 	assert(drawn[title])
 end
-visualMode = 0
-click(510,80)
-assert(drawn["СЛУЖБА ›"] and sent[#sent][1] == registry.service and sent[#sent][2] == 21)
-pressed=true
-PLUGIN:Think()
-assert(not clicker and registry.IsFocused() and sent[#sent][2]==21)
-time=2
-PLUGIN:Think()
-assert(not registry.IsFocused() and PLUGIN:HUDShouldDraw()==nil)
-
-pressed=false
-terminal.invalid = true
-receive(status.denied,22)
-time = 2.4
-popup:Paint(1280,720)
-assert(clicker and registry.IsFocused(), "the window must work before the entity is replicated")
+blocked = true
+assert(not click(510, 80), "wall must block actions")
+blocked = false
+assert(click(510, 80) and sent[#sent][1] == registry.service and sent[#sent][2] == 21)
+assert(click(550, 27) and sent[#sent][1] == registry.input and sent[#sent][2] == 21)
+assert(not registry.IsFocused() and PLUGIN:HUDShouldDraw() == nil)
+receive(status.denied, 22)
+registry.Draw(terminal)
 assert(drawn["ДОСТУП ЗАКРЫТ"] and drawn["Терминал доступен только своей фракции."])
-popup:OnKeyCodePressed(KEY_ESCAPE)
-assert(sent[#sent][2]==22 and #sent[#sent]==2)
+escape = true
+PLUGIN:Think()
+assert(sent[#sent][2] == 22 and not registry.IsFocused())
 PLUGIN:OnUnload()
-assert(not clicker and not registry.IsFocused())
-print("Wagtail screen: proximity fade, late entity, camera, membership denial, faction access, Esc and registry passed.")
+print("Wagtail screen: 3D2D display, fade, E hit areas, walls, access, records, public alerts and exit passed.")
+
+-- Прямой выбор жилья проходит через те же защищённые серверные действия, что форма.
+local civil = {GetID = function() return 100 end, GetName = function() return "Житель" end}
+player.GetCharacter = function() return civil end
+escape, visualMode = false, 0
+terminal.GetClass = function() return "wagtail_city_civic" end
+ix.util.WrapText = function(line) return {line} end
+ix.currency = {Get = function() return "0,50 ₽" end}
+ix.wagtailServiceUI.Scale = function(n) return n end
+ix.wagtailServiceUI.font = {}
+ix.wagtailServiceUI.Rect = noop
+ix.wagtailCity = {
+	action = "cityAction", snapshot = "citySnapshot", config = {
+		range = 125, session = 45, stations = {civic = {name = "Гражданский терминал"}},
+		civic = {tariffs = {housing = 0.5}}
+	}
+}
+local city = ix.wagtailCity
+hook = {Add = noop, Remove = noop}
+net.ReadTable = read
+net.WriteString = net.WriteUInt
+PLUGIN = {}
+dofile(root .. "plugins/city78_services/cl_panel.lua")
+local civicData = {
+	id = 26, screen = terminal, funds = {"7,50 ₽", "3,11 ₽"}, title = "Гражданский терминал",
+	actions = {{"civicHousing", "Подать заявку на жильё"}, {"civicPatrol", "Вызвать патруль МС"}},
+	choices = {civicHousing = {{"dorm", "Общежитие Слободы · от уровня 1"}}}
+}
+packet = {civicData}
+callbacks[city.snapshot]()
+assert(click(410, 195))
+city.DrawScreen(terminal)
+assert(drawn["БАЛАНС И НАЧИСЛЕНИЯ"] and drawn["3,11 ₽"])
+assert(click(90, 280) and click(110, 97))
+city.DrawScreen(terminal)
+assert(drawn["ТРЕБОВАНИЯ"] and drawn["0,50 ₽"])
+assert(click(110, 124) and click(440, 280))
+assert(sent[#sent][1] == city.action and sent[#sent][2] == 26 and sent[#sent][3] == "civicHousing" and sent[#sent][4] == "dorm")
+local submitted = #sent
+assert(click(440, 280) and #sent == submitted)
+civicData.notice = "Заявка принята."
+packet = {civicData}
+callbacks[city.snapshot]()
+city.DrawScreen(terminal)
+assert(drawn["Заявка принята."] and drawn["ОТВЕТ ДИСПЕТЧЕРСКОЙ"])
+print("Wagtail civic display: balance, housing selection, confirmation and pending request passed.")

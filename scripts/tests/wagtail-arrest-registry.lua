@@ -224,6 +224,11 @@ scripted_ents = {Register = function(spec, class) spawnable[class] = spec end}
 ix.util.Include = function(file)
 	if file ~= "cl_plugin.lua" then dofile(root .. "city78_registry/" .. file) end
 end
+dofile("gamemodes/project_sdk/schema/libs/sh_station_screen.lua")
+local screen = ix.wagtailStation
+function screen.Aim(client, entity)
+	if client.look == entity then return screen.login.x + 1, screen.login.y + 1 end
+end
 dofile(root .. "city78_registry/sh_plugin.lua")
 local registry, service, states = ix.cityRegistry, PLUGIN, ix.cityRegistry.states
 assert(#registry.departments == 10 and not console.ix_wagtail_registry_pin and not commands.RegistryApproval)

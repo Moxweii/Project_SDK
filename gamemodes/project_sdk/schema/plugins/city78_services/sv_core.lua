@@ -36,7 +36,7 @@ function city.NewState()
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
 		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {},
-		publicQueues = {}, coldWave = {}, radio = {history = {}}}
+		publicQueues = {}, coldWave = {}, radio = {history = {}}, stationNews = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -270,12 +270,17 @@ local function description(client, session, notice)
 		district = cfg.districts[area].name, actions = actions, lines = lines,
 		stock = station and cfg.stations[station].stocks and city.StockChoices(char, station),
 		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
-		choices = (station == "civic" or station == "dorm") and city.CivicChoices(),
+		choices = (station == "civic" or station == "dorm") and city.CivicChoices()
+			or city.RecipeChoices and city.RecipeChoices(station),
 		civic = station == "civic",
 		archive = city.ArchiveSnapshot(char, session),
 		air = city.AirSnapshot(session),
 		cards = station == "civic" and city.CivicCards(char),
 		queue = queue,
+		screen = session.screen and session.entity or nil,
+		funds = session.screen and station == "civic" and {
+			ix.currency.Get(char:GetMoney()), ix.currency.Get(person.bank or 0)
+		} or nil,
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
 			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
 			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
@@ -289,9 +294,9 @@ local function description(client, session, notice)
 	net.Send(client)
 end
 
-local function open(client, char, station, entity, office, access)
+local function open(client, char, station, entity, office, access, screen)
 	serial = serial % 4294967295 + 1
-	local value = {id = serial, character = char, station = station, entity = entity, office = office, access = access,
+	local value = {id = serial, character = char, station = station, entity = entity, office = office, access = access, screen = screen,
 		district = city.District(client:GetPos()), expires = CurTime() + city.StationSessionTime(station), nextCall = CurTime() + 0.15}
 	local anchor = office and office.anchor and city.GetStation(office.anchor)
 	if IsValid(anchor) then value.district = city.District(anchor:GetPos()) end
@@ -309,6 +314,28 @@ end
 function city.OpenStation(client, entity)
 	local char, id = city.Actor(client), stationID(entity)
 	if char and id and near(client, entity) then open(client, char, id, entity) end
+end
+
+function city.UseScreen(client, entity)
+	local screen = ix.wagtailStation
+	local id = stationID(entity)
+	if not id or not cfg.stations[id].screen or not screen then return end
+	local char = city.Actor(client)
+	if not char then return end
+	local x, y = screen.Aim(client, entity, cfg.range, true)
+	if not screen.Inside(x, y, screen.login) or not near(client, entity) then return end
+	if CurTime() >= (client.wagtailScreenNext or 0) then
+		client.wagtailScreenNext = CurTime() + 0.5
+		open(client, char, id, entity, nil, nil, true)
+	end
+	return true
+end
+
+function PLUGIN:KeyPress(client, key)
+	if key ~= IN_USE or not city.Actor(client) then return end
+	for entity in pairs(stations) do
+		if city.UseScreen(client, entity) then return end
+	end
 end
 
 function city.CanReachStation(client, entity, id)
@@ -393,6 +420,7 @@ end
 function PLUGIN:OnUnload()
 	stopping = true
 	city.ResetBroadcast()
+	if city.ClearScreenNews then city.ClearScreenNews() end
 	SetGlobalBool("wagtailColdWave", false)
 	SetGlobalInt("wagtailCityVisual", 0)
 	timer.Remove(nextSave)

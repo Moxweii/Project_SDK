@@ -90,6 +90,15 @@ end
 local function styleFormContent(panel, palette)
 	for _, control in ipairs(panel.repopulatePanels) do
 		if IsValid(control) then
+			local skill = control:GetParent() == panel.attributesPanel
+			if skill then
+				if not IsValid(panel.wagtailSkillsScroll) then
+					panel.wagtailSkillsScroll = ix.wagtailServiceUI.Scroll(panel.attributesPanel:Add("DScrollPanel"))
+					panel.wagtailSkillsScroll:Dock(FILL)
+					panel.wagtailSkillsScroll:DockMargin(0, 0, 0, 12)
+				end
+				panel.wagtailSkillsScroll:AddItem(control)
+			end
 			if control.sdkProfileInputs then
 				for _, input in ipairs(control.sdkProfileInputs) do styleInput(input, palette) end
 			elseif control.SetUpdateOnType and control.DrawTextEntryText then
@@ -101,7 +110,8 @@ local function styleFormContent(panel, palette)
 				control:SizeToContents()
 			elseif control:GetName() == "DScrollPanel" and control:GetParent() == panel.descriptionPanel then
 				card(control, palette, false)
-			elseif control:GetParent() == panel.attributesPanel then
+			elseif skill then
+				control.wagtailAccent = palette.accent
 				for _, bar in ipairs(control:GetChildren()) do
 					if bar:GetName() == "ixAttributeBar" then
 						bar:SetColor(palette.accent)

@@ -1,32 +1,24 @@
 local registry = ix.cityRegistry
-local ui = ix.wagtailServiceUI
-local theme = ui.color
+local station = ix.wagtailStation
+local c = station.color
 local state = registry.states
-local session, closing, previousView, renderedView, dismissed, panel
-local click
+local session, dismissed
 local width, height = registry.width, registry.height
-local paper = Color(14, 19, 21, 245)
-local dark, glass, rowBg = theme.field, theme.panel, theme.selected
-local text, muted, alert, success = theme.text, theme.muted, Color(242, 148, 127), Color(144, 226, 170)
-local scan, shade = Color(0, 0, 0, 24), Color(0, 0, 0, 78)
-local backdrop = Color(4, 10, 13, 184)
-local gradient = Material("vgui/gradient-r")
-local vignette = Material("project_sdk/ui/vignette.png", "smooth")
+local dark, glass, rowBg = c.base, c.well, c.raised
+local text, muted, alert, success = c.text, c.muted, c.locked, c.accent
 local headings = {"ОЛ", "ОН", "СМЕНЫ", "ПАЙКИ"}
-local sounds = {key = "buttons/button15.wav", denied = "buttons/button10.wav", granted = "buttons/button9.wav",
+local sounds = {key = "buttons/button14.wav", denied = "buttons/button10.wav", granted = "buttons/button9.wav",
 	close = "buttons/lightswitch2.wav"}
-local titleFont, bodyFont, smallFont = "WagtailRegistryTitle", "WagtailRegistryBody", "WagtailRegistrySmall"
-local font = file.Exists("resource/fonts/IBMPlexMono-Medium.ttf", "GAME") and "IBM Plex Mono Medium" or "Lucida Console"
-surface.CreateFont(titleFont, {font = font, size = 23, weight = 500, extended = true})
-surface.CreateFont(bodyFont, {font = font, size = 16, weight = 500, extended = true})
-surface.CreateFont(smallFont, {font = font, size = 13, weight = 500, extended = true})
+local titleFont, bodyFont, smallFont = station.font.title, station.font.body, station.font.small
 
 local function sound(kind)
 	if ix.option.Get("scavhudSounds", true) then surface.PlaySound(sounds[kind]) end
 end
 
 function registry.IsFocused()
-	return session ~= nil or closing ~= nil
+	local client = LocalPlayer()
+	return session ~= nil and IsValid(session.entity) and IsValid(client)
+		and station.Aim(client, session.entity, registry.distance) ~= nil
 end
 
 local function rect(x, y, w, h, color)
@@ -42,91 +34,14 @@ local function inside(x, y, left, top, wide, tall)
 	return x and x >= left and y >= top and x < left + wide and y < top + tall
 end
 
-local shape = {}
-for i = 1, 8 do shape[i] = {} end
-local function cut(x, y, w, h, corner, color, fill)
-	local left, right, top, bottom = x + corner, x + w - corner, y + corner, y + h - corner
-	shape[1].x, shape[1].y = left, y
-	shape[2].x, shape[2].y = right, y
-	shape[3].x, shape[3].y = x + w, top
-	shape[4].x, shape[4].y = x + w, bottom
-	shape[5].x, shape[5].y = right, y + h
-	shape[6].x, shape[6].y = left, y + h
-	shape[7].x, shape[7].y = x, bottom
-	shape[8].x, shape[8].y = x, top
-	surface.SetDrawColor(color)
-	if fill then
-		draw.NoTexture()
-		surface.DrawPoly(shape)
-	else
-		for i, point in ipairs(shape) do
-			local nextPoint = shape[i % #shape + 1]
-			surface.DrawLine(point.x, point.y, nextPoint.x, nextPoint.y)
-		end
+local function close(notify)
+	if not session then return end
+	if notify then
+		net.Start(registry.input)
+		net.WriteUInt(session.id, 32)
+		net.SendToServer()
 	end
-end
-
-local function submitClose()
-	net.Start(registry.input)
-	net.WriteUInt(session.id, 32)
-	net.SendToServer()
-end
-
-local function close(notify, silent)
-	if not session then
-		if silent then closing = nil end
-		return
-	end
-	if notify then submitClose() end
-	dismissed = session.id
-	if not silent and renderedView then
-		closing = {start = RealTime(), view = renderedView}
-		sound("close")
-	end
-	if silent then closing = nil end
-	session = nil
-	if IsValid(panel) then panel:Remove() end
-	panel = nil
-end
-
--- Камера показывает корпус терминала. Ввод обрабатывает обычная VGUI-панель.
-local function frontView(client, entity)
-	local pos, angles = registry.Surface(entity)
-	local center = LocalToWorld(Vector(width * registry.scale / 2, -height * registry.scale / 2, 0), angle_zero, pos, angles)
-	local normal = angles:Up()
-	local distance = 55
-	local trace = util.TraceLine({start = center + normal, endpos = center + normal * distance,
-		filter = {entity, client}, mask = MASK_SOLID_BRUSHONLY})
-	local actualDistance = trace.Hit and math.max(13, distance * trace.Fraction - 4) or distance
-	local fov = math.Clamp(math.deg(2 * math.atan(math.tan(math.rad(26)) * distance / actualDistance)), 43, 105)
-	return {origin = center + normal * actualDistance, angles = (-normal):AngleEx(-angles:Right()),
-		fov = fov, drawviewer = false}
-end
-
-function PLUGIN:CalcView(client, origin, angles, fov)
-	if not registry.IsFocused() then return end
-	local from, to, elapsed
-	if session and IsValid(session.entity) then
-		from = session.entryView or {origin = origin, angles = angles, fov = fov}
-		to, elapsed = frontView(client, session.entity), RealTime() - session.openAt
-	elseif closing then
-		from = closing.view
-		to, elapsed = {origin = origin, angles = angles, fov = fov}, RealTime() - closing.start
-	else
-		return
-	end
-	local fraction = math.Clamp(elapsed / registry.focusTime, 0, 1)
-	local eased = fraction * fraction * (3 - 2 * fraction)
-	renderedView = {origin = LerpVector(eased, from.origin, to.origin), angles = LerpAngle(eased, from.angles, to.angles),
-		fov = Lerp(eased, from.fov, to.fov), drawviewer = false}
-	return renderedView
-end
-
-function PLUGIN:RenderScene(origin, angles, fov)
-	if not registry.IsFocused() then
-		previousView = previousView or {}
-		previousView.origin, previousView.angles, previousView.fov = origin, angles, fov
-	end
+	dismissed, session = session.id, nil
 end
 
 function PLUGIN:HUDShouldDraw()
@@ -143,10 +58,6 @@ end
 
 function PLUGIN:ShouldPopulateEntityInfo()
 	if registry.IsFocused() then return false end
-end
-
-function PLUGIN:InputMouseApply()
-	if registry.IsFocused() then return true end
 end
 
 local function drawAccess(data)
@@ -233,113 +144,29 @@ local function drawLog(data, accent, mx, my)
 	label(data.tab == "signal" and data.tally or ("Записей · " .. #rows), 164, 315, muted, smallFont)
 end
 
-local function idle(accent, mode)
-	rect(23, 76, width - 46, height - 122, glass)
-	if mode then
-		ui.CityMotif(mode, width / 2, 128, 27)
-		label(mode.label, width / 2, 170, mode.color, titleFont, TEXT_ALIGN_CENTER)
-	else
-		label("ТЕРМИНАЛ ГОТОВ", width / 2, 159, text, titleFont, TEXT_ALIGN_CENTER)
-	end
-	label("[E] ОТКРЫТЬ", width / 2, 217, accent, bodyFont, TEXT_ALIGN_CENTER)
-end
+local exit = {x = 535, y = 16, w = 43, h = 25}
 
-local function paintTerminal(conf, data, mx, my)
-	local mode = ui.CityMode()
-	local accent = mode and mode.color or conf.color
-	cut(0, 0, width, height, 12, paper, true)
-	cut(0, 0, width, height, 12, accent, false)
-	rect(7, 9, width - 14, 43, glass)
-	surface.SetMaterial(gradient)
-	surface.SetDrawColor(accent.r, accent.g, accent.b, 33)
-	surface.DrawTexturedRect(8, 10, width - 16, 43)
-	rect(20, 53, width - 40, 1, accent)
-	label(conf.name .. " / " .. conf.caption, 20, 31, text, titleFont)
-	if not data then
-		idle(accent, mode)
-	else
-		rect(550, 16, 30, 26, inside(mx, my, 550, 16, 30, 26) and alert or rowBg)
-		label("×", 565, 28, text, bodyFont, TEXT_ALIGN_CENTER)
-		if data.status == state.records then
-			drawLog(data, accent, mx, my)
-		else
-			drawAccess(data)
-		end
-		label("E / Esc · закрыть", 23, 345, muted, smallFont)
-		if mode then label(mode.label, width - 23, 345, accent, smallFont, TEXT_ALIGN_RIGHT) end
-	end
-	if ix.option.Get("scavhudEffects", true) then
-		for y = 10, height - 10, 5 do rect(9, y, width - 18, 1, scan) end
-		if not vignette:IsError() then
-			surface.SetMaterial(vignette)
-			surface.SetDrawColor(shade)
-			surface.DrawTexturedRect(10, 9, width - 20, height - 18)
-		end
-	end
-end
-
-function registry.Draw(entity)
+local function paintTerminal(entity, x, y, now)
 	local index = registry.Department(entity)
 	local conf = index and registry.departments[index]
 	if not conf then return end
-	local now = RealTime()
-	local dt = math.min(now - (entity.wagtailLightTime or now), 0.1)
-	entity.wagtailLightTime = now
-	local client = LocalPlayer()
-	local near = IsValid(client) and client:GetPos():DistToSqr(entity:GetPos()) <= registry.lightRange ^ 2
-	local light = math.Approach(entity.wagtailLight or 0, near and 1 or 0, dt / registry.fadeIn)
-	entity.wagtailLight = light
-	if light <= 0.005 then return end
-	local pos, angles = registry.Surface(entity)
-	cam.Start3D2D(pos, angles, registry.scale)
-	local alpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
-	surface.SetAlphaMultiplier(alpha * light)
-	paintTerminal(conf)
-	surface.SetAlphaMultiplier(alpha)
-	cam.End3D2D()
+	local data = session and session.entity == entity and session
+	if not data then
+		station.Idle(conf.name .. " · " .. conf.caption, x, y, now, "ВЕДОМСТВЕННЫЙ ДОПУСК")
+		return
+	end
+	station.Header(conf.name .. "  /  " .. conf.caption, now, true)
+	station.Button(exit, "×", station.Inside(x, y, exit))
+	if data.status == state.records then
+		drawLog(data, data.conf.color or c.accent, x, y)
+	else
+		drawAccess(data)
+	end
+	station.Footer(now)
 end
 
-local panelMatrix = Matrix()
-local function panelLayout(popup)
-	local w, h = ScrW(), ScrH()
-	if popup:GetWide() ~= w or popup:GetTall() ~= h then popup:SetSize(w, h) end
-	local scale = math.min(w * 0.89 / width, h * 0.82 / height, 1.65)
-	return (w - width * scale) / 2, (h - height * scale) / 2, scale
-end
-
-local function openPanel()
-	if IsValid(panel) then return end
-	panel = vgui.Create("DPanel")
-	panel:SetPos(0, 0)
-	panelLayout(panel)
-	panel:MakePopup()
-	panel:RequestFocus()
-	function panel:Paint(w, h)
-		local data = session
-		if not data then return end
-		local x, y, scale = panelLayout(self)
-		local mx, my = self:CursorPos()
-		local fraction = math.Clamp((RealTime() - data.openAt) / registry.focusTime, 0, 1)
-		local alpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
-		surface.SetAlphaMultiplier(alpha * fraction)
-		rect(0, 0, w, h, backdrop)
-		panelMatrix:Identity()
-		panelMatrix:SetTranslation(Vector(x, y, 0))
-		panelMatrix:SetScale(Vector(scale, scale, 1))
-		cam.PushModelMatrix(panelMatrix, true)
-		paintTerminal(data.conf, data, (mx - x) / scale, (my - y) / scale)
-		cam.PopModelMatrix()
-		surface.SetAlphaMultiplier(alpha)
-	end
-	function panel:OnMousePressed(code)
-		if code ~= MOUSE_LEFT then return end
-		local x, y, scale = panelLayout(self)
-		local mx, my = self:CursorPos()
-		click((mx - x) / scale, (my - y) / scale)
-	end
-	function panel:OnKeyCodePressed(code)
-		if code == KEY_ESCAPE then close(true) end
-	end
+function registry.Draw(entity)
+	station.Draw(entity, registry.distance, paintTerminal)
 end
 
 net.Receive(registry.state, function()
@@ -351,19 +178,13 @@ net.Receive(registry.state, function()
 	if id == dismissed then return end
 	local conf = registry.departments[index]
 	if not conf then return end
-	local now = RealTime()
 	if not session or session.id ~= id then
 		if status ~= state.granted and status ~= state.denied then return end
 		local faction = ix.faction.Get(conf.faction)
-		session = {entity = entity, id = id, conf = conf, openAt = now, entryView = previousView,
+		session = {entity = entity, id = id, conf = conf,
 			factionName = faction and faction.name or conf.name, page = 1, tab = conf.signal and "signal" or "ledger"}
-		local bind = input.LookupBinding("+use")
-		session.useKey = bind and input.GetKeyCode(bind)
-		session.useHeld = session.useKey and input.IsButtonDown(session.useKey)
-		closing = nil
 		local weapons = ix.plugin and ix.plugin.Get("wepselect")
 		if weapons then weapons.alpha, weapons.alphaDelta, weapons.infoAlpha = 0, 0, 0 end
-		openPanel()
 	end
 	if registry.IsEntity(entity) then session.entity = entity end
 	local data = session
@@ -420,12 +241,13 @@ local function handleRecords(data, x, y)
 		return
 	end
 	sound("key")
+	return true
 end
 
-click = function(x, y)
+local function click(x, y)
 	local data = session
 	if not data or not inside(x, y, 0, 0, width, height) then return end
-	if inside(x, y, 550, 16, 30, 26) then close(true) return end
+	if station.Inside(x, y, exit) then close(true) sound("close") return true end
 	if data.status == state.records and inside(x, y, 454, 65, 123, 30) then
 		if not data.serviceRequested or RealTime() >= data.serviceRequested then
 			data.serviceRequested = RealTime() + 1
@@ -434,33 +256,24 @@ click = function(x, y)
 			net.WriteUInt(data.id, 32)
 			net.SendToServer()
 		end
-		return
+		return true
 	end
-	if data.status == state.records then handleRecords(data, x, y) end
+	if data.status == state.records then return handleRecords(data, x, y) end
 end
 
-function PLUGIN:PlayerBindPress(_, bind, pressed)
-	if not registry.IsFocused() or not pressed then return end
-	if bind == "+use" then close(true) return true end
-	if bind:find("attack", 1, true) or bind:find("slot", 1, true) or bind:find("inv", 1, true)
-		or bind == "+menu_context" or bind == "gm_showhelp" or bind == "+showscores" then return true end
-end
-
-function PLUGIN:ScoreboardShow()
-	if registry.IsFocused() then return true end
+function PLUGIN:PlayerBindPress(client, bind, pressed)
+	if bind ~= "+use" or not pressed or not session or not IsValid(session.entity) then return end
+	local x, y = station.Aim(client, session.entity, registry.distance, true)
+	if click(x, y) then return true end
 end
 
 function PLUGIN:Think()
-	if closing and RealTime() - closing.start >= registry.focusTime then closing = nil end
 	if not session then return end
-	local useDown = session.useKey and input.IsButtonDown(session.useKey)
-	if useDown and not session.useHeld then close(true) return end
-	session.useHeld = useDown
 	local client = LocalPlayer()
-	if not IsValid(client) or not client:Alive()
+	if not IsValid(client) or not client:Alive() or not IsValid(session.entity)
 		or input.IsKeyDown(KEY_ESCAPE) or IsValid(ix.gui.characterMenu) or IsValid(ix.gui.menu) then close(true) end
 end
 
 function PLUGIN:OnUnload()
-	close(false, true)
+	close(false)
 end

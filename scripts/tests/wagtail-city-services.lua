@@ -38,6 +38,10 @@ function GetGlobalBool(key, default) if globals[key] == nil then return default 
 function SetGlobalInt(key, value) globals[key] = value end
 function GetGlobalInt(key, default) return globals[key] or default end
 function SetGlobalFloat(key, value) globals[key] = value end
+function SetGlobalString(key, value) globals[key] = value end
+local hooks, console = {}, {}
+hook = {Add = function(_, id, fn) hooks[id] = fn end, Remove = function(_, id) hooks[id] = nil end}
+concommand = {Add = function(id, fn) console[id] = fn end}
 resource = {AddFile = function() end}
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
 local forecastRoll = 76
@@ -77,6 +81,7 @@ ix = {
 	item = {list = {}, instances = {}}
 }
 dofile("gamemodes/project_sdk/schema/sh_money.lua")
+dofile("gamemodes/project_sdk/schema/libs/sh_station_screen.lua")
 function ix.item.Register(id)
 	ix.item.list[id] = {uniqueID = id, functions = {}}
 	return ix.item.list[id]
@@ -806,5 +811,46 @@ assert(city.StartEvent("raid", "centre") and globals.wagtailCityVisual == 2)
 city.EndEvent("Проверка")
 assert(city.StartEvent("blizzard", "centre") and globals.wagtailCityVisual == 3)
 city.EndEvent("Проверка")
+
+-- Физический вход, защита чужого сеанса, подтверждение вызова и публичная лента.
+local terminalScreen = ix.wagtailStation
+assert(city.config.stations.civic.screen and not city.config.stations.kitchen.screen)
+terminalScreen.Aim = function() return 12, 12 end
+resident.pos = civicTerminal:GetPos()
+assert(not city.UseScreen(resident, civicTerminal))
+terminalScreen.Aim = function() return terminalScreen.login.x + 1, terminalScreen.login.y + 1 end
+assert(city.UseScreen(resident, civicTerminal))
+local screenData = payloads[resident]
+assert(screenData.civic and screenData.screen and screenData.funds[1]:find("₽", 1, true))
+assert(offered(screenData, "civicPatrol") and not offered(screenData, "resolve"))
+local officer = character(91, "human", "ms")
+local call = request(resident, screenData.id, "civicPatrol", "")
+assert(call.notice:find("Запрос передан", 1, true) and officer.notice:find("Вызов с гражданского терминала", 1, true))
+assert(request(resident, screenData.id, "civicPatrol", "").notice:find("До повторного вызова", 1, true))
+resident.IsAdmin = function() return false end
+console.civic_news_add(resident, nil, nil, "Попытка сменить сводку")
+assert(#city.state.stationNews == 0)
+console.civic_news_add(nil, nil, nil, "Выдача пайков до девятнадцати часов")
+assert(#city.state.stationNews == 1 and globals.wagtailStationNews == city.state.stationNews[1])
+console.civic_news_clear(nil)
+assert(#city.state.stationNews == 0)
+
+-- Чертёж или профессия открывают верстак, характеристики открывают сложный рецепт.
+ix.char, ix.lang = {RegisterVar = function() end}, {AddTable = function() end}
+dofile("gamemodes/project_sdk/schema/sh_traits.lua")
+local mechanic, builder, supplies = character(92, "human", "gph")
+local bench = station("workbench", mechanic.pos)
+city.OpenStation(mechanic, bench)
+local benchData = payloads[mechanic]
+assert(benchData.choices.craft and #benchData.choices.craft == 4)
+assert(request(mechanic, benchData.id, "craft", "wagtail_compass").notice:find("Внимательность 6", 1, true))
+builder:SetData("wagtailTraits", {strength = 3, agility = 3, intelligence = 6, attention = 6, composure = 3, toughness = 3}, true)
+supplies:Add("wagtail_wire")
+supplies:Add("wagtail_wire")
+supplies:Add("wagtail_scrap")
+assert(request(mechanic, benchData.id, "craft", "wagtail_compass").notice:find("Работаю", 1, true))
+currentTime = currentTime + 61
+plugin:Think()
+assert(supplies:HasItem("wagtail_compass") and not supplies:HasItem("wagtail_scrap"))
 
 print("Городские службы: жилфонд, очереди, мороз, личный дневник и расчётные листы — OK")

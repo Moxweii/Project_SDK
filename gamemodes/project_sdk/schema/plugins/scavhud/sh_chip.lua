@@ -40,13 +40,20 @@ med.telemetryGroups = {
 
 -- Килограммы передаются владельцу с шагом в десятую только при полной телеметрии.
 local carryBase = 65536
-function med.EncodeLoad(character, items, signal)
+function med.CarryLoad(character, items)
 	local total = 0
 	for _, item in pairs(items) do
 		total = total + math.max(0, tonumber(item.GetWeight and item:GetWeight() or item.weight) or 0)
 	end
 	local configured = hook.Run("ScavHUDGetCarryLimit", character)
-	local limit = math.max(1, tonumber(configured) or tonumber(character:GetData("maxCarryWeight")) or 25)
+	local base = tonumber(configured) or tonumber(character:GetData("maxCarryWeight")) or 25
+	local traits = ix.wagtailTraits
+	local bonus = traits and traits.Offset(character, "strength") * 2.5 or 0
+	return total, math.max(1, base + bonus)
+end
+
+function med.EncodeLoad(character, items, signal, total, limit)
+	if total == nil then total, limit = med.CarryLoad(character, items) end
 	if med.DisplayMode(signal, "weight") ~= "numeric" then return total > limit * 0.67 and 1 or 0 end
 	local weight = math.Clamp(math.Round(total * 10), 0, carryBase - 1)
 	return weight + math.Clamp(math.Round(limit * 10), 1, carryBase - 1) * carryBase

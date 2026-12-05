@@ -1,12 +1,16 @@
 local city, ui = ix.wagtailCity, ix.wagtailServiceUI
-local c, font, scale = ui.color, ui.font, ui.Scale
-local window, dismissed
+local holo = ix.wagtailStation
+local c, font, scale = {
+	base = holo.color.base, panel = holo.color.well, raised = holo.color.raised,
+	text = holo.color.text, muted = holo.color.muted, accent = holo.color.accent, notice = holo.color.news
+}, ui.font, ui.Scale
+local window, dismissed, projected
 local sections = {
 	{"Очередь", "ticketTake ticketStatus ticketCancel ticketExchange queue receive"},
 	{"Платежи", "civicTax civicTaxPart civicDebt civicDebtPart civicReceipt bank withdraw sendMoney wage"},
 	{"Жильё и документы", "civicHousing room rent civicCertificate permit"},
 	{"Личный архив", "diaryOpen payrollOpen"},
-	{"Приёмная", "apply appeal dossier civicGuide civicGuideStep resolve fine amnesty"},
+	{"Приёмная", "apply appeal dossier civicGuide civicGuideStep resolve fine amnesty civicPatrol"},
 	{"Снабжение", "order claim ration fuel deliver utill store retrieve buyVoucher voucherMeal trade"},
 	{"Здоровье и быт", "wash dorm prescribe ward drawWater boil cook feast"},
 	{"Смены и хозяйство", "shift task contract power repairpower priority waterStatus repairwater extinguish cleanup craft rentTool returnTool repairwear plant irrigate harvest"},
@@ -165,12 +169,25 @@ local function actionForm(parent, data, entry)
 	submit:SetEnabled(canSubmit())
 end
 
-local function show(data)
+local function show(data, initial)
 	if dismissed == data.id then return end
 	if not IsValid(window) or window.session ~= data.id then
 		if IsValid(window) then window:Remove() end
 		window = ui.Frame(data.title, 1020, 680, true)
 		window.session = data.id
+		window.active = initial
+		window:DockPadding(scale(18), scale(60), scale(18), scale(43))
+		function window:Paint(w, h)
+			local now = RealTime()
+			holo.Glass(w, h, now)
+			ui.Rect(scale(18), scale(48), w - scale(36), 1, holo.color.edge)
+			draw.SimpleText(data.title, font.strong, scale(18), scale(25), c.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+			local mode = ui.CityMode()
+			if mode then
+				draw.SimpleText(mode.label, font.small, w - scale(54), scale(25), mode.color, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+			end
+			holo.Ticker(scale(18), h - scale(31), w - scale(36), scale(21), now)
+		end
 		window.OnClose = function() dismissed = data.id end
 		window.body = window:Add("DPanel")
 		window.body:Dock(FILL)
@@ -299,7 +316,181 @@ local function show(data)
 	timer.Simple(0, function() if IsValid(nav) then nav:GetVBar():SetScroll(offset) end end)
 end
 
-net.Receive(city.snapshot, function() show(net.ReadTable()) end)
+local quickActions = {
+	civic = {"civicHousing", "rent", "civicTax", "permit", "civicPatrol"},
+	desk = {"ticketTake", "apply", "permit", "dossier"},
+	clinic = {"ticketTake", "receive", "order", "ward"},
+	work = {"shift", "wage", "task", "payrollOpen"},
+	checkpoint = {"cross", "inspect", "permit"},
+	station = {"train", "buyTicket", "parcel", "lost"},
+	council = {"task", "contract", "read", "publish"}
+}
+
+local returnButton = {x = 24, y = 266, w = 151, h = 33, title = "Вернуться", view = "menu"}
+local approveButton = {x = 397, y = 266, w = 178, h = 33, title = "Подтвердить", submit = true}
+
+local function project(data)
+	local user = LocalPlayer()
+	local char = IsValid(user) and user:GetCharacter()
+	if not char then return end
+	local previous = projected and projected.data.id == data.id and projected
+	local access = {}
+	for _, entry in ipairs(data.actions or {}) do access[entry[1]] = entry[2] end
+	local id = data.screen:GetClass():match("^wagtail_city_(%w+)$")
+	local buttons = {}
+	for _, action in ipairs(quickActions[id] or {}) do
+		local title = access[action]
+		if title then
+			buttons[#buttons + 1] = {x = 24, y = 81 + #buttons * 47, w = 318, h = 39,
+				title = holo.Fit(title, 294, holo.font.body), action = action,
+				view = action == "civicHousing" and "housing" or action == "civicPatrol" and "confirm" or nil}
+		end
+	end
+	if data.funds then
+		buttons[#buttons + 1] = {x = 365, y = 181, w = 211, h = 30, title = "Баланс и сборы", view = "balance"}
+	end
+	buttons[#buttons + 1] = {x = 365, y = 216, w = 211, h = 32, title = "Открыть все операции"}
+	buttons[#buttons + 1] = {x = 365, y = 258, w = 211, h = 32, title = "Завершить сеанс", exit = true}
+	local homes = {}
+	for index, option in ipairs(data.choices and data.choices.civicHousing or {}) do
+		local name, details = option[2]:match("^(.-) · (.+)$")
+		homes[index] = {x = 24, y = 108 + (index - 1) * 55, w = 552, h = 46, view = "confirm",
+			title = name or option[2], details = details and holo.Fit(details, 222, holo.font.body),
+			action = "civicHousing", value = option[1]}
+	end
+	local notice = data.notice and ix.util.WrapText(data.notice, 480, holo.font.body)
+	projected = {data = data, character = char:GetID(), name = holo.Fit(char:GetName(), 182, holo.font.body),
+		card = string.format("КАРТОЧКА  #%05d", char:GetID()),
+		buttons = buttons, homes = homes, view = notice and "notice" or "menu", notice = notice,
+		expires = RealTime() + city.config.session}
+	if data.funds then
+		local tariff = ix.currency.Get(city.config.civic.tariffs.housing)
+		projected.tariff, projected.confirmFee = tariff, "Сбор за подачу · " .. tariff
+		local cards = data.cards
+		projected.dues = cards and (cards[1][1] .. " · " .. cards[1][2] .. "     " .. cards[2][1] .. " · " .. cards[2][2]) or ""
+	end
+	if previous then return end
+	if ix.option.Get("scavhudSounds", true) then surface.PlaySound("buttons/button9.wav") end
+end
+
+local function projectedFor(entity)
+	if projected and projected.data.screen == entity and RealTime() < projected.expires then return projected end
+end
+
+local function paintWorld(entity, x, y, now)
+	local id = entity:GetClass():match("^wagtail_city_(%w+)$")
+	local def = city.config.stations[id]
+	if not def then return end
+	local page = projectedFor(entity)
+	if not page then
+		holo.Idle(def.name, x, y, now)
+		return
+	end
+	if page.view == "menu" then
+		holo.Header("НАВИГАЦИЯ  /  " .. def.name, now)
+		ui.Rect(365, 81, 211, page.data.funds and 95 or 121, c.panel)
+		ui.Rect(365, 81, 211, 1, c.accent)
+		holo.Text("СЕАНС ЖИТЕЛЯ", 378, 104, c.accent, holo.font.small)
+		holo.Text(page.name, 378, 132, c.text, holo.font.body)
+		holo.Text(page.card, 378, 155, c.muted, holo.font.small)
+		for _, item in ipairs(page.buttons) do holo.Button(item, item.title, holo.Inside(x, y, item)) end
+	else
+		local view = page.view
+		if view == "housing" then
+			holo.Header("ЗАЯВКА НА ЖИЛЬЁ", now)
+			holo.Text("ЖИЛФОНД", 37, 87, c.muted, holo.font.small)
+			holo.Text("ПОДАЧА", 244, 87, c.muted, holo.font.small)
+			holo.Text("ТРЕБОВАНИЯ", 337, 87, c.muted, holo.font.small)
+			for _, row in ipairs(page.homes) do
+				local hover = holo.Inside(x, y, row)
+				local ink = hover and c.base or c.text
+				ui.Rect(row.x, row.y, row.w, row.h, hover and c.accent or c.raised)
+				ui.Rect(row.x, row.y, 3, row.h, c.accent)
+				holo.Text(row.title, 37, row.y + 23, ink)
+				holo.Text(page.tariff, 244, row.y + 23, ink)
+				holo.Text(row.details or "", 337, row.y + 23, ink)
+			end
+		elseif view == "confirm" then
+			holo.Header("ПОДТВЕРЖДЕНИЕ", now)
+			holo.Text(page.selection.title, 300, 127, c.text, holo.font.hero, TEXT_ALIGN_CENTER)
+			holo.Text(page.selection.value and page.confirmFee or "Заявка поступит дежурному МС.",
+				300, 176, c.notice, holo.font.body, TEXT_ALIGN_CENTER)
+			local submitting = page.pending and now < page.pending
+			holo.Button(approveButton, submitting and "Запрос отправлен…" or approveButton.title,
+				not submitting and holo.Inside(x, y, approveButton))
+		elseif view == "balance" then
+			holo.Header("БАЛАНС И НАЧИСЛЕНИЯ", now)
+			holo.Text("НАЛИЧНЫЕ", 43, 101, c.muted, holo.font.small)
+			holo.Text(page.data.funds[1], 43, 138, c.text, holo.font.hero)
+			holo.Text("ГОРОДСКОЙ СЧЁТ", 310, 101, c.muted, holo.font.small)
+			holo.Text(page.data.funds[2], 310, 138, c.text, holo.font.hero)
+			holo.Text(page.dues, 43, 202, c.notice, holo.font.body)
+		elseif view == "notice" then
+			holo.Header("ОТВЕТ ДИСПЕТЧЕРСКОЙ", now)
+			ui.Rect(24, 91, 552, 140, c.raised)
+			for i, line in ipairs(page.notice) do
+				holo.Text(line, 39, 101 + i * 22, c.notice, holo.font.body)
+			end
+		end
+		holo.Button(returnButton, returnButton.title, holo.Inside(x, y, returnButton))
+	end
+	holo.Footer(now)
+end
+
+function city.DrawScreen(entity)
+	holo.Draw(entity, city.config.range, paintWorld)
+end
+
+net.Receive(city.snapshot, function()
+	local data = net.ReadTable()
+	if dismissed == data.id then return end
+	if IsValid(data.screen) and (not IsValid(window) or window.session ~= data.id) then
+		project(data)
+		return
+	end
+	show(data)
+end)
+
+function PLUGIN:PlayerBindPress(client, bind, pressed)
+	if bind ~= "+use" or not pressed or not projected or not IsValid(projected.data.screen) then return end
+	local page = projectedFor(projected.data.screen)
+	if not page then return end
+	local x, y = holo.Aim(client, page.data.screen, city.config.range, true)
+	local items = page.view == "menu" and page.buttons or page.view == "housing" and page.homes or {}
+	local function choose(item)
+		if ix.option.Get("scavhudSounds", true) then surface.PlaySound("buttons/button14.wav") end
+		if item.view then
+			page.view = item.view
+			if item.view == "confirm" then page.selection = item end
+		else
+			projected = nil
+			if not item.exit then show(page.data, item.action) end
+		end
+		return true
+	end
+	if page.view ~= "menu" and holo.Inside(x, y, returnButton) then return choose(returnButton) end
+	if page.view == "confirm" and holo.Inside(x, y, approveButton) then
+		if not page.pending or RealTime() >= page.pending then
+			page.pending = RealTime() + 2.5
+			send(page.data.id, page.selection.action, page.selection.value)
+		end
+		return true
+	end
+	for _, item in ipairs(items) do
+		if holo.Inside(x, y, item) then
+			return choose(item)
+		end
+	end
+end
+
+hook.Add("Think", "WagtailScreenSession", function()
+	if not projected then return end
+	local client, entity = LocalPlayer(), projected.data.screen
+	local char = IsValid(client) and client:GetCharacter()
+	if not char or not client:Alive() or char:GetID() ~= projected.character or not IsValid(entity)
+		or RealTime() >= projected.expires or client:GetPos():DistToSqr(entity:GetPos()) > city.config.range ^ 2
+		or input.IsKeyDown(KEY_ESCAPE) then projected = nil end
+end)
 
 function PLUGIN:CreateMenuButtons(tabs)
 	tabs["Городские службы"] = {Create = function(_, container)
@@ -311,6 +502,7 @@ function PLUGIN:CreateMenuButtons(tabs)
 end
 
 function PLUGIN:OnUnload()
+	hook.Remove("Think", "WagtailScreenSession")
 	if IsValid(window) then window:Remove() end
 	city.StopSiren()
 end

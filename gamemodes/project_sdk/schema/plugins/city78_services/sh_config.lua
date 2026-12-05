@@ -1,12 +1,12 @@
 local city = ix.wagtailCity
-local screen = "models/props_combine/combine_interface001.mdl"
+local screen = ix.wagtailStation and ix.wagtailStation.model or "models/props_combine/combine_interface001.mdl"
 local crate = "models/props_junk/wood_crate001a.mdl"
 local metal = "models/props_junk/garbage_metalcan001a.mdl"
 local box = "models/props_lab/box01a.mdl"
 local radio = "models/props_lab/citizenradio.mdl"
 local cabinet = "models/props_c17/lockers001a.mdl"
 local function station(name, model, z, point, actions, stocks)
-	return {name = name, model = model, z = z, point = point, actions = actions, stocks = stocks}
+	return {name = name, model = model, z = z, point = point, actions = actions, stocks = stocks, screen = model == screen}
 end
 
 city.config = {
@@ -61,7 +61,7 @@ city.config = {
 		desk = station("Приёмная НКТ", screen, 0, {-2739, 1640}, {"civicGuideStep", "apply", "appeal", "permit", "dossier", "read", "resolve", "publish", "fine", "amnesty"}),
 		civic = station("Гражданский терминал", screen, 0, {-2690, 1870},
 			{"civicTax", "civicTaxPart", "civicDebt", "civicDebtPart", "civicReceipt",
-			"civicHousing", "room", "rent", "civicCertificate", "permit", "civicGuide", "appeal", "dossier",
+			"civicHousing", "room", "rent", "civicCertificate", "permit", "civicGuide", "appeal", "dossier", "civicPatrol",
 			"diaryOpen", "diaryWrite", "payrollOpen", "payrollPrint", "payrollDispute"}),
 		warehouse = station("Распределитель ОРС", cabinet, 0, {-1808, 3206}, {"civicGuideStep", "claim", "ration", "fuel", "deliver", "utill", "store", "retrieve", "buyVoucher", "voucherMeal"}),
 		clothes = station("Универмаг", cabinet, 0, {-4054, 1150}, {"order", "repairwear"}, {utility = true}),
@@ -136,7 +136,8 @@ city.config = {
 		scav_broth = {at = "kitchen", from = {scav_water = 1, wagtail_fish = 1}},
 		wagtail_shovel = {at = "workbench", from = {wagtail_scrap = 1, wagtail_lumber = 1}},
 		scav_bandage = {at = "workbench", from = {wagtail_fabric = 1}},
-		wagtail_heating_tools = {at = "workbench", from = {wagtail_scrap = 2, wagtail_wire = 1}}
+		wagtail_heating_tools = {at = "workbench", from = {wagtail_scrap = 2, wagtail_wire = 1}, intelligence = 4, attention = 3},
+		wagtail_compass = {at = "workbench", from = {wagtail_scrap = 1, wagtail_wire = 2}, intelligence = 6, attention = 6}
 	},
 	events = {
 		blizzard = {name = "Белая стена", department = "gph", stock = "fuel", price = 1.20, hours = 5, unrest = 3, act = "repairpower"},

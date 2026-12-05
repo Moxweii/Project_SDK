@@ -192,7 +192,7 @@ function med.StepSurvival(state, dt, activity, ambient, soaking, precipitation, 
 	local damp = math.Clamp((s.wet - thermal.wetStart) / (thermal.wetFull - thermal.wetStart), 0, 1)
 	local clothes = 1 - (1 - (env.clothes or 1)) * profile.clothes
 	local gain = thermal.base * (storm + (env.night and thermal.nightBonus or 0)) * shelter * clothes
-		* (fur + (profile.wet - fur) * damp) * (env.forest and thermal.forestMultiplier or 1)
+		* (fur + (profile.wet - fur) * damp) * (env.forest and thermal.forestMultiplier or 1) * (env.resilience or 1)
 		* (1 - thermal.exerciseRelief * activity) * (1 - thermal.warmthRelief * math.min(1, s.warmth / 24))
 	if env.heated or ambient >= thermal.neutral then
 		gain = -(env.heated and thermal.heatedRecovery or thermal.recovery) - s.warmth / 24 * thermal.warmthRecovery

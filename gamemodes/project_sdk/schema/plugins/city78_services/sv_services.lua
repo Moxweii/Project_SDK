@@ -694,11 +694,46 @@ city.Action("boil", "Вскипятить воду", nil, function(client, char)
 	end, "Кипячу воду…", {scav_dirty_water = 1})
 end)
 
+local function recipeSkills(recipe)
+	if not recipe.intelligence then return "" end
+	return string.format("Интеллект %d · Внимательность %d", recipe.intelligence, recipe.attention)
+end
+
+local function craftAccess(char, recipe)
+	local inventory = city.Inventory(char)
+	if recipe.at == "workbench" and city.Job(char) ~= "gph" and not (inventory and inventory:HasItem("wagtail_blueprint")) then
+		return "Нужна профессия ГПХ или чертёж."
+	end
+	if recipe.intelligence and ix.wagtailTraits then
+		local get = ix.wagtailTraits.Get
+		if get(char, "intelligence") < recipe.intelligence or get(char, "attention") < recipe.attention then
+			return "Не хватает навыка. Требуется " .. recipeSkills(recipe) .. "."
+		end
+	end
+end
+
+function city.RecipeChoices(station)
+	local action = station == "workbench" and "craft" or station == "kitchen" and "cook"
+	if not action then return end
+	local choices = {}
+	for id, recipe in pairs(cfg.recipes) do
+		if recipe.at == station then
+			local skills = recipeSkills(recipe)
+			choices[#choices + 1] = {id, itemName(id) .. (skills ~= "" and " · " .. skills or "")}
+		end
+	end
+	table.sort(choices, function(a, b) return a[2] < b[2] end)
+	return {[action] = choices}
+end
+
 local function craft(client, char, id, session)
 	local recipe = cfg.recipes[id]
 	if not recipe or recipe.at ~= session.station then return "Рецепт недоступен на этой станции." end
-	if recipe.at == "workbench" and city.Job(char) ~= "gph" and not city.Inventory(char):HasItem("wagtail_blueprint") then return "Нужна профессия ГПХ или чертёж." end
+	local denied = craftAccess(char, recipe)
+	if denied then return denied end
 	return city.Perform(client, char, recipe.at == "workbench" and 60 or 25, function(current)
+		local changed = craftAccess(current, recipe)
+		if changed then return changed end
 		local items = city.FindMaterials(current, recipe.from, recipe.at == "kitchen")
 		if not items then return "Не хватает ингредиентов." end
 		local quality = city.Person(current).fatigue > 80 and 0 or city.Level(current) >= 3 and 2 or 1
@@ -708,8 +743,8 @@ local function craft(client, char, id, session)
 		return "Готово · " .. itemName(id) .. "."
 	end, "Работаю над заказом…", recipe.from)
 end
-city.Action("cook", "Приготовить блюдо", "wagtail_meal, scav_tea или scav_broth", craft)
-city.Action("craft", "Изготовить на верстаке", "wagtail_shovel, scav_bandage или wagtail_heating_tools", craft)
+city.Action("cook", "Приготовить блюдо", "Выберите блюдо", craft)
+city.Action("craft", "Изготовить на верстаке", "Выберите рецепт", craft)
 
 city.Action("repairwear", "Починить одежду или инструмент", "Код предмета", function(client, char, id)
 	local types = {scav_winter_coat = true, scav_winter_sweater = true, scav_tail_cover = true,

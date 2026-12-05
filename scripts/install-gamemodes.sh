@@ -45,7 +45,8 @@ done
 
 for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_weather.lua schema/sh_profile.lua schema/sh_mainmenu.lua \
     schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua \
-    schema/libs/cl_service_theme.lua schema/cl_spawnitems.lua schema/sv_spawnitems.lua schema/sh_money.lua; do
+    schema/libs/cl_service_theme.lua schema/libs/sh_station_screen.lua schema/libs/cl_station_screen.lua \
+    schema/sh_traits.lua schema/cl_traits.lua schema/cl_spawnitems.lua schema/sv_spawnitems.lua schema/sh_money.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
         exit 1
@@ -73,7 +74,7 @@ for path in staff_roster/sh_catalog.lua \
     city78_services/sh_exploration.lua city78_services/sv_exploration.lua city78_services/sv_offices.lua \
     city78_services/sv_civic.lua city78_services/sv_housing.lua city78_services/sv_queues.lua city78_services/sv_coldwave.lua \
     city78_services/sv_archive.lua city78_services/cl_archive.lua \
-    city78_services/sh_broadcast.lua city78_services/sv_broadcast.lua city78_services/cl_broadcast.lua \
+    city78_services/sh_broadcast.lua city78_services/sv_broadcast.lua city78_services/cl_broadcast.lua city78_services/sv_station_news.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua city78_winter/cl_weather.lua \

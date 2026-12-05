@@ -170,11 +170,16 @@ function PLUGIN:StartCommand(client, command)
 	end
 end
 
+local function stressGain(char)
+	local traits = ix.wagtailTraits
+	return traits and 1 - 0.07 * traits.Offset(char, "composure") or 1
+end
+
 function PLUGIN:PostEntityTakeDamage(client, damage, applied)
 	local data = stress[client]
 	if applied and data and client:Alive() then
 		local amount = damage:GetDamage()
-		if amount > 1 then set(client, data, data.level + math.min(18, amount * 0.31)) end
+		if amount > 1 then set(client, data, data.level + math.min(18, amount * 0.31) * stressGain(data.character)) end
 	end
 end
 
@@ -196,13 +201,13 @@ function PLUGIN:Think()
 		if char then
 			local data = load(client, char)
 			local health = healthStatus(char)
-			local pressure = -0.75
+			local pressure = 0
 			if health then
 				if health.pain > 36 or health.loss > 0 then pressure = pressure + 1.65 end
 				if health.water < 27 or health.food < 22 then pressure = pressure + 1.25 end
 				if health.survival and health.survival.cold > 47 then pressure = pressure + 1.25 end
 			end
-			set(client, data, data.level + pressure)
+			set(client, data, data.level + pressure * stressGain(char) - 0.75)
 			if data.level >= 86 and now >= (data.nextAlert or 0) then
 				data.nextAlert = now + 55
 				if inHands(client) then

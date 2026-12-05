@@ -4,8 +4,8 @@ PLUGIN.description = "Терминалы ведомств с допуском п
 
 ix.cityRegistry = {
 	entity = "ix_city78_registry", state = "wagtailRegistryStateV4", input = "wagtailRegistryInputV4", service = "wagtailRegistryService",
-	width = 600, height = 362, scale = 0.077, distance = 144, entries = 48,
-	lightRange = 220, fadeIn = 0.45, focusTime = 0.3,
+	width = ix.wagtailStation.width, height = ix.wagtailStation.height, distance = 144, entries = 48,
+	focusTime = 0.3,
 	states = {closed = 0, records = 1, granted = 2, denied = 3},
 	status = {"В сети", "Слабый сигнал", "Потеря сигнала", "Отключён", "Вне карты", "Утрачен"}
 }
@@ -15,15 +15,6 @@ ix.util.Include("sv_plugin.lua")
 ix.util.Include("cl_plugin.lua")
 
 if SERVER then resource.AddFile("resource/fonts/IBMPlexMono-Medium.ttf") end
-
-function registry.Surface(entity)
-	local angles = entity:GetAngles()
-	local position = entity:GetPos() + angles:Forward() * 18 + angles:Right() * 23 + angles:Up() * 66
-	angles:RotateAroundAxis(angles:Up(), 90)
-	angles:RotateAroundAxis(angles:Forward(), 76)
-	return position, angles
-end
-
 
 function registry.IsEntity(entity)
 	if not IsValid(entity) then return false end

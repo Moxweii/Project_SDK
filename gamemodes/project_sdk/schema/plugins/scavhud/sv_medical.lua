@@ -83,6 +83,10 @@ local function devicesIn(items)
 end
 
 local empty = {}
+local function mobility(state, loadFactor)
+	return math.Round(med.MoveFactor(state) * (loadFactor or 1) * 100)
+end
+
 local function delta(character, state, sent, visual, viewer, now, owner)
 	local id, profile = character:GetID(), med.Race(state.race)
 	local code, status = med.ReadChip(character)
@@ -90,6 +94,13 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 	local inventory = not visual and viewer:GetCharacter():GetInventory()
 	local items = inventory and inventory:GetItems() or empty
 	local dosimeter, devices = devicesIn(items)
+	local weight, limit, loadFactor
+	if owner then
+		weight, limit = med.CarryLoad(character, items)
+		loadFactor = 1 - math.Clamp((weight / limit - 1) * 0.30, 0, 0.35)
+		local current = session(viewer)
+		current.loadCharacter, current.loadFactor = character, loadFactor
+	end
 	local mask = 0
 	if sent.id ~= id or sent.visual ~= visual or sent.signal ~= signal or sent.dosimeter ~= dosimeter
 		or sent.race ~= profile.index or sent.devices ~= devices then
@@ -101,8 +112,8 @@ local function delta(character, state, sent, visual, viewer, now, owner)
 		local instinct = #profile.panels > 0 and (state.conscious <= 0 or state.pain >= 48) and 2
 			or #profile.panels > 0 and (state.pain >= 15 or state.loss > 0) and 1 or 0
 		local derived = {chipType = code, chipStatus = status, symptoms = symptoms,
-			motion = med.MoveFactor(state) * 100, instinct = instinct,
-			load = owner and med.EncodeLoad(character, items, signal) or 0,
+			motion = mobility(state, loadFactor), instinct = instinct,
+			load = owner and med.EncodeLoad(character, items, signal, weight, limit) or 0,
 			wellbeing = med.EncodeSurvival and med.EncodeSurvival(state, med.DisplayMode(signal, "vitals") == "numeric") or 0}
 		for i, field in ipairs(med.fields) do
 			local key = field[1]
@@ -423,9 +434,12 @@ local function tickBody(client, state, health, now)
 		state.medicalDamage = nil
 	elseif health.infection < 30 and health.food > 40 and health.water > 40
 		and (not health.survival or (health.survival.respiratory < 32 and stomach < 32)) then
+		local traits = ix.wagtailTraits
+		local resilience = traits and 1 + 0.075 * traits.Offset(client:GetCharacter(), "toughness") or 1
+		local healing = 0.09 * (1 - health.infection / 35) * resilience
 		for _, part in pairs(health.parts) do
 			if part.bleed == 0 and not part.fracture and not part.burn and not part.frost then
-				part.hp = math.min(100, part.hp + 0.09 * (1 - health.infection / 35))
+				part.hp = math.min(100, part.hp + healing)
 				if part.hp >= 100 then part.bruise = false end
 			end
 		end
@@ -483,7 +497,10 @@ function PLUGIN:Think()
 end
 
 function PLUGIN:SetupMove(client, movement)
-	local factor = math.Round(med.MoveFactor(med.Get(client:GetCharacter())) * 100) / 100
+	local character = client:GetCharacter()
+	local current = clients[client]
+	local loadFactor = current and current.loadCharacter == character and current.loadFactor
+	local factor = mobility(med.Get(character), loadFactor) / 100
 	if factor >= 1 then return end
 	movement:SetMaxClientSpeed(movement:GetMaxClientSpeed() * factor)
 	movement:SetMaxSpeed(movement:GetMaxSpeed() * factor)

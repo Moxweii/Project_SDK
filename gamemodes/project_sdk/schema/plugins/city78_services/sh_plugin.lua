@@ -18,6 +18,7 @@ ix.util.Include("sv_civic.lua")
 ix.util.Include("sv_archive.lua")
 ix.util.Include("sv_housing.lua")
 ix.util.Include("sv_broadcast.lua")
+ix.util.Include("sv_station_news.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
 ix.util.Include("sv_offices.lua")
@@ -27,11 +28,22 @@ ix.util.Include("cl_panel.lua")
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
 local function spawn(_, client, trace, class)
-	if not client:IsAdmin() or not trace.Hit or trace.HitNormal.z < 0.6 then return end
+	if not client:IsAdmin() or not trace.Hit then return end
+	local id = class:match("^wagtail_city_(%w+)$")
+	local def = city.config.stations[id]
+	if not def then return end
+	local pos, angles
+	if def.screen then
+		pos, angles = ix.wagtailStation.SpawnPose(client, trace)
+	elseif trace.HitNormal.z >= 0.6 then
+		pos = trace.HitPos + Vector(0, 0, def.z or 0)
+		angles = Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0)
+	end
+	if not pos then return end
 	local entity = ents.Create(class)
 	if not IsValid(entity) then return end
-	entity:SetPos(trace.HitPos + Vector(0, 0, (city.config.stations[entity.WagtailStation].z or 0)))
-	entity:SetAngles(Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0))
+	entity:SetPos(pos)
+	entity:SetAngles(angles)
 	entity:Spawn()
 	return entity
 end
@@ -51,15 +63,23 @@ for id, def in pairs(city.config.stations) do
 			if IsValid(physics) then physics:EnableMotion(false) end
 			city.TrackStation(self)
 		end
-		function entity:Use(client) city.OpenStation(client, self) end
+		function entity:Use(client)
+			if def.screen then city.UseScreen(client, self) else city.OpenStation(client, self) end
+		end
 	else
+		if def.screen then
+			function entity:Initialize()
+				self:SetRenderBounds(Vector(-56, -56, -20), Vector(65, 56, 90))
+			end
+		end
 		function entity:Draw()
 			self:DrawModel()
+			if def.screen then city.DrawScreen(self, id) end
 			if city.air.devices[id] then city.DrawAirDevice(self, id) end
 		end
 		function entity:PopulateEntityInfo(tooltip)
 			local row = tooltip:AddRow("wagtailCityService")
-			row:SetText("[E] " .. def.name)
+			row:SetText(def.screen and "Наведите на кнопку подключения · E" or "[E] " .. def.name)
 			row:SizeToContents()
 		end
 	end

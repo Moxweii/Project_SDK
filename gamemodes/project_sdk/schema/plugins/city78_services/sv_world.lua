@@ -606,11 +606,16 @@ function PLUGIN:WagtailCitySnowCleared(client, entity, shovel)
 end
 
 local loot = {"wagtail_scrap", "wagtail_wire", "wagtail_fabric", "wagtail_blueprint", "wagtail_sample"}
+local function searchTime(char, seconds)
+	local traits = ix.wagtailTraits
+	return seconds * (traits and 1 - 0.08 * traits.Offset(char, "attention") or 1)
+end
+
 city.Action("search", "Осмотреть заброшенный объект", nil, function(client, char, _, session)
 	local p, now = city.Person(char), city.Now()
 	local field = "salvaged_" .. session.station
 	if p[field] == city.Day(now) then return "Этот участок уже осматривали сегодня." end
-	return city.Perform(client, char, 18, function(current)
+	return city.Perform(client, char, searchTime(char, 18), function(current)
 		local reward = loot[math.random(#loot)]
 		if not city.Give(current, reward) then return "Освободите место в инвентаре." end
 		p[field] = city.Day()
@@ -636,7 +641,7 @@ end)
 city.Action("forage", "Собрать лесные запасы", nil, function(client, char)
 	local person, day = city.Person(char), city.Day()
 	if person.forageDay == day then return "В этом месте сегодня уже собирали." end
-	return city.Perform(client, char, 10, function(current)
+	return city.Perform(client, char, searchTime(char, 10), function(current)
 		local item = city.state.season == "winter" and "wagtail_lumber" or "wagtail_berries"
 		if not city.Give(current, item) then return "Освободите место в инвентаре." end
 		person.forageDay = day

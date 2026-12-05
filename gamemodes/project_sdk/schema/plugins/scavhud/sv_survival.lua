@@ -130,6 +130,8 @@ function med.TickSurvival(client, state, health, now)
 	conditions.clothesHeat = body and body.heat
 	conditions.penal, conditions.covered = body and body.penal, tail and tail.slot == "tail"
 	conditions.forest = health.race == "tailed" and thermal.forestDepartments[assignment(character)] == true
+	local traits = ix.wagtailTraits
+	conditions.resilience = traits and 1 - 0.06 * traits.Offset(character, "toughness") or 1
 	local date = ix.date and ix.date.current and ix.date.Get()
 	local hour = date and date.gethours and date:gethours()
 	conditions.night = hour and (hour >= thermal.nightFrom or hour < thermal.nightUntil)
