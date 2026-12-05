@@ -11,6 +11,8 @@ ix.util.Include("sh_food.lua")
 ix.util.Include("sh_exploration.lua")
 ix.util.Include("sv_core.lua")
 ix.util.Include("sv_services.lua")
+ix.util.Include("sv_civic.lua")
+ix.util.Include("sv_housing.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
 ix.util.Include("sv_offices.lua")
@@ -62,7 +64,8 @@ function PLUGIN:InitializedPlugins()
 		item.name, item.description, item.model = def.name, def.description or def.name, def.model
 		item.weight, item.price, item.noBusiness = def.weight or 0.2, def.price, def.price == nil
 		item.category = def.food and "scavProvisions" or "Городские службы"
-		if id == "wagtail_letter" or id == "wagtail_newspaper" or id == "wagtail_fieldnotes" then
+		if id == "wagtail_letter" or id == "wagtail_newspaper" or id == "wagtail_fieldnotes"
+			or id == "wagtail_civic_receipt" or id == "wagtail_housing_extract" then
 			function item:GetDescription() return self:GetData("letter", self.description) end
 		end
 		if def.food then

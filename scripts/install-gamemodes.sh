@@ -64,6 +64,7 @@ done
 for path in staff_roster/sh_catalog.lua \
     city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sh_food.lua city78_services/sv_core.lua \
     city78_services/sh_exploration.lua city78_services/sv_exploration.lua city78_services/sv_offices.lua \
+    city78_services/sv_civic.lua city78_services/sv_housing.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua \

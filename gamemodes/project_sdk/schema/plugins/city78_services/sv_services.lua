@@ -47,6 +47,7 @@ local function paid(char, price)
 	city.Budget(price)
 	return true
 end
+city.PayCash = paid
 
 city.Action("paperLetter", "Написать бумажное письмо", "Текст письма · бумага стоит 0,60 ₽", function(_, char, value)
 	if #value < 4 then return "Введите текст письма." end
@@ -266,7 +267,9 @@ city.Action("shift", "Табель · начать или продолжить �
 		return "Принята отметка " .. shift.stage .. " из " .. cfg.shiftSteps .. "."
 	end
 	local gross = city.RoundMoney((cfg.rates[shift.department] or 40) * (1 + 0.05 * city.Level(char)) * (data.fatigue > 80 and 0.8 or 1))
-	local tax = city.RoundMoney(gross * (cfg.incomeTax + (city.Race(char) == "tailed" and cfg.bioTax or 0)) / 100)
+	local incomeTax = city.RoundMoney(gross * cfg.incomeTax / 100)
+	local bioTax = city.Race(char) == "tailed" and city.RoundMoney(gross * cfg.bioTax / 100) or 0
+	local tax = city.RoundMoney(incomeTax + bioTax)
 	local week = math.floor(city.Now() / cfg.week)
 	if (data.finishWeek or week) < week then
 		data.availableWages = city.RoundMoney((data.availableWages or 0) + data.pendingWages)
@@ -277,6 +280,7 @@ city.Action("shift", "Табель · начать или продолжить �
 	data.weekShifts = (data.weekShifts or 0) + 1
 	data.finishWeek, data.shift = week, nil
 	city.Budget(tax)
+	city.RecordWithholding(data, gross, incomeTax, bioTax)
 	city.state.weekStats[shift.department] = (city.state.weekStats[shift.department] or 0) + 1
 	local ledger = city.Ledger(char)
 	ledger.shifts = (ledger.shifts or 0) + 1
@@ -376,23 +380,32 @@ city.Action("amnesty", "Утвердить амнистию", "ID персона
 end, departments("gik", "kvd"))
 
 local requests = {housing = "nkt", permit = "nkt", appeal = "kpgb", complaint = "kpgb", supply = "ors", treatment = "nkz", transfer = "gik"}
-local function apply(char, kind, message)
+local function apply(char, kind, message, housing)
 	local state = city.state
 	if not requests[kind] or #message < 4 then return "Укажите тип заявки и описание." end
+	local now = city.Now()
 	for _, row in ipairs(state.applications) do
-		if row.owner == char:GetID() and row.kind == kind and row.status == "waiting" then return "Такая заявка уже на рассмотрении." end
+		if row.owner == char:GetID() and row.kind == kind and row.status == "waiting" and row.untilTime > now then
+			return "Такая заявка уже на рассмотрении."
+		end
 	end
 	if #state.applications >= cfg.maxPending then return "Архив заявок заполнен." end
+	if housing and not paid(char, cfg.civic.tariffs.housing) then
+		return "Подача заявки стоит " .. ix.currency.Get(cfg.civic.tariffs.housing) .. "."
+	end
 	local id = city.ID()
 	state.applications[#state.applications + 1] = {id = id, owner = char:GetID(), kind = kind, department = requests[kind],
-		status = "waiting", detail = message, untilTime = city.Now() + (kind == "appeal" and 7 or 1) * cfg.day}
+		status = "waiting", detail = message, postedAt = now, housing = housing,
+		untilTime = now + (housing and cfg.civic.housing.applicationDays or kind == "appeal" and 7 or 1) * cfg.day}
 	city.PersonLog(char, "Отправлена заявка №" .. id)
 	city.Changed()
 	return "Заявка №" .. id .. " отправлена. Ответ можно посмотреть в личном деле."
 end
+city.SubmitApplication = apply
 
 city.Action("apply", "Подать заявку", "Тип housing / permit / complaint / supply / treatment / transfer, затем текст", function(_, char, value)
 	local kind, detail = value:match("^(%w+)%s+(.+)$")
+	if kind == "housing" then return city.HousingRequest(char, "flat", detail) end
 	return kind and apply(char, kind, detail) or "Укажите тип заявки и описание."
 end)
 city.Action("appeal", "Подать апелляцию", "Опишите взыскание и основание для пересмотра", function(_, char, value) return apply(char, "appeal", value) end)
@@ -400,16 +413,20 @@ city.Action("appeal", "Подать апелляцию", "Опишите взы�
 city.Action("resolve", "Рассмотреть заявку", "Номер, ok или no, затем объяснение", function(client, char, value)
 	local idText, status, reason = value:match("^(%d+)%s+(%a+)%s+(.+)$")
 	local row = findByID(city.state.applications, integer(idText))
-	if not row or row.owner == char:GetID() or row.status ~= "waiting" or (status ~= "ok" and status ~= "no") then return "Укажите чужую открытую заявку и решение." end
+	if not row or row.owner == char:GetID() or row.status ~= "waiting" or row.untilTime <= city.Now()
+		or (status ~= "ok" and status ~= "no") then return "Укажите чужую открытую заявку и решение." end
 	if not client:IsAdmin() and city.Job(char) ~= row.department then return "Заявка относится к другому ведомству." end
 	local target, holder = activeCharacter(row.owner)
-	if status == "ok" and (row.kind == "housing" or row.kind == "permit" or row.kind == "appeal") and not target then
+	if status == "ok" and (row.kind == "permit" or row.kind == "appeal") and not target then
 		return "Для выдачи допуска или отмены взыскания заявитель должен быть в игре."
+	end
+	if status == "ok" and row.kind == "housing" then
+		local reserved, failure = city.ReserveHousing(row, target)
+		if not reserved then return failure end
 	end
 	row.status, row.answer, row.closedAt = status, reason, city.Now()
 	if target then
 		local person = city.Person(target)
-		if status == "ok" and row.kind == "housing" then person.housingApproved = true end
 		if status == "ok" and row.kind == "permit" then person.permitUntil = city.Now() + 7 * cfg.day end
 		if status == "ok" and row.kind == "appeal" then city.Points(target, 0, -2, "Апелляция №" .. row.id) end
 		city.PersonLog(target, "Решение по заявке №" .. row.id .. " · " .. reason)
@@ -473,8 +490,8 @@ local function permit(char, mode)
 	local data = city.Person(char)
 	if mode == "night" and not city.Job(char) then return "Ночной пропуск оформляет ведомство." end
 	if mode == "night" and (data.nightUntil or 0) > city.Now() or mode ~= "night" and (data.permitUntil or 0) > city.Now() then return "Такой допуск уже действует." end
-	local fee = mode == "week" and 20 or 0
-	if not char:HasMoney(fee) then return "Нужно 20 ₽." end
+	local fee = mode == "week" and cfg.civic.tariffs.weekPass or 0
+	if not char:HasMoney(fee) then return "Стоимость пропуска · " .. ix.currency.Get(fee) .. "." end
 	local ends = city.Now() + durations[mode]
 	if not city.Give(char, "wagtail_pass", {owner = char:GetID(), expires = ends, kind = mode, serial = city.ID()}) then return "Освободите место в инвентаре." end
 	if mode == "night" then data.nightUntil = ends else data.permitUntil = ends end
@@ -583,36 +600,17 @@ city.Action("wash", "Помыться в бане", nil, function(_, char)
 end)
 
 city.Action("dorm", "Отдохнуть в общежитии", nil, function(client, char)
-	if not city.Rest(client, char, city.Person(char).room and "bed" or "dorm") then return "Начать отдых сейчас нельзя." end
+	local room = city.HousingRecord(char)
+	if not city.Rest(client, char, room and room.expires > city.Now() and "bed" or "dorm") then return "Начать отдых сейчас нельзя." end
 	return "Отдых начат. Движение или уход из общежития его прерывают."
 end)
-city.Action("room", "Заселиться по решению НКТ", nil, function(_, char)
-	local data, state = city.Person(char), city.state
-	if data.room then return "У вас уже есть комната." end
-	if not data.housingApproved or city.Level(char) < 3 or not city.Chip(char) then return "Нужны одобрение НКТ, уровень 3 и активный чип." end
-	if not paid(char, cfg.rent) then return "Для заселения нужна недельная плата." end
-	data.room = {expires = city.Now() + cfg.week}
-	state.homes[tostring(char:GetID())] = data.room.expires
-	data.housingApproved = nil
-	city.PersonLog(char, "Получена комната")
-	return "Комната закреплена за вами."
-end)
-city.Action("rent", "Оплатить жильё", nil, function(_, char)
-	local data = city.Person(char)
-	if not data.room then return "Жильё не закреплено." end
-	if not paid(char, cfg.rent) then return "Недостаточно рублей для аренды." end
-	data.room.expires = math.max(city.Now(), data.room.expires) + cfg.week
-	city.state.homes[tostring(char:GetID())] = data.room.expires
-	city.PersonLog(char, "Аренда оплачена")
-	return "Аренда продлена на игровую неделю."
-end)
-
 city.Action("store", "Убрать в личный шкафчик", "Код предмета из городского каталога", function(_, char, id, session)
 	local cold = session.station == "cellar"
 	if cold and not cfg.foodShelfHours[id] then return "В погреб принимают продукты со сроком хранения." end
 	if not city.catalogue[id] and not cfg.items[id] then return "Шкафчик принимает обычные предметы из городского каталога." end
 	local data = city.Person(char)
-	if #data.stock >= (data.room and 30 or 10) then return "Шкафчик заполнен." end
+	local room = city.HousingRecord(char)
+	if #data.stock >= (room and room.kind ~= "dorm" and 30 or 10) then return "Шкафчик заполнен." end
 	local inv = city.Inventory(char)
 	local item = inv and inv:HasItem(id)
 	if not item or item:GetData("equip") or item:GetData("cityRental") then return "Предмет должен лежать в инвентаре и не быть арендованным или надетым." end
@@ -717,7 +715,8 @@ end)
 local function plot(char, zone) return city.state.plants[zone .. ":" .. char:GetID()] end
 city.Action("plant", "Посеять картофель", nil, function(_, char, _, session)
 	local data = city.Person(char)
-	if not data.room and (data.permitUntil or 0) <= city.Now() then return "Нужны регистрация жильца или пропуск НКТ." end
+	local room = city.HousingRecord(char)
+	if (not room or room.expires <= city.Now()) and (data.permitUntil or 0) <= city.Now() then return "Нужны регистрация жильца или пропуск НКТ." end
 	if plot(char, session.district) then return "На вашей делянке уже есть посадка." end
 	local seeds = city.FindMaterials(char, {wagtail_seeds = 1})
 	if not seeds then return "Нужны семена из совхозмага." end

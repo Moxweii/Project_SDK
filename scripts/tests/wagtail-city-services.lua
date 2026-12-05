@@ -62,7 +62,10 @@ local medicine = {
 }
 ix = {
 	util = {Include = function(file) if file ~= "cl_panel.lua" then dofile(root .. file) end end},
-	date = {Get = function() return {spanseconds = function() return dateTime end} end, GetFormatted = function() return "01.01.2014" end},
+	date = {Get = function()
+		return {stamp = dateTime, spanseconds = function(self) return self.stamp end,
+			addseconds = function(self, offset) self.stamp = self.stamp + offset return self end}
+	end, GetFormatted = function() return "01.01.2014" end},
 	currency = {}, faction = {Get = function(id) return {uniqueID = ({"gsr", "gs", "vdk", "pack", "resident"})[id]} end},
 	staffRoster = {GetAssignment = function(char) return {}, char.role end},
 	command = {Add = function() end}, plugin = {Get = function() return {medical = medicine} end},
@@ -521,4 +524,145 @@ inv.full = false
 city.actions.voucherMeal.run(citizen, char)
 assert(not inv:HasItem("wagtail_meal_voucher") and city.state.stock.food == available - 1)
 
-print("Городские службы: вылазки, радиация, допуск терминалов, частные письма, талон и расчёты в копейках — OK")
+local resident, taxpayer, residentInv = character(20, "human")
+taxpayer.faction, taxpayer.chip = 5, "removed"
+local civicTerminal = station("civic", resident.pos)
+city.OpenStation(resident, civicTerminal)
+local civic = payloads[resident]
+local tax = city.Person(taxpayer).civic
+assert(civic.civic and civic.choices and civic.title == "Гражданский терминал")
+assert(tax.utility == 0 and tax.registry == 0 and not offered(civic, "civicTax"))
+assert(offered(civic, "civicHousing") and not offered(civic, "resolve") and not offered(civic, "fine"))
+
+local billedAt = dateTime + city.config.week
+dateTime = billedAt
+city.OpenStation(resident, civicTerminal)
+local docket = payloads[resident]
+assert(offered(docket, "civicTax") and tax.utility == 10 and tax.registry == 0.35)
+assert(not payloads[worker].civic, "снимок кассы отправляется только владельцу")
+city.CivicTick(taxpayer, dateTime)
+assert(tax.utility == 10 and tax.registry == 0.35, "повторное открытие не удваивает начисление")
+request(resident, civic.id, "civicTax", "cash")
+request(resident, docket.id, "civicTaxPart", "10,36")
+request(resident, docket.id, "civicTax", "bank")
+assert(taxpayer.money == 250 and tax.utility == 10 and tax.registry == 0.35)
+local budget = city.state.budget
+request(resident, docket.id, "civicTaxPart", "0,50")
+assert(taxpayer.money == 249.50 and tax.utility == 9.50 and tax.registry == 0.35)
+request(resident, docket.id, "civicTax", "cash")
+request(resident, docket.id, "civicTax", "cash")
+assert(taxpayer.money == 239.65 and tax.utility == 0 and tax.registry == 0 and #tax.receipts == 2)
+assert(city.state.budget == city.RoundMoney(budget + 10.35))
+
+residentInv.full = true
+request(resident, docket.id, "civicReceipt", "")
+assert(taxpayer.money == 239.65 and not tax.receipts[2].printed)
+residentInv.full = false
+request(resident, docket.id, "civicReceipt", "")
+request(resident, docket.id, "civicReceipt", "")
+assert(taxpayer.money == 239.40 and residentInv.acquired.wagtail_civic_receipt == 1 and tax.receipts[2].printed)
+local balance = city.Person(taxpayer)
+balance.debt = 2.35
+request(resident, docket.id, "civicDebtPart", "0,25")
+assert(balance.debt == 2.10 and taxpayer.money == 239.15 and tax.registry == 0)
+balance.bank, taxpayer.chip = 3, "active"
+request(resident, docket.id, "civicDebtPart", "счёт 1,20")
+assert(balance.debt == 0.90 and balance.bank == 1.80)
+request(resident, docket.id, "civicDebt", "bank")
+assert(balance.debt == 0 and balance.bank == 0.90)
+
+taxpayer.chip = "removed"
+request(resident, docket.id, "civicHousing", "flat")
+assert(taxpayer.money == 239.15)
+request(resident, docket.id, "civicHousing", "dorm")
+request(resident, docket.id, "civicHousing", "dorm")
+assert(city.RoundMoney(taxpayer.money) == 238.65)
+local application = city.state.applications[#city.state.applications]
+assert(application.owner == 20 and application.housing.kind == "dorm" and application.status == "waiting")
+request(resident, docket.id, "room", "cash")
+assert(not balance.room and application.status == "waiting")
+
+dateTime = billedAt + city.config.day + 3600
+city.ProcessHousing(dateTime)
+assert(application.status == "ok" and city.state.housing.holds["char:20"].slot == 1)
+request(resident, docket.id, "room", "cash")
+request(resident, docket.id, "room", "cash")
+assert(balance.room and balance.room.kind == "dorm" and balance.room.slot == 1 and application.status == "registered")
+assert(not city.state.housing.holds["char:20"] and city.RoundMoney(taxpayer.money) == 228.65)
+assert(city.state.homes["char:20"].expires == balance.room.expires)
+request(resident, docket.id, "civicCertificate", "")
+request(resident, docket.id, "civicCertificate", "")
+assert(residentInv.acquired.wagtail_housing_extract == 1 and city.RoundMoney(taxpayer.money) == 227.90)
+for _ = 1, 3 do request(resident, docket.id, "rent", "cash") end
+assert(balance.room.expires == dateTime + 3 * city.config.week and city.RoundMoney(taxpayer.money) == 207.90)
+
+local _, oldResident = character(21, "human")
+local legacy = city.Person(oldResident)
+legacy.room = {expires = dateTime + city.config.week}
+city.state.homes[21] = legacy.room.expires
+city.NormalizeHousingIDs(city.state)
+assert(city.state.homes["char:21"] == legacy.room.expires and city.state.homes[21] == nil)
+city.actions.rent.run(nil, oldResident, "cash")
+assert(legacy.room.expires == dateTime + 2 * city.config.week and city.state.homes["char:21"].expires == legacy.room.expires)
+
+local _, applicantA = character(22, "human")
+local _, applicantB = character(23, "tailed")
+applicantA:SetData("city78Registry", {loyalty = 60}, true)
+applicantB:SetData("city78Registry", {loyalty = 30}, true)
+city.HousingRequest(applicantB, "flat")
+assert(applicantB.money == 250, "хвостатому для комнаты нужен уровень 5")
+applicantB:SetData("city78Registry", {loyalty = 100}, true)
+local requestCount = #city.state.applications
+city.HousingRequest(applicantA, "flat")
+city.HousingRequest(applicantB, "flat")
+local groupA, groupB = city.state.applications[requestCount + 1], city.state.applications[requestCount + 2]
+local month = city.config.civic.housing.allocationDays * city.config.day
+local allocationAt = (math.floor(dateTime / month) + 1) * month
+for slot = 1, city.config.civic.housing.flat.capacity - 1 do
+	city.state.homes["flat" .. slot] = {kind = "flat", slot = slot, expires = allocationAt + city.config.week}
+end
+dateTime = allocationAt
+city.ProcessHousing(dateTime)
+city.ProcessHousing(dateTime)
+assert(groupA.status == "waiting" and groupB.status == "ok", "последнее место достаётся заявке с большим приоритетом")
+assert(city.state.housing.holds["char:23"].slot == city.config.civic.housing.flat.capacity)
+
+city.CivicTick(taxpayer, dateTime)
+assert(tax.utility <= 10 * city.config.civic.tax.catchup)
+local before = tax.utility
+city.CivicTick(taxpayer, dateTime - city.config.week)
+city.CivicTick(taxpayer, dateTime)
+assert(tax.utility == before, "перевод часов назад не создаёт дубликаты начислений")
+
+local guideClient, guideChar, guideInv = character(24, "human")
+guideChar.faction = 5
+for index, id in ipairs({"desk", "warehouse", "work"}) do
+	local marker = station(id, Vector(index * 280, index * 190))
+	function marker:EntIndex() return 500 + index end
+	function marker:CallOnRemove() end
+	function marker:GetAngles() return {} end
+	city.TrackStation(marker)
+	sites[id] = marker
+end
+sites.civic = civicTerminal
+request(guideClient, visit(guideClient, "civic"), "civicGuide", "")
+local itinerary = city.Person(guideChar).civic.guide
+assert(itinerary and itinerary.step == 1)
+request(guideClient, visit(guideClient, "work"), "civicGuideStep", "")
+assert(itinerary.step == 1 and not itinerary.done)
+request(guideClient, visit(guideClient, "desk"), "civicGuideStep", "")
+assert(itinerary.step == 2)
+local atORS = visit(guideClient, "warehouse")
+guideInv.full = true
+request(guideClient, atORS, "civicGuideStep", "")
+assert(itinerary.step == 2 and not guideInv.acquired.wagtail_meal_voucher)
+guideInv.full = false
+request(guideClient, atORS, "civicGuideStep", "")
+request(guideClient, atORS, "civicGuideStep", "")
+assert(itinerary.step == 3 and guideInv.acquired.wagtail_meal_voucher == 1)
+local atWork = visit(guideClient, "work")
+request(guideClient, atWork, "civicGuideStep", "")
+request(guideClient, atWork, "civicGuideStep", "")
+assert(itinerary.done and city.Ledger(guideChar).loyalty == 1)
+
+print("Городские службы: вылазки, допуск, касса, квитанции, жилфонд и памятка «Первый день» — OK")

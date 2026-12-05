@@ -33,7 +33,7 @@ function city.Hour(now) return math.floor((now or city.Now()) / 3600) % 24 end
 function city.NewState()
 	local result = {budget = cfg.initialBudget, order = 52, unrest = 22, trust = 52,
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
-		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, plants = {},
+		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
 		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}}
 	for id in pairs(cfg.districts) do
@@ -230,25 +230,30 @@ end
 
 local function description(client, session, notice)
 	local char, state = session.character, city.state
-	local person, ledger = city.Person(char), city.Ledger(char)
 	local station = session.station
+	if station == "civic" then city.CivicTick(char, city.Now()) end
+	local person, ledger = city.Person(char), city.Ledger(char)
 	local area = session.district
 	local district = state.district[area]
 	local actions, lines = {}, {}
 	local ids = actionList(session)
 	for _, id in ipairs(ids) do
 		local def = city.actions[id]
-		if def and allowed(client, char, station, def) and (not session.office or city.OfficeCanAct(char, session.office, id)) then
+		if def and allowed(client, char, station, def) and (not session.office or city.OfficeCanAct(char, session.office, id))
+			and (station ~= "civic" or city.CivicCanShow(char, id)) then
 			local label = session.office and session.office.labels[id] or def.title
 			actions[#actions + 1] = {id, label, def.prompt}
 		end
 	end
 	if session.office then
 		city.OfficeLines(lines, char, session.office, session.district)
+	elseif station == "civic" then
+		city.CivicLines(lines, char)
 	else
 		if city.ExplorationLines then city.ExplorationLines(lines, client, char, station) end
 		if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
 	end
+	if not session.office then city.CivicGuidance(lines, char, station) end
 	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
 	local title = session.office and session.office.title or station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
 	local payload = {
@@ -256,6 +261,8 @@ local function description(client, session, notice)
 		district = cfg.districts[area].name, actions = actions, lines = lines,
 		stock = station and cfg.stations[station].stocks and city.StockChoices(char, station),
 		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
+		choices = (station == "civic" or station == "dorm") and city.CivicChoices(),
+		civic = station == "civic",
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
 			string.format("Усталость %d%% · чистота %d%%", math.Round(person.fatigue or 0), math.Round(person.hygiene or 100)),
 			string.format("Порядок %d · недовольство %d · доверие %d", state.order, state.unrest, state.trust),
@@ -317,6 +324,7 @@ function PLUGIN:LoadData()
 	if city.ClearFinds then city.ClearFinds() end
 	local data = city.NewState()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
+	city.NormalizeHousingIDs(data)
 	city.state = data
 	city.seedRevision = saved.seedRevision or (saved.seeded and 1 or 0)
 	loading = true

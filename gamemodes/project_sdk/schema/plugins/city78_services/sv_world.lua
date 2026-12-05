@@ -305,10 +305,9 @@ local function daily(day, now)
 	end
 	for i = #state.applications, 1, -1 do
 		local row = state.applications[i]
-		if row.untilTime + cfg.week < now then table.remove(state.applications, i) end
+		if (row.closedAt or row.untilTime) + cfg.week < now then table.remove(state.applications, i) end
 	end
 	keepRecent(state.lost, "expires", now)
-	for id, expires in pairs(state.homes) do if expires + 2 * cfg.week < now then state.homes[id] = nil end end
 	for group, stock in pairs(state.stock) do state.stock[group] = math.max(0, stock - (group == "utility" and 1 or 2)) end
 	local expense = math.min(15, state.budget)
 	city.Budget(-expense)
@@ -487,10 +486,7 @@ local function simulate(client, char, now, delta, sick)
 		end
 	end
 	p.lastWearHour = math.floor(hour)
-	if p.room and p.room.expires + 2 * cfg.week < now then
-		p.room = nil
-		city.Points(char, 0, 2, "Выселение за просрочку")
-	end
+	city.CivicTick(char, now)
 	local week = math.floor(now / cfg.week)
 	if p.debtWeek and p.debtWeek < week and (p.debt or 0) > 0 then p.debt = math.min(1000000, city.RoundMoney(p.debt * 1.10)) end
 	p.debtWeek = week
@@ -527,6 +523,7 @@ function PLUGIN:Think()
 		if state.event and now >= state.event.untilTime then city.EndEvent("Истёк срок") end
 		SetGlobalBool("wagtailWhiteWall", activeEvent("blizzard") and true or false)
 		city.TickExploration(now)
+		city.ProcessHousing(now)
 		calendar(now)
 		electricity(now)
 		train(now)

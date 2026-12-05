@@ -76,11 +76,12 @@ local function show(data)
 		selected = entry
 		selectedValue = nil
 		local order, rumor = entry[1] == "order", entry[1] == "takeRumor"
-		useOptions = order or rumor
+		local extra = data.choices and data.choices[entry[1]]
+		useOptions = order or rumor or extra ~= nil
 		input:SetVisible(not useOptions)
 		optionsBox:SetVisible(useOptions)
 		optionsBox:Clear()
-		local options = order and data.stock or rumor and data.rumors
+		local options = extra or order and data.stock or rumor and data.rumors
 		if useOptions then
 			for _, row in ipairs(options or {}) do optionsBox:AddChoice(row[2], row[1]) end
 			optionsBox:SetValue(options and #options > 0 and entry[3] or "Доступных вариантов нет")
@@ -104,11 +105,14 @@ local function show(data)
 			end)
 		end
 	end
-	caption(body, data.district .. " · " .. data.date, "ixMediumFont")
+	local title = data.civic and "ГОРОДСКАЯ КАССА И РЕГИСТРАТУРА" or data.district
+	caption(body, title .. " · " .. data.date, "ixMediumFont")
 	if notice then caption(body, notice, "ixSmallFont") end
 	local scroll = body:Add("DScrollPanel")
 	scroll:Dock(FILL)
-	for _, line in ipairs(data.stats or {}) do caption(scroll, line) end
+	if not data.civic then
+		for _, line in ipairs(data.stats or {}) do caption(scroll, line) end
+	end
 	for _, line in ipairs(data.lines or {}) do caption(scroll, line) end
 end
 
