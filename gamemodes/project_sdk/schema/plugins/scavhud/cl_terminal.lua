@@ -329,32 +329,90 @@ net.Receive(terminal.update, function()
 	end
 end)
 
-local function populateJournal(panel, rows)
-	panel:Clear()
-	if #rows == 0 then rows = {L("scavJournalEmpty")} end
-	for index, value in ipairs(rows) do
-		local label = panel:Add("DLabel")
-		label:Dock(TOP)
-		label:SetTall(32)
-		label:SetFont(fonts.ui)
-		label:SetTextColor(colors.light)
-		label:SetTextInset(12, 0)
-		label:SetText(value)
-		function label:Paint(w, h)
-			surface.SetDrawColor(index % 2 == 0 and colors.rowAlt or colors.row)
-			surface.DrawRect(0, 0, w, h - 1)
+local journalFilters = {
+	{"all", "scavJournalAll"}, {"civic", "scavJournalCity", colors.copper},
+	{"medical", "scavJournalMedical", colors.green}, {"chip", "scavJournalChip", colors.steel}
+}
+local journalCategories = {}
+for _, pair in ipairs(journalFilters) do journalCategories[pair[1]] = pair end
+
+local function populateJournal(panel)
+	local list, ui = panel.records, ix.wagtailServiceUI
+	local oldScroll = list:GetVBar():GetScroll()
+	list:Clear()
+	local char = LocalPlayer():GetCharacter()
+	local shown = 0
+	for _, row in ipairs(char and display.journalID == char:GetID() and display.journal or {}) do
+		if panel.filter == "all" or panel.filter == row.category then
+			shown = shown + 1
+			local category = journalCategories[row.category]
+			local box = list:Add("DPanel")
+			box:Dock(TOP)
+			box:DockPadding(ui.Scale(12), ui.Scale(7), ui.Scale(10), ui.Scale(8))
+			box:DockMargin(0, 0, 0, 3)
+			box:SetTall(ui.Scale(56))
+			local fill = shown % 2 == 0 and colors.tile or colors.tray
+			function box:Paint(w, h)
+				ui.Box(w, h, fill, colors.slotEdge)
+				ui.Rect(0, 0, 2, h, category[3])
+			end
+			local header = ui.Label(box, L(category[2]) .. "  /  " .. row.date, fonts.uiSmall, category[3])
+			header:Dock(TOP)
+			header:SetTall(ui.Scale(19))
+			local text = ui.Label(box, row.text, fonts.ui, colors.light)
+			text:Dock(TOP)
+			function text:OnSizeChanged(_, height)
+				box:SetTall(ui.Scale(34) + height)
+			end
 		end
 	end
+	if shown == 0 then
+		local label = ui.Label(list, L("scavJournalEmpty"), fonts.ui, colors.muted)
+		label:Dock(TOP)
+		label:DockMargin(ui.Scale(12), ui.Scale(8), 0, 0)
+	end
+	list:InvalidateLayout(true)
+	list:GetVBar():SetScroll(oldScroll)
 end
 
 function med.BuildJournal(parent)
-	local panel = parent:Add("DScrollPanel")
+	local ui = ix.wagtailServiceUI
+	local panel = parent:Add("DPanel")
 	panel:Dock(FILL)
+	panel:SetPaintBackground(false)
+	panel.filter = "all"
 	journalPanel = panel
-	local char = LocalPlayer():GetCharacter()
-	populateJournal(panel, char and display.journalID == char:GetID() and display.journal or {})
+	local tabs, buttons = panel:Add("DPanel"), {}
+	tabs:Dock(TOP)
+	tabs:DockMargin(0, 0, 0, ui.Scale(8))
+	tabs:SetTall(ui.Scale(35))
+	tabs:SetPaintBackground(false)
+	panel.records = ui.Scroll(panel:Add("DScrollPanel"))
+	panel.records:Dock(FILL)
+	for _, filter in ipairs(journalFilters) do
+		local button = ui.Button(tabs:Add("DButton"), L(filter[2]))
+		button:DockMargin(0, 0, ui.Scale(5), 0)
+		button:Dock(LEFT)
+		button:SizeToContentsX(ui.Scale(28))
+		button.wagtailActive = panel.filter == filter[1]
+		buttons[filter[1]] = button
+		function button:DoClick()
+			panel.filter = filter[1]
+			for key, item in pairs(buttons) do item.wagtailActive = key == panel.filter end
+			panel.records:GetVBar():SetScroll(0)
+			populateJournal(panel)
+		end
+	end
+	populateJournal(panel)
 	function panel:Think()
-		if RealTime() < (self.nextPull or 0) then return end
+		if not self:IsVisible() then return end
+		local char = LocalPlayer():GetCharacter()
+		local id = char and char:GetID()
+		if self.characterID ~= id then
+			self.characterID, self.nextPull = id, 0
+			populateJournal(self)
+		end
+		if not id or RealTime() < (self.nextPull or 0) then return end
 		self.nextPull = RealTime() + 5
 		net.Start(terminal.journal)
 		net.SendToServer()
@@ -367,13 +425,25 @@ net.Receive(terminal.journal, function()
 	if not char or id ~= char:GetID() then return end
 	local rows = {}
 	for index = 1, count do
-		local event, part = net.ReadUInt(5), net.ReadUInt(4)
-		local clock = net.ReadString()
-		local label = terminal.eventLabels[event]
-		if label then
-			rows[#rows + 1] = clock .. "   " .. L(label) .. (med.parts[part] and " / " .. L(med.parts[part].label) or "")
+		local date = net.ReadString()
+		if net.ReadBool() then
+			rows[#rows + 1] = {date = date, category = "civic", text = net.ReadString()}
+		else
+			local event, part = net.ReadUInt(5), net.ReadUInt(4)
+			local label = terminal.eventLabels[event]
+			if label then
+				local text = L(label) .. (med.parts[part] and " / " .. L(med.parts[part].label) or "")
+				rows[#rows + 1] = {date = date, category = terminal.JournalCategory(event), text = text}
+			end
+		end
+	end
+	local changed = display.journalID ~= id or #rows ~= #display.journal
+	if not changed then
+		for i, row in ipairs(rows) do
+			local previous = display.journal[i]
+			if row.date ~= previous.date or row.category ~= previous.category or row.text ~= previous.text then changed = true break end
 		end
 	end
 	display.journalID, display.journal = id, rows
-	if IsValid(journalPanel) then populateJournal(journalPanel, rows) end
+	if changed and IsValid(journalPanel) then populateJournal(journalPanel) end
 end)

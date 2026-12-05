@@ -108,12 +108,14 @@ local function showQueue(parent, queue)
 end
 
 local function actionForm(parent, data, entry)
+	local form = parent:Add("DListLayout")
+	form:Dock(TOP)
 	local extra = data.choices and data.choices[entry[1]]
 	local source = extra or entry[1] == "order" and data.stock or entry[1] == "takeRumor" and data.rumors
 	local useOptions = entry[1] == "order" or entry[1] == "takeRumor" or extra ~= nil
-	local label = caption(parent, entry[2], font.strong, c.text, 8)
+	local label = caption(form, entry[2], font.strong, c.text, 8)
 	local field, value, pending
-	local submit = ui.Button(parent:Add("DButton"), "Выполнить", "primary")
+	local submit = ui.Button(form:Add("DButton"), "Выполнить", "primary")
 	submit:Dock(TOP)
 	submit:SetTall(scale(39))
 	submit:DockMargin(0, 0, 0, scale(15))
@@ -146,14 +148,14 @@ local function actionForm(parent, data, entry)
 	end
 
 	if useOptions then
-		field = ui.Combo(parent:Add("DComboBox"))
+		field = ui.Combo(form:Add("DComboBox"))
 		field:SetValue(source and #source > 0 and (entry[3] or "Выберите вариант") or "Доступных вариантов нет")
 		for _, option in ipairs(source or {}) do field:AddChoice(option[2], option[1]) end
 		field:SetEnabled(source and #source > 0 or false)
 		field.OnSelect = function(_, _, _, id) value = id submit:SetEnabled(canSubmit()) end
 	elseif entry[3] then
 		label:SetText(entry[2] .. "\n" .. entry[3])
-		field = ui.Entry(parent:Add("DTextEntry"))
+		field = ui.Entry(form:Add("DTextEntry"))
 		field:SetPlaceholderText("Введите данные")
 		field:SetUpdateOnType(true)
 		field.OnValueChange = function() submit:SetEnabled(canSubmit()) end
@@ -175,11 +177,12 @@ local function show(data, initial)
 		if IsValid(window) then window:Remove() end
 		window = ui.Frame(data.title, 1020, 680, true)
 		window.session = data.id
+		window.terminal = data.terminal or data.screen
 		window.active = initial
 		window:DockPadding(scale(18), scale(60), scale(18), scale(43))
 		function window:Paint(w, h)
 			local now = RealTime()
-			holo.Glass(w, h, now)
+			holo.SurfaceFrame(w, h)
 			ui.Rect(scale(18), scale(48), w - scale(36), 1, holo.color.edge)
 			draw.SimpleText(data.title, font.strong, scale(18), scale(25), c.accent, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 			local mode = ui.CityMode()
@@ -377,6 +380,10 @@ local function projectedFor(entity)
 	if projected and projected.data.screen == entity and RealTime() < projected.expires then return projected end
 end
 
+function city.IsScreenCovered(entity)
+	return IsValid(window) and window:IsVisible() and window.terminal == entity
+end
+
 local function paintWorld(entity, x, y, now)
 	local id = entity:GetClass():match("^wagtail_city_(%w+)$")
 	local def = city.config.stations[id]
@@ -403,8 +410,8 @@ local function paintWorld(entity, x, y, now)
 			holo.Text("ТРЕБОВАНИЯ", 337, 87, c.muted, holo.font.small)
 			for _, row in ipairs(page.homes) do
 				local hover = holo.Inside(x, y, row)
-				local ink = hover and c.base or c.text
-				ui.Rect(row.x, row.y, row.w, row.h, hover and c.accent or c.raised)
+				local ink = c.text
+				ui.Rect(row.x, row.y, row.w, row.h, hover and holo.color.hover or c.raised)
 				ui.Rect(row.x, row.y, 3, row.h, c.accent)
 				holo.Text(row.title, 37, row.y + 23, ink)
 				holo.Text(page.tariff, 244, row.y + 23, ink)

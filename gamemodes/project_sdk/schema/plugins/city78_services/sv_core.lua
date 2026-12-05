@@ -278,6 +278,7 @@ local function description(client, session, notice)
 		cards = station == "civic" and city.CivicCards(char),
 		queue = queue,
 		screen = session.screen and session.entity or nil,
+		terminal = (session.screen or session.office) and session.entity or nil,
 		funds = session.screen and station == "civic" and {
 			ix.currency.Get(char:GetMoney()), ix.currency.Get(person.bank or 0)
 		} or nil,

@@ -80,7 +80,7 @@ ix = {
 	command = {Add = function() end}, plugin = {Get = function() return {medical = medicine} end},
 	item = {list = {}, instances = {}}
 }
-dofile("gamemodes/project_sdk/schema/sh_money.lua")
+dofile("gamemodes/project_sdk/schema/libs/sh_wagtail_money.lua")
 dofile("gamemodes/project_sdk/schema/libs/sh_station_screen.lua")
 function ix.item.Register(id)
 	ix.item.list[id] = {uniqueID = id, functions = {}}
@@ -564,6 +564,9 @@ city.OpenStation(resident, civicTerminal)
 local civic = payloads[resident]
 local tax = city.Person(taxpayer).civic
 assert(civic.civic and civic.choices and civic.title == "Гражданский терминал")
+for _, entry in ipairs(civic.actions) do
+	if entry[1] == "civicHousing" then assert(entry[2]:find("0,50 ₽", 1, true)) end
+end
 assert(tax.utility == 0 and tax.registry == 0 and not offered(civic, "civicTax"))
 assert(offered(civic, "civicHousing") and not offered(civic, "resolve") and not offered(civic, "fine"))
 

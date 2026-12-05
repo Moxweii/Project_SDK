@@ -1,5 +1,7 @@
 local currency = ix.currency
 local balanceKey = "wagtailKopeks"
+-- Тарифы плагинов вычисляются при загрузке, до sh_schema.lua.
+if currency.Set then currency.Set("₽", "рубль", "рубли", currency.model) end
 currency.cashLimit = 21474836.47
 currency.balanceLimit = 2147483647.99
 

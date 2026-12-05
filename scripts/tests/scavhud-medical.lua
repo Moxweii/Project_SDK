@@ -446,6 +446,7 @@ assert(Schema:GetResidentProfile(otherChar).height >= 165)
 print("Resident profile: validation, initial persistence and existing characters passed.")
 
 local registration
+ix.char.vars = {attributes = {OnValidate = function() error("Two budgets must not be used together") end}}
 ix.char.RegisterVar = function(name, entry)
 	assert(name == "wagtailTraits")
 	registration = entry
@@ -457,7 +458,14 @@ local traits = ix.wagtailTraits
 assert(traits.Get(otherChar, "strength") == 4 and traits.StaminaCapacity(otherChar) == 100)
 local build = {strength = 8, agility = 7, intelligence = 2, attention = 2, composure = 2, toughness = 3, bogus = 99}
 local checked = registration:OnValidate(build)
-assert(checked.strength == 8 and checked.bogus == nil)
+assert(checked.strength == 8 and checked.bogus == nil and checked.medical == 0)
+local native = ix.char.vars.attributes
+assert(not native:ShouldDisplay())
+local allocated = registration:OnValidate({strength = 6, agility = 5, intelligence = 3, attention = 3,
+	composure = 2, toughness = 2, medical = 3})
+local starting = native:OnValidate({medical = 100, str = 100}, {wagtailTraits = allocated})
+assert(starting.medical == 3 and starting.str == 4 and starting["end"] == 1 and starting.stm == 1)
+assert(native:OnValidate({medical = 100}, {}).medical == 0)
 build.agility = 8
 assert(registration:OnValidate(build) == false)
 build.strength, build.agility = 9, 6
@@ -604,6 +612,23 @@ handlers[terminal.journal](0, target)
 local packet = sent[#sent]
 assert(packet.name == terminal.journal and packet.client == target and packet.values[1] == targetChar:GetID())
 assert(packet.values[2] > 0 and packet.values[2] <= terminal.journalLimit)
+local previousCity = ix.wagtailCity
+ix.wagtailCity = {CivicDate = function() return "12.03.2015 12:45" end}
+targetChar:SetData("wagtailCity", {log = {{detail = "Личная квитанция", at = 10000000}}}, true)
+at(clock + 2)
+local journalPackets = #sent
+handlers[terminal.journal](32, target)
+assert(#sent == journalPackets, "client must not request another character's journal")
+handlers[terminal.journal](0, target)
+local combined = sent[#sent]
+assert(combined.client == target and combined.values[3] == "12.03.2015 12:45" and combined.values[4] == true
+	and combined.values[5] == "Личная квитанция")
+assert(terminal.JournalCategory(terminal.eventIDs.chipDamage) == "chip")
+assert(terminal.JournalCategory(terminal.eventIDs.penetrating) == "medical")
+handlers[terminal.journal](0, doctor)
+for _, value in ipairs(sent[#sent].values) do assert(value ~= "Личная квитанция") end
+targetChar:SetData("wagtailCity", nil, true)
+ix.wagtailCity = previousCity
 
 local targetInv = targetChar:GetInventory()
 local targetItems = targetInv:GetItems()

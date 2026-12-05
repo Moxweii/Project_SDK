@@ -19,10 +19,12 @@ function med.RecordTerminalEvent(character, key, part)
 	end
 	local journal = character:GetData("scavJournal", {})
 	local last = journal[#journal]
-	if last and last.event == event and last.part == index and os.time() - last.time < 3 then return index end
+	local now = os.time()
+	if last and last.event == event and last.part == index and now - last.time < 3 then return index end
+	local gameDate = ix.date and ix.date.current
 	journal[#journal + 1] = {
-		time = os.time(), event = event, part = index,
-		label = ix.date and ix.date.current and ix.date.GetFormatted("%H:%M") or os.date("%H:%M")
+		time = now, at = gameDate and math.floor(ix.date.Get():spanseconds()) or nil, event = event, part = index,
+		label = gameDate and ix.date.GetFormatted("%d.%m.%Y %H:%M") or os.date("%H:%M", now)
 	}
 	if #journal > terminal.journalLimit then table.remove(journal, 1) end
 	character:SetData("scavJournal", journal, true)
@@ -175,16 +177,39 @@ net.Receive(terminal.journal, function(length, client)
 	local character = client:GetCharacter()
 	if not character then return end
 	client.ixScavJournalAt = CurTime() + 1
-	local journal = character:GetData("scavJournal", {})
-	local count = math.min(#journal, terminal.journalLimit)
+	local journal, rows = character:GetData("scavJournal", {}), {}
+	for index = #journal, math.max(1, #journal - terminal.journalLimit + 1), -1 do
+		local row = journal[index]
+		if terminal.eventLabels[row.event] and type(row.label) == "string" then
+			rows[#rows + 1] = {at = row.at or 0, index = #rows, date = row.label, event = row.event, part = row.part}
+		end
+	end
+	local city, ledger = ix.wagtailCity, character:GetData("wagtailCity")
+	local history = city and city.CivicDate and type(ledger) == "table" and ledger.log
+	if type(history) == "table" then
+		for index = #history, math.max(1, #history - terminal.civicJournalLimit + 1), -1 do
+			local row = history[index]
+			if type(row.detail) == "string" and type(row.at) == "number" then
+				rows[#rows + 1] = {at = row.at, index = #rows, date = city.CivicDate(row.at), civic = row.detail}
+			end
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.at == b.at then return a.index < b.index end
+		return a.at > b.at
+	end)
 	net.Start(terminal.journal)
 	net.WriteUInt(character:GetID(), 32)
-	net.WriteUInt(count, 6)
-	for i = #journal, #journal - count + 1, -1 do
-		local row = journal[i]
-		net.WriteUInt(row.event, 5)
-		net.WriteUInt(row.part, 4)
-		net.WriteString(row.label)
+	net.WriteUInt(#rows, 6)
+	for _, row in ipairs(rows) do
+		net.WriteString(row.date)
+		net.WriteBool(row.civic ~= nil)
+		if row.civic then
+			net.WriteString(row.civic)
+		else
+			net.WriteUInt(row.event, 5)
+			net.WriteUInt(row.part or 0, 4)
+		end
 	end
 	net.Send(client)
 end)

@@ -7,7 +7,6 @@ ix.config.SetDefault("year", 2014)
 ix.config.SetDefault("secondsPerMinute", 5)
 ix.config.SetDefault("allowBusiness", false)
 ix.config.SetDefault("minMoneyDropAmount", 0.01)
-ix.currency.Set("₽", "рубль", "рубли", ix.currency.model)
 
 function Schema:InitializedConfig()
 	ix.config.stored.allowBusiness.hidden = true
@@ -16,7 +15,6 @@ function Schema:InitializedConfig()
 	ix.config.stored.defaultMoney.data.data.decimals = 2
 end
 
-ix.util.Include("sh_money.lua")
 ix.util.Include("sh_species.lua")
 ix.util.Include("sh_weather.lua")
 ix.util.Include("sh_mainmenu.lua")

@@ -53,9 +53,13 @@ local player = {GetPos = EyePos, EyePos = EyePos, Alive = function() return true
 function LocalPlayer() return player end
 
 dofile(root .. "libs/sh_station_screen.lua")
+dofile(root .. "libs/cl_inventory_theme.lua")
 dofile(root .. "libs/cl_station_screen.lua")
 dofile(registryRoot .. "sh_plugin.lua")
 local screen, registry = ix.wagtailStation, ix.cityRegistry
+local inventory = ix.wagtailInventoryTheme
+assert(screen.color.base == inventory.matte and screen.color.edge == inventory.colors.slotEdge)
+assert(screen.color.accent == inventory.colors.green and screen.color.news == inventory.colors.copper)
 local status = registry.states
 local terminal = {GetDepartment = function() return 1 end, GetClass = function() return registry.entity end,
 	GetPos = function() return Vector() end}
@@ -159,4 +163,8 @@ packet = {civicData}
 callbacks[city.snapshot]()
 city.DrawScreen(terminal)
 assert(drawn["Заявка принята."] and drawn["ОТВЕТ ДИСПЕТЧЕРСКОЙ"])
+city.IsScreenCovered = function(entity) return entity == terminal end
+drawn = {}
+city.DrawScreen(terminal)
+assert(not next(drawn), "the opened window must replace the projection on the same terminal")
 print("Wagtail civic display: balance, housing selection, confirmation and pending request passed.")

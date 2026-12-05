@@ -45,8 +45,8 @@ done
 
 for path in project_sdk.txt gamemode/init.lua gamemode/cl_init.lua schema/sh_schema.lua schema/sh_species.lua schema/sh_weather.lua schema/sh_profile.lua schema/sh_mainmenu.lua \
     schema/cl_menu_pages.lua schema/cl_character_dossiers.lua schema/cl_entry_cinematic.lua \
-    schema/libs/cl_service_theme.lua schema/libs/sh_station_screen.lua schema/libs/cl_station_screen.lua \
-    schema/sh_traits.lua schema/cl_traits.lua schema/cl_spawnitems.lua schema/sv_spawnitems.lua schema/sh_money.lua; do
+    schema/libs/cl_inventory_theme.lua schema/libs/cl_service_theme.lua schema/libs/sh_station_screen.lua schema/libs/cl_station_screen.lua \
+    schema/sh_traits.lua schema/cl_traits.lua schema/cl_spawnitems.lua schema/sv_spawnitems.lua schema/libs/sh_wagtail_money.lua; do
     if [[ ! -f "$schema_dir/$path" || ! -r "$schema_dir/$path" || ! -s "$schema_dir/$path" ]]; then
         printf 'Схема неполная: отсутствует, недоступен или пуст gamemodes/project_sdk/%s.\n' "$path" >&2
         exit 1

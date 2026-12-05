@@ -127,6 +127,7 @@ math.Round = math.Round or function(value) return math.floor(value + 0.5) end
 math.Clamp = math.Clamp or function(value, low, high) return math.min(math.max(value, low), high) end
 function ScrH() return 1080 end
 
+dofile(schema .. "libs/cl_inventory_theme.lua")
 dofile(schema .. "libs/cl_service_theme.lua")
 dofile(schema .. "cl_spawnitems.lua")
 local ui = menu()

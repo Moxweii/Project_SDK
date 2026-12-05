@@ -112,13 +112,6 @@ local function styleFormContent(panel, palette)
 				card(control, palette, false)
 			elseif skill then
 				control.wagtailAccent = palette.accent
-				for _, bar in ipairs(control:GetChildren()) do
-					if bar:GetName() == "ixAttributeBar" then
-						bar:SetColor(palette.accent)
-						bar.label:SetFont("ProjectSDKMenuLabel")
-						bar.label:SetTextColor(palette.text)
-					end
-				end
 			end
 		end
 	end

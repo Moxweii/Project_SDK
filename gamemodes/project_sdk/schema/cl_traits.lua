@@ -28,7 +28,7 @@ function traits.DrawCard(parent, values, onChange)
 				or string.format("%d / %d  ·  Снимите очко с одной характеристики, чтобы добавить к другой", traits.budget, traits.budget))
 			for _, cell in ipairs(cells) do
 				local value = values[cell.key]
-				cell.minus:SetEnabled(value > traits.min)
+				cell.minus:SetEnabled(value > cell.minimum)
 				cell.plus:SetEnabled(value < traits.max and free > 0)
 			end
 		end
@@ -44,6 +44,7 @@ function traits.DrawCard(parent, values, onChange)
 		local cell = card:Add("DPanel")
 		cells[i] = cell
 		cell.key = field.key
+		cell.minimum = field.min or traits.min
 		local hint = tooltip(field.desc)
 		cell:SetMouseInputEnabled(true)
 		cell:SetTooltip(hint)
@@ -53,19 +54,22 @@ function traits.DrawCard(parent, values, onChange)
 			local hovered = self:IsHovered() or self.minus and (self.minus:IsHovered() or self.plus:IsHovered())
 			ui.Box(w, h, hovered and c.hover or c.raised, hovered and accent or c.line)
 			draw.SimpleText(field.name, font.strong, scale(10), scale(7), c.text)
-			draw.SimpleText(value, font.strong, w - scale(onChange and 46 or 12), h - scale(15),
+			if self.note then draw.SimpleText(self.note, font.small, scale(10), scale(29), c.muted) end
+			local display = self.training or value
+			draw.SimpleText(display, font.strong, w - scale(onChange and 46 or 12), h - scale(15),
 				accent, onChange and TEXT_ALIGN_CENTER or TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-			local track = w - scale(onChange and 117 or 48)
+			local track = w - scale(onChange and 117 or self.training and 107 or 48)
+			local filled = self.filled or value
 			for segment = 1, traits.max do
 				local x = math.floor(track * (segment - 1) / traits.max)
 				local right = math.floor(track * segment / traits.max)
-				ui.Rect(scale(10) + x, h - scale(18), math.max(1, right - x - 2), scale(5), segment <= value and accent or c.line)
+				ui.Rect(scale(10) + x, h - scale(18), math.max(1, right - x - 2), scale(5), segment <= filled and accent or c.line)
 			end
 		end
 		if onChange then
 			local function change(delta)
 				local value = values[field.key] + delta
-				if value < traits.min or value > traits.max or (delta > 0 and free <= 0) then return end
+				if value < cell.minimum or value > traits.max or (delta > 0 and free <= 0) then return end
 				values[field.key] = value
 				onChange()
 				update()
@@ -80,7 +84,7 @@ function traits.DrawCard(parent, values, onChange)
 	end
 
 	function card:PerformLayout(w)
-		local gap, height = scale(7), scale(62)
+		local gap, height = scale(7), scale(onChange and 62 or 73)
 		local cols = w >= scale(434) and 2 or 1
 		local top = IsValid(status) and scale(w >= scale(410) and 37 or 56) or 0
 		if IsValid(status) then status:SetSize(w, top - gap) end
@@ -94,9 +98,29 @@ function traits.DrawCard(parent, values, onChange)
 		local tall = top + math.ceil(#cells / cols) * (height + gap) - gap
 		if self:GetTall() ~= tall then self:SetTall(tall) end
 	end
+	if not onChange then
+		function card:ShowCharacter(character)
+			for _, cell in ipairs(cells) do
+				values[cell.key] = traits.Get(character, cell.key)
+				if cell.key == "strength" then
+					cell.note = string.format("Подготовка %.1f", character:GetAttribute("str", 0))
+				elseif cell.key == "agility" then
+					cell.note = string.format("Бег %.1f · запас %.1f", character:GetAttribute("stm", 0), character:GetAttribute("end", 0))
+				elseif cell.key == "medical" then
+					local skill = character:GetAttribute("medical", 0)
+					local maximum = ix.attributes.list.medical and ix.attributes.list.medical.maxValue or 100
+					cell.training, cell.filled = string.format("%.1f / %d", skill, maximum), math.Round(skill / maximum * traits.max)
+				end
+			end
+		end
+	end
 	update()
 	return card
 end
+
+hook.Add("CanCreateCharacterInfo", "WagtailCharacterTraits", function(suppress)
+	suppress.attributes = true
+end)
 
 hook.Add("CreateCharacterInfoCategory", "WagtailCharacterTraits", function(panel)
 	local character = LocalPlayer():GetCharacter()
@@ -106,14 +130,6 @@ hook.Add("CreateCharacterInfoCategory", "WagtailCharacterTraits", function(panel
 	heading:DockMargin(0, 7, 0, 5)
 	local values = {}
 	panel.wagtailTraitsCard = traits.DrawCard(panel, values)
-	if IsValid(panel.attributes) then
-		heading:SetZPos(panel.attributes:GetZPos())
-		panel.attributes:SetZPos(heading:GetZPos() + 2)
-		panel.wagtailTraitsCard:SetZPos(heading:GetZPos() + 1)
-	end
-	function panel.wagtailTraitsCard:ShowCharacter(current)
-		for _, field in ipairs(traits.list) do values[field.key] = traits.Get(current, field.key) end
-	end
 	panel.wagtailTraitsCard:ShowCharacter(character)
 end)
 

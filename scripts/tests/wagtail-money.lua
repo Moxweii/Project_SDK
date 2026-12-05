@@ -20,7 +20,7 @@ function isvector(value) return type(value) == "table" and value.vector end
 function Vector(x, y, z) return {vector = true, x = x, y = y, z = z} end
 function AddCSLuaFile() end
 loadGLua(root .. "gamemode/core/libs/sh_currency.lua")
-dofile("gamemodes/project_sdk/schema/sh_money.lua")
+dofile("gamemodes/project_sdk/schema/libs/sh_wagtail_money.lua")
 local money = ix.currency
 assert(money.ParseAmount(" 12,5 ") == 12.5 and money.ParseAmount("0.01") == 0.01)
 assert(money.ParseAmount("001.09") == 1.09)
@@ -86,7 +86,8 @@ f:close()
 local start = assert(raw:find('do\n\thook.Add("InitializedConfig", "ixMoneyCommands"', 1, true))
 local stop = assert(raw:find('ix.command.Add("PlyWhitelist"', start, true))
 assert(load(raw:sub(start, stop - 1):gsub("!=", "~="):gsub("!", "not "), "money commands"))()
-local drop = drops.Dropdollars
+local drop = drops["Dropрубли"]
+assert(drop and drop.alias[1] == "DropMoney")
 assert(drop.arguments == ix.type.string)
 drop.OnRun(drop, player, "0,07")
 assert(worldDrop.stored == 7 and worldDrop:GetAmount() == 0.07 and target:GetMoney() == 9.95)

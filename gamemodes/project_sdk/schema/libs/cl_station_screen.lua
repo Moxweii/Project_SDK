@@ -1,11 +1,11 @@
 ix.wagtailStation = ix.wagtailStation or {}
 local station = ix.wagtailStation
+local inventory = ix.wagtailInventoryTheme
+local steel = inventory.colors
 local c = {
-	base = Color(8, 24, 32, 247), raised = Color(15, 44, 52), well = Color(12, 32, 40),
-	edge = Color(46, 113, 117), glass = Color(80, 161, 161, 18),
-	accent = Color(101, 227, 216), text = Color(221, 246, 244), muted = Color(153, 191, 194),
-	news = Color(241, 194, 92), plan = Color(22, 38, 40), scan = Color(0, 4, 8, 37),
-	locked = Color(243, 163, 128)
+	base = inventory.matte, raised = steel.tile, well = steel.nav, hover = steel.navSelected,
+	edge = steel.slotEdge, accent = steel.green, text = steel.light, muted = steel.muted,
+	news = steel.copper, locked = Color(218, 121, 104)
 }
 local font = {hero = "WagtailScreenHero", title = "WagtailScreenTitle", body = "WagtailScreenBody", small = "WagtailScreenSmall"}
 station.color, station.font = c, font
@@ -15,7 +15,6 @@ surface.CreateFont(font.title, {font = "Roboto", size = 20, weight = 700, extend
 surface.CreateFont(font.body, {font = "Roboto", size = 16, weight = 600, extended = true})
 surface.CreateFont(font.small, {font = mono, size = 14, weight = 500, extended = true})
 
-local glow = Material("vgui/gradient-u")
 local serial, clock, nextClock
 local function rect(x, y, w, h, color)
 	surface.SetDrawColor(color)
@@ -38,11 +37,11 @@ function station.Fit(value, width, face)
 end
 
 function station.Button(box, label, hover)
-	rect(box.x, box.y, box.w, box.h, hover and c.accent or c.raised)
-	surface.SetDrawColor(hover and c.text or c.edge)
+	rect(box.x, box.y, box.w, box.h, hover and c.hover or c.raised)
+	surface.SetDrawColor(hover and c.accent or c.edge)
 	surface.DrawOutlinedRect(box.x, box.y, box.w, box.h)
-	rect(box.x, box.y, 3, box.h, c.accent)
-	station.Text(label, box.x + box.w / 2, box.y + box.h / 2, hover and c.base or c.text, font.body, TEXT_ALIGN_CENTER)
+	rect(box.x + 2, box.y + 2, hover and 19 or 11, 2, c.accent)
+	station.Text(label, box.x + box.w / 2, box.y + box.h / 2, c.text, font.body, TEXT_ALIGN_CENTER)
 end
 
 local function timeCode(now)
@@ -54,20 +53,9 @@ local function timeCode(now)
 	return clock, serial
 end
 
-function station.Glass(w, h, now)
-	rect(0, 0, w, h, c.base)
-	surface.SetDrawColor(c.glass)
-	surface.SetMaterial(glow)
-	surface.DrawTexturedRect(1, 1, w - 2, math.floor(h * 0.65))
-	surface.SetDrawColor(c.edge)
-	surface.DrawOutlinedRect(0, 0, w, h)
-	surface.DrawOutlinedRect(4, 4, w - 8, h - 8)
+function station.SurfaceFrame(w, h)
+	inventory.Surface(w, h, true)
 	rect(4, 4, math.floor(w * 0.14), 2, c.accent)
-	rect(w - math.floor(w * 0.14) - 4, h - 6, math.floor(w * 0.14), 2, c.accent)
-	if ix.option.Get("scavhudEffects", true) then
-		for y = 7, h - 8, 4 do rect(5, y, w - 10, 1, c.scan) end
-		rect(5, 6 + now * 19 % (h - 12), w - 10, 2, c.glass)
-	end
 end
 
 local function mark(x, y)
@@ -93,7 +81,9 @@ function station.Ticker(x, y, w, h, now)
 		glyph = math.max(1, measured)
 		table.Empty(tickerCache)
 	end
-	rect(x, y, w, h, c.news)
+	rect(x, y, w, h, c.well)
+	rect(x, y, w, 1, c.edge)
+	rect(x, y, 3, h, c.news)
 	local inset = 9
 	local distance = (now - newsAt) * 55 % (newsLength * glyph)
 	local offset = math.floor(distance / glyph)
@@ -111,12 +101,12 @@ function station.Ticker(x, y, w, h, now)
 		cached = {start = start, count = count, text = visible}
 		tickerCache[w] = cached
 	end
-	station.Text(cached.text, x + inset + left, y + h / 2, c.plan, font.small)
+	station.Text(cached.text, x + inset + left, y + h / 2, c.news, font.small)
 end
 
 local headerTitles = {{}, {}}
 function station.Header(title, now, hasExit)
-	station.Glass(station.width, station.height, now)
+	station.SurfaceFrame(station.width, station.height)
 	local _, code = timeCode(now)
 	local mode = ix.wagtailServiceUI and ix.wagtailServiceUI.CityMode()
 	local right = station.width - (hasExit and 78 or 22)
@@ -151,6 +141,8 @@ function station.Idle(name, x, y, now, member)
 end
 
 function station.Draw(entity, reach, paint)
+	local city = ix.wagtailCity
+	if city and city.IsScreenCovered and city.IsScreenCovered(entity) then return end
 	local client = LocalPlayer()
 	if not IsValid(client) then return end
 	local now = RealTime()
@@ -164,8 +156,7 @@ function station.Draw(entity, reach, paint)
 	local x, y = station.Aim(client, entity, reach)
 	cam.Start3D2D(pos, angles, station.scale)
 	local alpha = surface.GetAlphaMultiplier and surface.GetAlphaMultiplier() or 1
-	local flicker = ix.option.Get("scavhudEffects", true) and (0.983 + math.sin(now * 12) * 0.017) or 1
-	surface.SetAlphaMultiplier(alpha * light * flicker)
+	surface.SetAlphaMultiplier(alpha * light)
 	paint(entity, x, y, now)
 	surface.SetAlphaMultiplier(alpha)
 	cam.End3D2D()

@@ -1,10 +1,12 @@
 -- Helix загружает библиотеки схемы перед клиентскими файлами плагинов.
+local inventory = ix.wagtailInventoryTheme
+local steel = inventory.colors
 local ui = {
 	color = {
-		base = Color(14, 19, 21), panel = Color(20, 27, 29), raised = Color(25, 34, 36),
-		field = Color(12, 17, 18), line = Color(53, 69, 70), accent = Color(176, 204, 194),
-		selected = Color(41, 58, 56), hover = Color(34, 47, 49), text = Color(230, 237, 233),
-		muted = Color(160, 177, 174), off = Color(124, 144, 143), notice = Color(225, 190, 133),
+		base = inventory.matte, panel = steel.nav, raised = steel.tile,
+		field = Color(18, 22, 24), line = steel.slotEdge, accent = steel.green,
+		selected = steel.navSelected, hover = steel.navHover, text = steel.light,
+		muted = steel.muted, off = steel.steel, notice = steel.copper,
 		paper = Color(255, 255, 255, 50)
 	},
 	font = {title = "WagtailServiceTitle", body = "WagtailServiceBody", strong = "WagtailServiceStrong",

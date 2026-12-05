@@ -2,8 +2,8 @@ local med = PLUGIN.medical
 
 med.terminal = {
 	request = "scavTerminalRequest", update = "scavTerminalUpdate",
-	journal = "scavTerminalJournalV2", hit = "scavTerminalHit",
-	journalLimit = 32, scanTime = 6, consentTime = 18, reportTime = 50,
+	journal = "scavTerminalJournalV3", hit = "scavTerminalHit",
+	journalLimit = 32, civicJournalLimit = 24, scanTime = 6, consentTime = 18, reportTime = 50,
 	devices = {tonometer = 1, pda = 2},
 	events = {"penetrating", "blunt", "fall", "blast", "burn", "radiation", "treatment", "tourniquet",
 		"scan", "chipDamage", "chipOut", "chipIn", "illness", "vomit", "arrest", "resuscitated", "chipShutdown", "chipBurn"},
@@ -13,6 +13,11 @@ med.terminal = {
 }
 med.terminal.eventIDs = {}
 for i, key in ipairs(med.terminal.events) do med.terminal.eventIDs[key] = i end
+
+function med.terminal.JournalCategory(event)
+	local name = med.terminal.events[event]
+	return name and name:sub(1, 4) == "chip" and "chip" or "medical"
+end
 
 local language = {
 	scavDeviceMark = "ИЗД. 7-М / НИИ ГИГИЕНЫ", scavDeviceModel = "ПУЛЬС-М",
@@ -33,7 +38,8 @@ local language = {
 	scavModuleImplant = "Установить себе", scavModuleDenied = "Нужны совместимый модуль, хирургический набор и свободное место под чип.",
 	scavTonometer = "ТОНОМЕТР", scavPressureValue = "%d/%d мм рт. ст.", scavPulseOnly = "%d уд/мин",
 	scavTonometerMissing = "НЕ ПОДКЛЮЧЁН", scavDosimeterChannel = "ДОЗИМЕТР ДП-5",
-	scavJournal = "Журнал событий", scavJournalEmpty = "Событий пока нет.",
+	scavJournal = "Журнал событий", scavJournalEmpty = "В этом разделе пока нет записей.",
+	scavJournalAll = "Все записи", scavJournalCity = "Город", scavJournalMedical = "Медицина", scavJournalChip = "Чип",
 	scavLogPenetrating = "Проникающее ранение", scavLogBlunt = "Тупая травма", scavLogFall = "Травма при падении",
 	scavLogBlast = "Взрывная травма", scavLogBurn = "Ожог", scavLogRadiation = "Радиационное воздействие",
 	scavLogTreatment = "Оказана помощь", scavLogTourniquet = "Наложен жгут", scavLogScan = "Сканирование завершено",

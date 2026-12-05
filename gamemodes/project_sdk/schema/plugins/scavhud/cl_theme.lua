@@ -1,4 +1,5 @@
 local med = PLUGIN.medical
+local inventoryTheme = ix.wagtailInventoryTheme
 local Theme = {
 	frame = {cut = 7, inset = 3, innerCut = 5, header = 30, pad = 10, line = 1, bodyCut = 8},
 	effects = {gridSize = 12, gridAlpha = 8, scanStep = 2, scanAlpha = 11, scanFlicker = 4,
@@ -31,18 +32,13 @@ local Theme = {
 med.theme = Theme
 med.colors = {
 	background = Color(13, 16, 14), dim = Color(13, 16, 14), glass = Color(19, 23, 19, 248),
-	line = Color(62, 70, 65), muted = Color(174, 184, 177), light = Color(235, 238, 230),
-	green = Color(157, 177, 139), amber = Color(207, 165, 111), blue = Color(148, 173, 183),
+	line = Color(62, 70, 65), amber = Color(207, 165, 111), blue = Color(148, 173, 183),
 	critical = Color(218, 121, 104), radiation = Color(190, 185, 122), track = Color(41, 47, 39),
 	damage = Color(52, 31, 29), bruised = Color(51, 42, 32), world = Color(15, 19, 20, 198),
 	row = Color(23, 27, 24), rowAlt = Color(29, 34, 30), inset = Color(29, 34, 29),
 	bezel = Color(20, 23, 20, 250), edge = Color(79, 84, 72),
 	paper = Color(221, 207, 188), ash = Color(183, 166, 152), soot = Color(26, 23, 22, 234),
 	seam = Color(111, 92, 82), dried = Color(210, 134, 117), shadow = Color(12, 10, 9, 225),
-	tray = Color(26, 32, 34, 253), tile = Color(32, 39, 42), tileAlt = Color(37, 45, 47),
-	nav = Color(22, 27, 29, 250), navHover = Color(39, 48, 51), navSelected = Color(56, 64, 60),
-	steel = Color(125, 146, 154), copper = Color(202, 166, 112), slotEdge = Color(65, 77, 80),
-	darkWash = Color(3, 5, 6), lightWash = Color(150, 178, 191, 23),
 	grid = Color(157, 177, 139, 8), blackout = Color(0, 0, 0, 247), faint = Color(0, 0, 0, 105),
 	human = Color(157, 177, 139), tailed = Color(158, 194, 198),
 	case = Color(39, 43, 39), caseshadow = Color(16, 20, 17), caseWear = Color(99, 99, 82),
@@ -53,6 +49,7 @@ med.colors = {
 	previewTop = Color(219, 224, 214), previewSide = Color(108, 132, 145)
 }
 local colors = med.colors
+for name, color in pairs(inventoryTheme.colors) do colors[name] = color end
 Theme.colors = colors
 colors.bg, colors.main, colors.warn, colors.crit = colors.background, colors.green, colors.amber, colors.critical
 colors.rad, colors.info, colors.off = colors.radiation, colors.blue, colors.muted
@@ -204,14 +201,7 @@ function med.Header(label, x, y, w, h, font)
 	draw.SimpleText(label, font or med.font.uiBold, x + 11, y + h / 2, colors.light, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 end
 
-function med.InventorySurface(w, h)
-	surface.SetDrawColor(colors.tray)
-	surface.DrawRect(0, 0, w, h)
-	surface.SetDrawColor(colors.lightWash)
-	gradient(gradientUp, 1, 1, w - 2, math.min(h - 2, 112))
-	surface.SetDrawColor(colors.slotEdge)
-	surface.DrawOutlinedRect(0, 0, w, h)
-end
+med.InventorySurface = inventoryTheme.Surface
 
 function med.InventoryIconSurface(w, h, tone, hovered)
 	surface.SetDrawColor(hovered and colors.navHover or colors.tile)

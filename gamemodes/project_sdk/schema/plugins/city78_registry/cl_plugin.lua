@@ -158,7 +158,7 @@ local function paintTerminal(entity, x, y, now)
 	station.Header(conf.name .. "  /  " .. conf.caption, now, true)
 	station.Button(exit, "×", station.Inside(x, y, exit))
 	if data.status == state.records then
-		drawLog(data, data.conf.color or c.accent, x, y)
+		drawLog(data, c.accent, x, y)
 	else
 		drawAccess(data)
 	end
