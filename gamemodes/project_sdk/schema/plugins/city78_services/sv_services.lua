@@ -23,12 +23,19 @@ local function integer(text, cap)
 	if n and n >= 1 and n <= (cap or 10000000) and n == math.floor(n) then return n end
 end
 
+local function moneyAmount(input, cap)
+	if input == nil then return end
+	local amount = (ix.currency.ParseAmount or tonumber)(input)
+	if amount and amount >= 0.01 and amount <= cap then return amount end
+end
+
 local function activeCharacter(id)
 	for _, player in player.Iterator() do
 		local char = player:GetCharacter()
 		if char and char:GetID() == id then return char, player end
 	end
 end
+city.ActiveCharacter = activeCharacter
 
 local function findByID(rows, id)
 	for index, row in ipairs(rows) do if row.id == id then return row, index end end
@@ -37,10 +44,44 @@ end
 local function paid(char, price)
 	if not char:HasMoney(price) then return false end
 	char:TakeMoney(price)
-	city.state.budget = city.state.budget + price
-	city.Changed()
+	city.Budget(price)
 	return true
 end
+
+city.Action("paperLetter", "Написать бумажное письмо", "Текст письма · бумага стоит 0,60 ₽", function(_, char, value)
+	if #value < 4 then return "Введите текст письма." end
+	local cost = 0.60
+	if not char:HasMoney(cost) then return "Бумага стоит " .. ix.currency.Get(cost) .. "." end
+	if not city.Give(char, "wagtail_letter", {letter = "От " .. char:GetName() .. ". " .. value}) then
+		return "Освободите место в инвентаре."
+	end
+	paid(char, cost)
+	return "Письмо у вас в инвентаре. Его можно передать вручную."
+end)
+
+local vouchers = {
+	bath = {item = "wagtail_bath_voucher", price = 1.80},
+	meal = {item = "wagtail_meal_voucher", price = 23.50}
+}
+city.Action("buyVoucher", "Купить бумажный талон", "bath — баня 1,80 ₽ / meal — обед 23,50 ₽", function(_, char, value)
+	local voucher = vouchers[value]
+	if not voucher then return "Выберите bath или meal." end
+	if not char:HasMoney(voucher.price) then return "Стоимость талона · " .. ix.currency.Get(voucher.price) .. "." end
+	if not city.Give(char, voucher.item) then return "Освободите место в инвентаре." end
+	paid(char, voucher.price)
+	return "Получен передаваемый талон."
+end)
+
+city.Action("voucherMeal", "Получить обед по талону", nil, function(_, char)
+	local tickets = city.FindMaterials(char, {wagtail_meal_voucher = 1})
+	if not tickets then return "Нужен бумажный талон на обед." end
+	if city.state.stock.food < 1 then return "Склад пуст. Талон остался у вас." end
+	if not city.Give(char, "scav_ration_city") then return "Освободите место в инвентаре." end
+	city.UseMaterials(tickets)
+	city.state.stock.food = city.state.stock.food - 1
+	city.Changed()
+	return "Обед выдан. Талон погашен."
+end)
 
 local function cycle(person, key, period)
 	if person[key .. "Period"] ~= period then person[key .. "Period"], person[key] = period, 0 end
@@ -81,7 +122,7 @@ function city.Order(char, goods)
 		local group = city.catalogue[id].group
 		counts[group] = (counts[group] or 0) + quantity
 		if counts[group] > state.stock[group] then return false, "На складе недостаточно товара." end
-		total, cost = total + quantity, cost + price * quantity
+		total, cost = total + quantity, city.RoundMoney(cost + price * quantity)
 		entries[#entries + 1] = {id = id, left = quantity}
 	end
 	local max = cfg.dailyOrders + (cfg.roles[city.Job(char)] and 2 or 0)
@@ -140,7 +181,8 @@ city.Action("ration", "Получить рабочий паёк", nil, function(
 	if person.shiftWeek ~= week or (person.weekShifts or 0) < 3 then return "Сначала завершите три смены этой недели." end
 	if city.state.stock.food < 1 or city.state.budget < 8 then return "Бесплатная выдача приостановлена из-за нехватки запаса." end
 	if not city.Give(char, "scav_ration_worker") then return "Освободите место в инвентаре." end
-	city.state.budget, city.state.stock.food = city.state.budget - 8, city.state.stock.food - 1
+	city.Budget(-8)
+	city.state.stock.food = city.state.stock.food - 1
 	person.rationWeek = week
 	local ledger = city.Ledger(char)
 	ledger.rations = (ledger.rations or 0) + 1
@@ -158,7 +200,8 @@ city.Action("fuel", "Получить уголь по норме", nil, function
 	local state = city.state
 	if state.stock.fuel < 1 or state.budget < 9 then return "Выдача приостановлена. Проверьте поставки." end
 	if not city.Give(char, "wagtail_coal") then return "Освободите место в инвентаре." end
-	state.stock.fuel, state.budget = state.stock.fuel - 1, state.budget - 9
+	state.stock.fuel = state.stock.fuel - 1
+	city.Budget(-9)
 	person.coal = count + 1
 	city.PersonLog(char, "Выдан мешок угля из недельной нормы")
 	city.Changed()
@@ -186,11 +229,12 @@ city.Action("utill", "Сдать утильсырьё", "Код предмета
 	local goods = city.FindMaterials(char, {[id] = 1})
 	if not goods then return "Предмета нет в инвентаре." end
 	if state.budget < rates[id] then return "Пункт приёма временно без наличных." end
+	if char:GiveMoney(rates[id]) == false then return "Кошелёк не вмещает выплату." end
 	city.UseMaterials(goods)
-	person.salvage, state.budget = used + 1, state.budget - rates[id]
+	person.salvage = used + 1
+	city.Budget(-rates[id])
 	local area = state.district[session.district]
 	area.trash = math.max(0, area.trash - 1)
-	char:GiveMoney(rates[id])
 	city.SavePerson(char, person)
 	city.Changed()
 	return "Утиль принят, выплачено " .. ix.currency.Get(rates[id]) .. "."
@@ -221,18 +265,18 @@ city.Action("shift", "Табель · начать или продолжить �
 		city.SavePerson(char, data)
 		return "Принята отметка " .. shift.stage .. " из " .. cfg.shiftSteps .. "."
 	end
-	local gross = math.Round((cfg.rates[shift.department] or 40) * (1 + 0.05 * city.Level(char)) * (data.fatigue > 80 and 0.8 or 1))
-	local tax = math.Round(gross * (cfg.incomeTax + (city.Race(char) == "tailed" and cfg.bioTax or 0)) / 100)
+	local gross = city.RoundMoney((cfg.rates[shift.department] or 40) * (1 + 0.05 * city.Level(char)) * (data.fatigue > 80 and 0.8 or 1))
+	local tax = city.RoundMoney(gross * (cfg.incomeTax + (city.Race(char) == "tailed" and cfg.bioTax or 0)) / 100)
 	local week = math.floor(city.Now() / cfg.week)
 	if (data.finishWeek or week) < week then
-		data.availableWages = (data.availableWages or 0) + data.pendingWages
+		data.availableWages = city.RoundMoney((data.availableWages or 0) + data.pendingWages)
 		data.pendingWages = 0
 	end
-	data.pendingWages = (data.pendingWages or 0) + gross - tax
+	data.pendingWages = city.RoundMoney((data.pendingWages or 0) + gross - tax)
 	if data.shiftWeek ~= week then data.shiftWeek, data.weekShifts = week, 0 end
 	data.weekShifts = (data.weekShifts or 0) + 1
 	data.finishWeek, data.shift = week, nil
-	city.state.budget = city.state.budget + tax
+	city.Budget(tax)
 	city.state.weekStats[shift.department] = (city.state.weekStats[shift.department] or 0) + 1
 	local ledger = city.Ledger(char)
 	ledger.shifts = (ledger.shifts or 0) + 1
@@ -246,52 +290,52 @@ city.Action("wage", "Получить начисления", nil, function(_, ch
 	local data = city.Person(char)
 	if not city.Chip(char) then return "Нужен активный чип." end
 	if (data.finishWeek or 0) < math.floor(city.Now() / cfg.week) and data.pendingWages > 0 then
-		data.availableWages = (data.availableWages or 0) + data.pendingWages
+		data.availableWages = city.RoundMoney((data.availableWages or 0) + data.pendingWages)
 		data.pendingWages = 0
 	end
 	local accrued = data.availableWages or 0
 	if accrued <= 0 then return "Доступных начислений пока нет." end
-	local debt = math.min(data.debt or 0, math.floor(accrued * 0.3))
-	local netPay = accrued - debt
+	local debt = math.min(data.debt or 0, city.RoundMoney(accrued * 0.3))
+	local netPay = city.RoundMoney(accrued - debt)
 	if city.state.budget < netPay then return "В бюджете недостаточно денег для выплаты." end
-	data.bank, data.debt, data.availableWages = (data.bank or 0) + netPay, (data.debt or 0) - debt, 0
-	city.state.budget = city.state.budget - netPay
+	data.bank, data.debt, data.availableWages = city.RoundMoney((data.bank or 0) + netPay), city.RoundMoney((data.debt or 0) - debt), 0
+	city.Budget(-netPay)
 	city.PersonLog(char, "Оплата смен · зачислено " .. netPay .. ", погашено долга " .. debt)
 	city.Changed()
 	return "На счёт зачислено " .. ix.currency.Get(netPay) .. "."
 end)
 
-city.Action("bank", "Внести наличные", "Целая сумма, ₽", function(_, char, input)
-	local value = integer(input, 1000)
-	if not value or not char:HasMoney(value) then return "Укажите доступную сумму от 1 до 1000 ₽." end
+city.Action("bank", "Внести наличные", "Сумма в ₽, например 12,50", function(_, char, input)
+	local value = moneyAmount(input, 1000)
+	if not value or not char:HasMoney(value) then return "Укажите доступную сумму от 0,01 до 1000 ₽." end
 	if not city.Chip(char) then return "Безнал требует активного чипа." end
 	local data = city.Person(char)
 	char:TakeMoney(value)
-	data.bank = (data.bank or 0) + value
+	data.bank = city.RoundMoney((data.bank or 0) + value)
 	city.PersonLog(char, "Внесено " .. ix.currency.Get(value))
 	return "Средства зачислены."
 end)
 
-city.Action("withdraw", "Снять наличные", "Целая сумма, ₽", function(_, char, input)
-	local value, data = integer(input, 1000), city.Person(char)
-	if not value or value > (data.bank or 0) then return "Укажите доступную сумму от 1 до 1000 ₽." end
+city.Action("withdraw", "Снять наличные", "Сумма в ₽, например 12,50", function(_, char, input)
+	local value, data = moneyAmount(input, 1000), city.Person(char)
+	if not value or value > (data.bank or 0) then return "Укажите доступную сумму от 0,01 до 1000 ₽." end
 	if not city.Chip(char) then return "Безнал требует активного чипа." end
-	data.bank = data.bank - value
-	char:GiveMoney(value)
+	if char:GiveMoney(value) == false then return "Кошелёк не вмещает эту сумму." end
+	data.bank = city.RoundMoney(data.bank - value)
 	city.PersonLog(char, "Снято " .. ix.currency.Get(value))
 	return "Средства выданы."
 end)
 
 city.Action("sendMoney", "Перевод по чипу", "ID персонажа и сумма через пробел", function(_, char, input)
-	local id, raw = input:match("^(%d+)%s+(%d+)$")
+	local id, raw = input:match("^(%d+)%s+([%d.,]+)$")
 	local to, receiver = activeCharacter(integer(id))
-	local amount = integer(raw, cfg.accountLimit)
+	local amount = moneyAmount(raw, cfg.accountLimit)
 	if not to or to == char or not amount then return "Укажите ID другого активного персонажа и сумму." end
 	if not city.Chip(char) or not city.Chip(to) then return "Оба чипа должны быть активны." end
 	local from, dest = city.Person(char), city.Person(to)
 	local used = cycle(from, "transfers", city.Day())
-	if amount > (from.bank or 0) or used + amount > cfg.accountLimit then return "Недостаточно средств или исчерпан дневной лимит." end
-	from.bank, dest.bank, from.transfers = from.bank - amount, (dest.bank or 0) + amount, used + amount
+	if amount > (from.bank or 0) or city.RoundMoney(used + amount) > cfg.accountLimit then return "Недостаточно средств или исчерпан дневной лимит." end
+	from.bank, dest.bank, from.transfers = city.RoundMoney(from.bank - amount), city.RoundMoney((dest.bank or 0) + amount), city.RoundMoney(used + amount)
 	city.PersonLog(char, "Перевод №" .. id .. " · " .. ix.currency.Get(amount))
 	city.PersonLog(to, "Получен перевод от №" .. char:GetID() .. " · " .. ix.currency.Get(amount))
 	receiver:Notify("Вам переведено " .. ix.currency.Get(amount) .. ".")
@@ -301,17 +345,17 @@ end)
 local function fine(char, amount, reason)
 	local data = city.Person(char)
 	local taken = math.min(data.bank or 0, amount)
-	data.bank, data.debt = (data.bank or 0) - taken, (data.debt or 0) + amount - taken
-	city.state.budget = city.state.budget + taken
+	data.bank, data.debt = city.RoundMoney((data.bank or 0) - taken), city.RoundMoney((data.debt or 0) + amount - taken)
+	city.Budget(taken)
 	city.PersonLog(char, "Взыскание · " .. reason .. " · " .. ix.currency.Get(amount))
 	city.Changed()
 end
 city.Fine = fine
 
 city.Action("fine", "Выписать взыскание", "ID, сумма и основание через пробел", function(_, char, input, session)
-	local id, raw, reason = input:match("^(%d+)%s+(%d+)%s+(.+)$")
+	local id, raw, reason = input:match("^(%d+)%s+([%d.,]+)%s+(.+)$")
 	local target, client = activeCharacter(integer(id))
-	local amount = integer(raw, 150)
+	local amount = moneyAmount(raw, 150)
 	if not target or target == char or not amount or #reason < 5 then return "Укажите другого активного персонажа, сумму до 150 ₽ и основание." end
 	fine(target, amount, reason)
 	city.Points(target, 0, 1, reason)
@@ -414,7 +458,7 @@ city.Action("dossier", "Сводка личного дела", nil, function(_, 
 end)
 city.Action("municipal", "Муниципальный баланс", nil, function()
 	local state = city.state
-	return string.format("Бюджет %d ₽ · свет %d%% · вода %d%% · запасы %d/%d/%d/%d.", state.budget,
+	return string.format("Бюджет %s · свет %d%% · вода %d%% · запасы %d/%d/%d/%d.", ix.currency.Get(state.budget),
 		math.Round(state.infrastructure.power), math.Round(state.infrastructure.water), state.stock.food, state.stock.fuel, state.stock.medicine, state.stock.utility)
 end, admin)
 city.Action("event", "Запустить или завершить событие", "Код события или stop", function(_, _, value, session)
@@ -527,7 +571,12 @@ city.Action("wash", "Помыться в бане", nil, function(_, char)
 	if state.infrastructure.water < 15 then return "Баня закрыта из-за водоснабжения." end
 	local data = city.Person(char)
 	if data.hygiene >= 99 then return "Вы уже чисты." end
-	if not paid(char, 2) then return "Вход стоит 2 ₽." end
+	local tickets = city.FindMaterials(char, {wagtail_bath_voucher = 1})
+	if tickets then
+		city.UseMaterials(tickets)
+	elseif not paid(char, 2) then
+		return "Вход стоит 2 ₽ или один талон."
+	end
 	data.hygiene = 100
 	city.PersonLog(char, "Посещение бани")
 	return "Чистота восстановлена."

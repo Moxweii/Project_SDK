@@ -119,8 +119,8 @@ function city.CompleteTask(char, action, district)
 		local transferable = action == "deliver" or action == "publish" or action == "receive" or action == "repairpower" or action == "repairwater"
 		if row.owner == char:GetID() and row.action == action and city.Now() < row.expires and (row.district == district or transferable) then
 			local pay = math.min(state.budget, row.pay)
-			state.budget = state.budget - pay
-			char:GiveMoney(pay)
+			if pay > 0 and char:GiveMoney(pay) == false then return false end
+			city.Budget(-pay)
 			state.order = math.min(100, state.order + 1)
 			state.unrest = math.max(0, state.unrest - 1)
 			state.weekStats[row.department] = (state.weekStats[row.department] or 0) + 1
@@ -292,6 +292,7 @@ end
 
 local function daily(day, now)
 	local state = city.state
+	city.PruneOfficeMail(now)
 	for i = #state.orders, 1, -1 do
 		local order = state.orders[i]
 		if order.expires <= now then
@@ -310,7 +311,7 @@ local function daily(day, now)
 	for id, expires in pairs(state.homes) do if expires + 2 * cfg.week < now then state.homes[id] = nil end end
 	for group, stock in pairs(state.stock) do state.stock[group] = math.max(0, stock - (group == "utility" and 1 or 2)) end
 	local expense = math.min(15, state.budget)
-	state.budget = state.budget - expense
+	city.Budget(-expense)
 	if state.stock.food == 0 then state.unrest = math.min(100, state.unrest + 4) end
 	if state.budget > 800 and state.stock.food > 6 and math.random(3) == 1 then
 		taskRecord("gph", "joint", "cleanup", 6 * 3600, "Дополнительный субботник")
@@ -344,7 +345,7 @@ local function weekly(week)
 	for id, score in pairs(state.weekStats) do
 		if not count or score > count then department, count = id, score end
 	end
-	local headline = string.format("Итоги недели · бюджет %d ₽, порядок %d, недовольство %d%s.", state.budget, state.order, state.unrest,
+	local headline = string.format("Итоги недели · бюджет %s, порядок %d, недовольство %d%s.", ix.currency.Get(state.budget), state.order, state.unrest,
 		department and (", лучшие показатели у " .. department:upper()) or "")
 	city.Post(nil, headline, false)
 	state.gazette = {text = headline, week = week}
@@ -491,7 +492,7 @@ local function simulate(client, char, now, delta, sick)
 		city.Points(char, 0, 2, "Выселение за просрочку")
 	end
 	local week = math.floor(now / cfg.week)
-	if p.debtWeek and p.debtWeek < week and (p.debt or 0) > 0 then p.debt = math.min(1000000, math.ceil(p.debt * 1.10)) end
+	if p.debtWeek and p.debtWeek < week and (p.debt or 0) > 0 then p.debt = math.min(1000000, city.RoundMoney(p.debt * 1.10)) end
 	p.debtWeek = week
 	if game.GetMap() == "rp_nizhnelesograviysk" then
 		curfew(client, char, p, district, now)

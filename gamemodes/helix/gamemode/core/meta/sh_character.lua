@@ -69,12 +69,13 @@ if (SERVER) then
 
 		if (shouldSave != false) then
 			-- Run a query to save the character to the database.
+			local storedMoney, storedData = self.vars.money, self.vars.data
+			if ix.currency.EncodeBalance then storedMoney, storedData = ix.currency.EncodeBalance(storedMoney, storedData) end
 			local query = mysql:Update("ix_characters")
 				-- update all character vars
 				for k, v in pairs(ix.char.vars) do
-					if (v.field and self.vars[k] != nil and !v.bSaveLoadInitialOnly) then
-						local value = self.vars[k]
-
+					local value = k == "money" and storedMoney or k == "data" and storedData or self.vars[k]
+					if (v.field and value != nil and !v.bSaveLoadInitialOnly) then
 						query:Update(v.field, istable(value) and util.TableToJSON(value) or tostring(value))
 					end
 				end

@@ -63,11 +63,12 @@ local medicine = {
 ix = {
 	util = {Include = function(file) if file ~= "cl_panel.lua" then dofile(root .. file) end end},
 	date = {Get = function() return {spanseconds = function() return dateTime end} end, GetFormatted = function() return "01.01.2014" end},
-	currency = {Get = function(amount) return amount .. " ₽" end}, faction = {Get = function() return {uniqueID = "gsr"} end},
+	currency = {}, faction = {Get = function(id) return {uniqueID = ({"gsr", "gs", "vdk", "pack", "resident"})[id]} end},
 	staffRoster = {GetAssignment = function(char) return {}, char.role end},
 	command = {Add = function() end}, plugin = {Get = function() return {medical = medicine} end},
 	item = {list = {}, instances = {}}
 }
+dofile("gamemodes/project_sdk/schema/sh_money.lua")
 function ix.item.Register(id)
 	ix.item.list[id] = {uniqueID = id, functions = {}}
 	return ix.item.list[id]
@@ -115,7 +116,7 @@ local function character(id, race, department)
 	function inv:GetItems() return self.items end
 	function char:GetInventory() return inv end
 	function char:GetID() return id end
-	function char:GetFaction() return 1 end
+	function char:GetFaction() return self.faction or 1 end
 	function char:GetName() return "Житель " .. id end
 	function char:GetProjectSDKSpecies() return race end
 	function char:GetData(key, fallback) return data[key] or fallback end
@@ -457,4 +458,67 @@ realTime = realTime + 181
 local _, expanded, during = city.RadiationAt(fieldPos, wave * 0.25)
 assert(not warning and during and expanded > normal)
 
-print("Городские службы: права, выдача, сохранение, еда, прогноз, вылазки, находки и радиация — OK")
+local connected = true
+local function authorizeOffice() return connected end
+city.OpenOffice(citizen, "gik", sites.board, authorizeOffice)
+local earlier = payloads[citizen]
+assert(earlier.title ~= city.offices.gik.title)
+city.OpenOffice(citizen, "nkt", sites.board, authorizeOffice)
+local nkt = payloads[citizen]
+assert(nkt.title == city.offices.nkt.title and offered(nkt, "officeSend"))
+assert(not offered(nkt, "officePost") and not offered(nkt, "resolve"))
+request(citizen, nkt.id, "officePost", "Несанкционированная запись")
+assert(not city.state.officeDispatch.nkt)
+request(citizen, nkt.id, "officeSend", "3 Дежурный ожидает у перехода")
+local notes = city.state.officeMail["3"]
+assert(notes and #notes == 1 and notes[1].text == "Дежурный ожидает у перехода")
+assert(not table.concat(payloads[citizen].lines, "\n"):find(notes[1].text, 1, true))
+request(citizen, nkt.id, "officeRead", tostring(notes[1].id))
+assert(not notes[1].read)
+city.OpenOffice(clinic, "nkz", sites.board, authorizeOffice)
+local clinicID = payloads[clinic].id
+assert(offered(payloads[clinic], "receive") and offered(payloads[clinic], "officePost"))
+assert(not offered(payloads[clinic], "shift"))
+connected = false
+request(clinic, clinicID, "officeRead", tostring(notes[1].id))
+assert(not notes[1].read, "отключение терминала отбирает доступ и после открытия")
+connected = true
+city.OpenOffice(clinic, "nkz", sites.board, authorizeOffice)
+request(clinic, payloads[clinic].id, "officeRead", tostring(notes[1].id))
+assert(notes[1].read and payloads[clinic].notice:find(notes[1].text, 1, true))
+doctor.faction = 3
+city.OpenOffice(clinic, "vdk", sites.board, authorizeOffice)
+local vdkID = payloads[clinic].id
+assert(offered(payloads[clinic], "officeRoute") and not offered(payloads[clinic], "receive"))
+request(clinic, vdkID, "officeRead", tostring(notes[1].id))
+assert(not payloads[clinic].notice:find(notes[1].text, 1, true), "новая фракция не получает старые письма")
+request(clinic, vdkID, "officeRoute", "forest")
+local mission = city.state.officeOrders.vdk
+assert(mission and mission.site == "forest" and not mission.report)
+request(clinic, visit(clinic, "forest"), "officeSurvey", "")
+currentTime = currentTime + 10
+plugin:Think()
+assert(mission.report == doctor:GetName())
+
+city.state.event = nil
+char.chip, tailed.chip = "active", "active"
+local previousBank = city.Person(char).bank
+local targetBank = city.Person(tailed).bank
+city.actions.bank.run(citizen, char, "1,15")
+assert(city.Person(char).bank == city.RoundMoney(previousBank + 1.15))
+city.actions.sendMoney.run(citizen, char, "2 0,14")
+assert(city.Person(tailed).bank == city.RoundMoney(targetBank + 0.14))
+city.actions.withdraw.run(citizen, char, "1,01")
+assert(city.Person(char).bank == previousBank)
+
+local wallet, available = char.money, city.state.stock.food
+city.actions.buyVoucher.run(citizen, char, "meal")
+assert(inv:HasItem("wagtail_meal_voucher") and char.money == wallet - 23.50)
+inv.full = true
+city.actions.voucherMeal.run(citizen, char)
+assert(inv:HasItem("wagtail_meal_voucher") and city.state.stock.food == available)
+inv.full = false
+city.actions.voucherMeal.run(citizen, char)
+assert(not inv:HasItem("wagtail_meal_voucher") and city.state.stock.food == available - 1)
+
+print("Городские службы: вылазки, радиация, допуск терминалов, частные письма, талон и расчёты в копейках — OK")

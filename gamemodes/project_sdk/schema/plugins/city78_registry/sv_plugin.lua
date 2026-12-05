@@ -9,6 +9,7 @@ local private = {city78Registry = true, city78RegistryGrade = true, city78Regist
 
 util.AddNetworkString(registry.state)
 util.AddNetworkString(registry.input)
+util.AddNetworkString(registry.service)
 
 ix.log.AddType("wagtailRegistryAccess", function(client, name, entityID, charID, detail)
 	return string.format("%s / %s #%d / персонаж #%d / %s.", client:Name(), name, entityID, charID, detail)
@@ -174,6 +175,24 @@ end
 net.Receive(registry.input, function(length, client)
 	local session = sessions[client]
 	if length == 32 and session and net.ReadUInt(32) == session.id then endSession(client) end
+end)
+
+net.Receive(registry.service, function(length, client)
+	local session = sessions[client]
+	if length ~= 32 or not session or not session.authorized or CurTime() >= session.expires
+		or net.ReadUInt(32) ~= session.id or not valid(client, session) or not member(session.character, session.conf)
+		or hook.Run("WagtailRegistryCanUse", client, session.entity) == false then return end
+
+	local city = ix.wagtailCity
+	if not city or not city.OpenOffice then return end
+	local entity, expected = session.entity, session.department
+	local function access(viewer, character)
+		return operator(viewer) == character and registry.Department(entity) == expected
+			and nearby(viewer, entity) and member(character, session.conf)
+			and hook.Run("WagtailRegistryCanUse", viewer, entity) ~= false
+	end
+	endSession(client)
+	city.OpenOffice(client, session.conf.id, entity, access)
 end)
 
 function PLUGIN:Think()

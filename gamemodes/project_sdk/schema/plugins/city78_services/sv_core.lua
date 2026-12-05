@@ -18,6 +18,15 @@ function city.Now()
 	return math.floor(ix.date.Get():spanseconds())
 end
 
+function city.RoundMoney(amount)
+	return ix.currency.RoundAmount and ix.currency.RoundAmount(amount) or math.Round(amount * 100) / 100
+end
+
+function city.Budget(delta)
+	city.state.budget = city.RoundMoney(city.state.budget + delta)
+	city.Changed()
+end
+
 function city.Day(now) return math.floor((now or city.Now()) / cfg.day) end
 function city.Hour(now) return math.floor((now or city.Now()) / 3600) % 24 end
 
@@ -26,7 +35,7 @@ function city.NewState()
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
-		expeditions = {rumors = {}, finds = {}}}
+		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -140,7 +149,7 @@ function city.Price(id, character)
 	local data = catalogue[id]
 	if not data then return end
 	local surcharge = character and cfg.roles[city.Job(character)] ~= data.group and 1.10 or 1
-	return math.max(1, math.Round(data.price * city.MarketFactor(data.group) * surcharge))
+	return math.max(0.01, city.RoundMoney(data.price * city.MarketFactor(data.group) * surcharge))
 end
 
 function city.District(pos)
@@ -213,6 +222,12 @@ function city.Action(id, title, prompt, func, check)
 	city.actions[id] = {title = title, prompt = prompt, run = func, check = check}
 end
 
+local summaryActions = {"dossier", "read", "municipal"}
+local function actionList(session)
+	if session.office then return session.office.actions end
+	return session.station and cfg.stations[session.station].actions or summaryActions
+end
+
 local function description(client, session, notice)
 	local char, state = session.character, city.state
 	local person, ledger = city.Person(char), city.Ledger(char)
@@ -220,15 +235,22 @@ local function description(client, session, notice)
 	local area = session.district
 	local district = state.district[area]
 	local actions, lines = {}, {}
-	local ids = station and cfg.stations[station].actions or {"dossier", "read", "municipal"}
+	local ids = actionList(session)
 	for _, id in ipairs(ids) do
 		local def = city.actions[id]
-		if def and allowed(client, char, station, def) then actions[#actions + 1] = {id, def.title, def.prompt} end
+		if def and allowed(client, char, station, def) and (not session.office or city.OfficeCanAct(char, session.office, id)) then
+			local label = session.office and session.office.labels[id] or def.title
+			actions[#actions + 1] = {id, label, def.prompt}
+		end
 	end
-	if city.ExplorationLines then city.ExplorationLines(lines, client, char, station) end
-	if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
+	if session.office then
+		city.OfficeLines(lines, char, session.office, session.district)
+	else
+		if city.ExplorationLines then city.ExplorationLines(lines, client, char, station) end
+		if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
+	end
 	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
-	local title = station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
+	local title = session.office and session.office.title or station and cfg.stations[station].name or "Нижнелесогравийск · сводка"
 	local payload = {
 		id = session.id, title = title, notice = notice, date = ix.date.GetFormatted("%d.%m.%Y %H:%M"),
 		district = cfg.districts[area].name, actions = actions, lines = lines,
@@ -247,12 +269,21 @@ local function description(client, session, notice)
 	net.Send(client)
 end
 
-local function open(client, char, station, entity)
+local function open(client, char, station, entity, office, access)
 	serial = serial % 4294967295 + 1
-	local value = {id = serial, character = char, station = station, entity = entity,
+	local value = {id = serial, character = char, station = station, entity = entity, office = office, access = access,
 		district = city.District(client:GetPos()), expires = CurTime() + cfg.session, nextCall = CurTime() + 0.15}
+	local anchor = office and office.anchor and city.GetStation(office.anchor)
+	if IsValid(anchor) then value.district = city.District(anchor:GetPos()) end
 	sessions[client] = value
 	description(client, value)
+end
+
+function city.OpenOffice(client, id, entity, access)
+	local char, office = city.Actor(client), city.offices[id]
+	if char and office and city.Faction(char) == office.faction and access(client, char) then
+		open(client, char, nil, entity, office, access)
+	end
 end
 
 function city.OpenStation(client, entity)
@@ -372,13 +403,15 @@ net.Receive(city.action, function(length, client)
 	if length < 48 or not session or session.id ~= id or session.character ~= char or CurTime() >= session.expires
 		or CurTime() < session.nextCall then return end
 	if session.station and not near(client, session.entity) then sessions[client] = nil return end
+	if session.access and not session.access(client, char) then sessions[client] = nil return end
 	local name, value = net.ReadString(), net.ReadString()
 	if #name > 30 or #value > cfg.maxInput or value:find("[%z\1-\31]") then return end
 	local def = city.actions[name]
-	local list = session.station and cfg.stations[session.station].actions or {"dossier", "read", "municipal"}
+	local list = actionList(session)
 	local found = false
 	for _, option in ipairs(list) do if option == name then found = true break end end
-	if not found or not def or not allowed(client, char, session.station, def) then return end
+	if not found or not def or not allowed(client, char, session.station, def)
+		or session.office and not city.OfficeCanAct(char, session.office, name) then return end
 	session.nextCall = CurTime() + 0.45
 	session.expires = CurTime() + cfg.session
 	local result = def.run(client, char, string.Trim(value), session)

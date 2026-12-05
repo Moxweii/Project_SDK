@@ -130,17 +130,18 @@ local function money(panel, character)
 	local entry = panel:Add("DTextEntry")
 	entry:SetTall(ui.row)
 	entry:Dock(TOP)
-	entry:SetNumeric(true)
+	entry:SetNumeric(not ix.currency.ParseAmount)
 	entry:SetFont(fonts.uiSmall)
 	entry:SetPlaceholderText(L("scavContextAmount"))
 	local hint = label(panel, "")
 	panel:SetTall(panel:GetTall() + ui.row + ui.label)
 	local drop = addRow(panel, "scavContextDrop")
 	local function amount()
-		local value = tonumber(entry:GetValue())
+		local value = (ix.currency.ParseAmount or tonumber)(entry:GetValue())
 		local client = LocalPlayer()
 		if not client:Alive() or client:IsRestricted() then return nil, "scavContextHands" end
-		if not value or value < ix.config.Get("minMoneyDropAmount", 1) or value % 1 ~= 0 then return nil, "scavContextAmount" end
+		if not value or value <= 0 or value < ix.config.Get("minMoneyDropAmount", 1)
+			or ix.currency.cashLimit and value > ix.currency.cashLimit then return nil, "scavContextAmount" end
 		if value > character:GetMoney() then return nil, "scavContextFunds" end
 		return value
 	end

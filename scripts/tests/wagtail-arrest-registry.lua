@@ -310,6 +310,28 @@ assert(row[14] == 10 and row[17] == 6)
 agent.pos = Vector(300)
 think(2.2)
 assert(lastState(agent) == states.closed)
+local opened = {}
+ix.wagtailCity = {OpenOffice = function(client, id, entity, access)
+	opened[#opened + 1] = {client = client, id = id, entity = entity, access = access}
+end}
+request(registry.service, 32, outsider, latest(outsider)[3])
+assert(#opened == 0)
+local officeID = latest(utility)[3]
+request(registry.service, 32, utility, officeID + 1)
+assert(#opened == 0)
+request(registry.service, 32, utility, officeID)
+request(registry.service, 32, utility, officeID)
+assert(#opened == 1 and opened[1].id == "gph" and opened[1].entity == gph and lastState(utility) == states.closed)
+assert(opened[1].access(utility, utility.character))
+local previousRun = hook.Run
+hook.Run = function(name, ...)
+	if name == "WagtailRegistryCanUse" then return false end
+	return previousRun(name, ...)
+end
+assert(not opened[1].access(utility, utility.character))
+hook.Run = previousRun
+utility.character.faction = 5
+assert(not opened[1].access(utility, utility.character))
 service:SaveData()
 assert(service.data.terminals and service.data.pins == nil)
 print("Wagtail registry: all ten terminals, membership with or without a chip, isolated records, transfer revocation, last-known sector and PIN removal passed.")

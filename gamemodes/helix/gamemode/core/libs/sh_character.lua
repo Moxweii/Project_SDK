@@ -46,10 +46,13 @@ if (SERVER) then
 		local timeStamp = math.floor(os.time())
 
 		data.money = data.money or ix.config.Get("defaultMoney", 0)
+		if ix.currency.RoundAmount then data.money = ix.currency.RoundAmount(data.money) or 0 end
 		data.schema = Schema and Schema.folder or "helix"
 		data.createTime = timeStamp
 		data.lastJoinTime = timeStamp
 
+		local storedMoney, storedData = data.money, data.data
+		if ix.currency.EncodeBalance then storedMoney, storedData = ix.currency.EncodeBalance(storedMoney, storedData) end
 		local query = mysql:Insert("ix_characters")
 			query:Insert("name", data.name or "")
 			query:Insert("description", data.description or "")
@@ -59,8 +62,8 @@ if (SERVER) then
 			query:Insert("last_join_time", data.lastJoinTime)
 			query:Insert("steamid", data.steamID)
 			query:Insert("faction", data.faction or "Unknown")
-			query:Insert("money", data.money)
-			query:Insert("data", util.TableToJSON(data.data or {}))
+			query:Insert("money", storedMoney)
+			query:Insert("data", util.TableToJSON(storedData or {}))
 			query:Callback(function(result, status, lastID)
 				local invQuery = mysql:Insert("ix_inventories")
 					invQuery:Insert("character_id", lastID)
@@ -139,6 +142,7 @@ if (SERVER) then
 						}
 
 						ix.char.RestoreVars(data, v)
+						if ix.currency.DecodeBalance then data.money = ix.currency.DecodeBalance(data.money, data.data) end
 
 						characters[#characters + 1] = charID
 						local character = ix.char.New(data, charID, client)

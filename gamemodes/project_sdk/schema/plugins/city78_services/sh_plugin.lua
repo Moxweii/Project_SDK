@@ -13,6 +13,7 @@ ix.util.Include("sv_core.lua")
 ix.util.Include("sv_services.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
+ix.util.Include("sv_offices.lua")
 ix.util.Include("cl_panel.lua")
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.

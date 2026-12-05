@@ -114,6 +114,8 @@ assert(drawn["СИГНАЛЫ"] and drawn["Вне карты"] and drawn["Пос�
 click(156,80)
 popup:Paint(1280,720)
 assert(drawn["01   ОЛ"] and drawn["26"])
+click(510,80)
+assert(drawn["СЛУЖБА ›"] and sent[#sent][1] == registry.service and sent[#sent][2] == 21)
 pressed=true
 PLUGIN:Think()
 assert(not clicker and registry.IsFocused() and sent[#sent][2]==21)

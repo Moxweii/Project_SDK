@@ -178,9 +178,7 @@ city.Action("archiveRumor", "Сдать материалы вылазки", nil,
 	local budget = city.state.budget
 	local payment = entry.genuine and math.min(budget, config.storyCash) or 0
 	if payment > 0 then
-		city.state.budget = budget - payment
-		char:GiveMoney(payment)
-		city.Changed()
+		if char:GiveMoney(payment) == false then payment = 0 else city.Budget(-payment) end
 	end
 	city.PersonLog(char, "Проверка закрыта · " .. story.title .. " · " .. (entry.genuine and "подтвердилось" or "ложный след"))
 	return entry.genuine and ("Находка выдана. Выплата " .. ix.currency.Get(payment) .. ".") or "Слух опровергнут. Полевые записи выданы."

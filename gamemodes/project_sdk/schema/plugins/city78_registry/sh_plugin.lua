@@ -3,7 +3,7 @@ PLUGIN.author = "Project SDK"
 PLUGIN.description = "Терминалы ведомств с допуском по принадлежности к фракции."
 
 ix.cityRegistry = {
-	entity = "ix_city78_registry", state = "wagtailRegistryStateV4", input = "wagtailRegistryInputV4",
+	entity = "ix_city78_registry", state = "wagtailRegistryStateV4", input = "wagtailRegistryInputV4", service = "wagtailRegistryService",
 	width = 600, height = 362, scale = 0.077, distance = 144, entries = 48,
 	lightRange = 220, fadeIn = 0.45, focusTime = 0.3,
 	states = {closed = 0, records = 1, granted = 2, denied = 3},

@@ -6,16 +6,17 @@ ix.option.SetDefault("language", "russian")
 ix.config.SetDefault("year", 2014)
 ix.config.SetDefault("secondsPerMinute", 5)
 ix.config.SetDefault("allowBusiness", false)
+ix.config.SetDefault("minMoneyDropAmount", 0.01)
 ix.currency.Set("₽", "рубль", "рубли", ix.currency.model)
 
 function Schema:InitializedConfig()
 	ix.config.stored.allowBusiness.hidden = true
+	local drop = ix.config.stored.minMoneyDropAmount.data.data
+	drop.min, drop.decimals = 0.01, 2
+	ix.config.stored.defaultMoney.data.data.decimals = 2
 end
 
-function ix.currency.Get(amount)
-	return tostring(amount) .. " " .. ix.currency.symbol
-end
-
+ix.util.Include("sh_money.lua")
 ix.util.Include("sh_species.lua")
 ix.util.Include("sh_weather.lua")
 ix.util.Include("sh_mainmenu.lua")

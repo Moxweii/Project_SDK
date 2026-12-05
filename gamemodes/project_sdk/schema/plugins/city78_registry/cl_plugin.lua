@@ -187,6 +187,8 @@ local function drawLog(data, accent, mx, my)
 	local rows, conf = data.rows, data.conf
 	if conf.signal then tab(data, "СИГНАЛЫ", "signal", 22, accent) end
 	if conf.ledger then tab(data, "УЧЁТ", "ledger", conf.signal and 138 or 22, accent) end
+	rect(454, 65, 123, 30, inside(mx, my, 454, 65, 123, 30) and rowBg or glass)
+	label("СЛУЖБА ›", 515, 80, accent, smallFont, TEXT_ALIGN_CENTER)
 	local first = (data.page - 1) * rowsPerPage
 	local selected = data.byID[data.selected]
 	for i = 1, rowsPerPage do
@@ -413,6 +415,16 @@ click = function(x, y)
 	local data = session
 	if not data or not inside(x, y, 0, 0, width, height) then return end
 	if inside(x, y, 550, 16, 30, 26) then close(true) return end
+	if data.status == state.records and inside(x, y, 454, 65, 123, 30) then
+		if not data.serviceRequested or RealTime() >= data.serviceRequested then
+			data.serviceRequested = RealTime() + 1
+			sound("key")
+			net.Start(registry.service)
+			net.WriteUInt(data.id, 32)
+			net.SendToServer()
+		end
+		return
+	end
 	if data.status == state.records then handleRecords(data, x, y) end
 end
 

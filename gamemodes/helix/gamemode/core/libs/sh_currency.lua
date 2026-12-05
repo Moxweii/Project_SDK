@@ -40,12 +40,14 @@ end
 -- @angle[opt=angle_zero] angle The angle of the entity being spawned.
 -- @treturn entity The spawned money entity.
 function ix.currency.Spawn(pos, amount, angle)
-	if (!amount or amount < 0) then
+	if ix.currency.RoundAmount then amount = ix.currency.RoundAmount(amount) end
+	if (!amount or amount < 0 or ix.currency.cashLimit and amount > ix.currency.cashLimit) then
 		print("[Helix] Can't create currency entity: Invalid Amount of money")
 		return
 	end
 
 	local money = ents.Create("ix_money")
+	if not IsValid(money) then return end
 	money:Spawn()
 
 	if (IsValid(pos) and pos:IsPlayer()) then
@@ -59,7 +61,7 @@ function ix.currency.Spawn(pos, amount, angle)
 
 	money:SetPos(pos)
 	-- double check for negative.
-	money:SetAmount(math.Round(math.abs(amount)))
+	money:SetAmount(amount)
 	money:SetAngles(angle or angle_zero)
 	money:Activate()
 
@@ -68,9 +70,8 @@ end
 
 function GM:OnPickupMoney(client, moneyEntity)
 	if (IsValid(moneyEntity)) then
-		local amount = moneyEntity:GetAmount()
-
-		client:GetCharacter():GiveMoney(amount)
+		local char = client:GetCharacter()
+		if not char or char:GiveMoney(moneyEntity:GetAmount()) == false then return false end
 	end
 end
 
@@ -87,12 +88,17 @@ do
 
 	function character:GiveMoney(amount, bNoLog)
 		amount = math.abs(amount)
+		local balance = self:GetMoney() + amount
+		if ix.currency.RoundAmount then
+			balance = ix.currency.RoundAmount(balance)
+			if not balance or ix.currency.balanceLimit and balance > ix.currency.balanceLimit then return false end
+		end
 
 		if (!bNoLog) then
 			ix.log.Add(self:GetPlayer(), "money", amount)
 		end
 
-		self:SetMoney(self:GetMoney() + amount)
+		self:SetMoney(balance)
 
 		return true
 	end
@@ -104,7 +110,8 @@ do
 			ix.log.Add(self:GetPlayer(), "money", -amount)
 		end
 
-		self:SetMoney(self:GetMoney() - amount)
+		local balance = self:GetMoney() - amount
+		self:SetMoney(ix.currency.RoundAmount and ix.currency.RoundAmount(balance) or balance)
 
 		return true
 	end

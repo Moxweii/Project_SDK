@@ -8,7 +8,16 @@ ENT.ShowPlayerInteraction = true
 ENT.bNoPersist = true
 
 function ENT:SetupDataTables()
-	self:NetworkVar("Int", 0, "Amount")
+	self:NetworkVar("Int", 0, "StoredAmount")
+end
+
+function ENT:SetAmount(amount)
+	self:SetStoredAmount(ix.currency.ToMinor and ix.currency.ToMinor(amount) or math.Round(amount))
+end
+
+function ENT:GetAmount()
+	local stored = self:GetStoredAmount()
+	return ix.currency.FromMinor and ix.currency.FromMinor(stored) or stored
 end
 
 if (SERVER) then

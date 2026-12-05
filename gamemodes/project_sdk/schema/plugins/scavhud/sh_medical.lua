@@ -14,7 +14,7 @@ local ru = {
 	scavContextThirdPerson = "Третье лицо", scavContextDistance = "Дистанция", scavContextShoulder = "Плечо",
 	scavContextCameraLocked = "Камера отключена сервером", scavContextVehicle = "Камера занята транспортом",
 	scavContextCameraHint = "Смещение плеча влево и вправо", scavContextMoney = "Деньги",
-	scavContextAmount = "Введите сумму в рублях", scavContextFunds = "Недостаточно наличных",
+	scavContextAmount = "Сумма в рублях, например 12,50", scavContextFunds = "Недостаточно наличных",
 	scavContextDrop = "Выбросить деньги", scavContextConfirm = "Выбросить %s?", scavContextCancel = "Отмена",
 	scavContextVoice = "Речь", scavContextVoiceHint = "Громкость местной речи",
 	scavContextVoiceLocked = "Голос отключён сервером", scavContextWhisper = "Шёпот",

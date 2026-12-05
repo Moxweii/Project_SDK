@@ -423,15 +423,20 @@ ix.command.Add("CharUnban", {
 do
 	hook.Add("InitializedConfig", "ixMoneyCommands", function()
 		local MONEY_NAME = string.gsub(ix.util.ExpandCamelCase(ix.currency.plural), "%s", "")
+		local amountType = ix.currency.ParseAmount and ix.type.string or ix.type.number
+		local function amountFrom(input, fallback)
+			if ix.currency.ParseAmount then return ix.currency.ParseAmount(input) end
+			return fallback(input)
+		end
 
 		ix.command.Add("Give" .. MONEY_NAME, {
 			alias = {"GiveMoney"},
 			description = "@cmdGiveMoney",
-			arguments = ix.type.number,
+			arguments = amountType,
 			OnRun = function(self, client, amount)
-				amount = math.floor(amount)
+				amount = amountFrom(amount, math.floor)
 
-				if (amount <= 0) then
+				if (not amount or amount <= 0) then
 					return L("invalidArg", client, 1)
 				end
 
@@ -446,7 +451,7 @@ do
 						return
 					end
 
-					target:GetCharacter():GiveMoney(amount)
+					if target:GetCharacter():GiveMoney(amount) == false then return end
 					client:GetCharacter():TakeMoney(amount)
 
 					target:NotifyLocalized("moneyTaken", ix.currency.Get(amount))
@@ -461,12 +466,13 @@ do
 			superAdminOnly = true,
 			arguments = {
 				ix.type.character,
-				ix.type.number
+				amountType
 			},
 			OnRun = function(self, client, target, amount)
-				amount = math.Round(amount)
+				amount = amountFrom(amount, math.Round)
 
-				if (amount <= 0) then
+				if (not amount or amount < 0 or ix.currency.balanceLimit and amount > ix.currency.balanceLimit
+					or amount == 0 and not ix.currency.ParseAmount) then
 					return "@invalidArg", 2
 				end
 
@@ -478,23 +484,26 @@ do
 		ix.command.Add("Drop" .. MONEY_NAME, {
 			alias = {"DropMoney"},
 			description = "@cmdDropMoney",
-			arguments = ix.type.number,
+			arguments = amountType,
 			OnRun = function(self, client, amount)
-				amount = math.Round(amount)
+				amount = amountFrom(amount, math.Round)
 
 				local minDropAmount = ix.config.Get("minMoneyDropAmount", 1)
 
+				if (not amount or amount <= 0 or ix.currency.cashLimit and amount > ix.currency.cashLimit) then
+					return "@invalidArg", 1
+				end
 				if (amount < minDropAmount) then
-					return "@belowMinMoneyDrop", minDropAmount
+					return "@belowMinMoneyDrop", ix.currency.Get(minDropAmount)
 				end
 
 				if (!client:GetCharacter():HasMoney(amount)) then
 					return "@insufficientMoney"
 				end
 
-				client:GetCharacter():TakeMoney(amount)
-
 				local money = ix.currency.Spawn(client, amount)
+				if not IsValid(money) then return end
+				client:GetCharacter():TakeMoney(amount)
 				money.ixCharID = client:GetCharacter():GetID()
 				money.ixSteamID = client:SteamID()
 			end
