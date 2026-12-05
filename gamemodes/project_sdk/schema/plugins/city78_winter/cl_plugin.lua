@@ -1,73 +1,116 @@
 local winter = ix.wagtailWinter
-local emitter, nextParticles, nextCheck, exposed = nil, 0, 0, false
-local snow = Material("particle/snow")
-local fireGlow = Material("sprites/light_glow02_add")
-local snowPath = not snow:IsError() and "particle/snow" or "sprites/glow04_noz"
-local snowColor, shadow = Color(226, 236, 243), Color(169, 191, 208)
-local up = Vector(0, 0, 16384)
+local visual = winter.visual
+local snow = Material("project_sdk/weather/drift_snow")
+local lightGlow = Material("sprites/light_glow02_add")
+local drifts, matrix = {}, Matrix()
+local white = Color(240, 248, 255)
+local lampGlow, lampCore = Color(245, 163, 83), Color(255, 230, 177)
+local fireGlow, ember = Color(255, 102, 39), Color(255, 202, 110)
+local fireOffset = Vector(0, 0, 25)
 
-local function mode()
-	return Schema:GetLocalForecast()
+local function makeDrift(variant)
+	local triangles, rings = {}, {}
+	local count, bands = 24, 6
+	for band = 0, bands do
+		local radius = band / bands
+		local ring = {}
+		rings[band] = ring
+		for i = 0, count - 1 do
+			local angle = i * math.pi * 2 / count
+			local across, along = math.cos(angle), math.sin(angle)
+			local edge = 1 + 0.11 * math.sin(angle * 3 + variant) + 0.06 * math.cos(angle * 5 - variant)
+			local x = (across * 25 * edge - 5 * (1 - radius)) * radius
+			local y = along * (16 + variant * 2) * radius * edge + 3 * radius * radius * math.sin(angle * 2)
+			local crest = (1 - radius ^ 2) ^ 1.65
+			local ridge = math.sin(x * 0.19 + y * 0.07 + variant) * 1.15 * radius * crest
+			local z = crest * (14 + across * radius * 9 + math.cos(angle * 2) * radius * 3) + ridge - radius * 0.9
+			ring[i] = {pos = Vector(x, y, z), normal = Vector(x * 0.048, y * 0.065, 1):GetNormalized(),
+				u = x / 43, v = y / 43, color = white}
+		end
+	end
+	for band = 1, bands do
+		local inner, outer = rings[band - 1], rings[band]
+		for i = 0, count - 1 do
+			local nextIndex = (i + 1) % count
+			triangles[#triangles + 1] = inner[i]
+			triangles[#triangles + 1] = outer[i]
+			triangles[#triangles + 1] = outer[nextIndex]
+			if band > 1 then
+				triangles[#triangles + 1] = inner[i]
+				triangles[#triangles + 1] = outer[nextIndex]
+				triangles[#triangles + 1] = inner[nextIndex]
+			end
+		end
+	end
+	local mesh = Mesh(snow)
+	mesh:BuildFromTriangles(triangles)
+	return mesh
 end
 
 function winter.DrawSnow(entity)
 	local depth = entity:GetSnowDepth()
 	if depth <= 5 then return end
-	local pos, size = entity:GetPos(), 13 + depth * 0.078
-	render.SetColorMaterial()
-	render.DrawSphere(pos + Vector(-10, -5, -size * 0.58), size, 12, 8, shadow)
-	render.DrawSphere(pos + Vector(7, 4, -size * 0.66), size * 0.95, 12, 8, shadow)
-	render.DrawSphere(pos + Vector(-2, 0, -size * 0.54), size * 0.86, 12, 8, snowColor)
-end
-
-function PLUGIN:Think()
-	local client = LocalPlayer()
-	if not IsValid(client) or not client:GetCharacter() or not ix.option.Get("scavhudEffects", true) then return end
-	local now = RealTime()
-	local pos = client:EyePos()
-	if now >= nextCheck then
-		nextCheck = now + 0.5
-		local trace = util.TraceLine({start = pos, endpos = pos + up, filter = client, mask = MASK_SOLID_BRUSHONLY})
-		exposed = trace.HitSky or not trace.Hit
+	local variant = entity:EntIndex() % 3 + 1
+	local mesh = drifts[variant]
+	if not mesh then
+		mesh = makeDrift(variant)
+		drifts[variant] = mesh
 	end
-	if not exposed or now < nextParticles then return end
-	nextParticles = now + 0.05
-	emitter = emitter or ParticleEmitter(pos, false)
-	if not emitter then return end
-	emitter:SetPos(pos)
-	local spec = mode()
-	for _ = 1, math.ceil(spec[5] * 7) do
-		local origin = pos + Vector(math.Rand(-420, 420), math.Rand(-420, 420), math.Rand(spec[8] and -61 or 35, spec[8] and -12 or 275))
-		local particle = emitter:Add(snowPath, origin)
-		if particle then
-			particle:SetDieTime(math.Rand(0.7, 1.7))
-			particle:SetStartAlpha(125)
-			particle:SetEndAlpha(0)
-			particle:SetStartSize(math.Rand(0.6, 2.2))
-			particle:SetEndSize(0.45)
-			particle:SetColor(229, 239, 248)
-			particle:SetVelocity(Vector(220 * spec[5], math.Rand(-48, 48), spec[8] and -9 or -87))
-			particle:SetAirResistance(7)
-			particle:SetGravity(Vector(115 * spec[5], 0, -80))
-		end
+	local spread = 0.72 + depth * 0.0028
+	matrix:Identity()
+	matrix:SetTranslation(entity:GetPos())
+	matrix:SetAngles(entity:GetAngles())
+	matrix:SetScale(Vector(spread, spread, 0.24 + depth * 0.0092))
+	render.SetMaterial(snow)
+	cam.PushModelMatrix(matrix)
+	mesh:Draw()
+	cam.PopModelMatrix()
+end
+
+local function lightAt(entity, pos, color, strength, size)
+	local dist = EyePos():DistToSqr(pos)
+	if dist > 570 ^ 2 or ix.option.Get("wagtailWeatherDetail", 2) < 2 then return end
+	local light = DynamicLight(entity:EntIndex() + 8192)
+	if not light then return end
+	light.pos = pos
+	light.r, light.g, light.b = color.r, color.g, color.b
+	light.brightness = strength
+	light.size = size
+	light.decay = size * 4
+	light.dietime = CurTime() + 0.18
+end
+
+function winter.DrawLamp(entity)
+	local power = entity:GetLampPower()
+	if power <= 0.01 or lightGlow:IsError() then return end
+	if not entity.wagtailBulb then
+		local low, high = entity:GetModelBounds()
+		entity.wagtailBulb = Vector((low.x + high.x) * 0.5, (low.y + high.y) * 0.5, high.z - 5)
 	end
+	local pos = entity:LocalToWorld(entity.wagtailBulb)
+	local weather = visual.forecast and visual.forecast[5] or 0
+	local flicker = math.sin(CurTime() * 8 + entity:EntIndex()) * weather * 0.07
+	if power < 0.75 then
+		flicker = flicker - (0.5 + 0.5 * math.sin(CurTime() * 23 + entity:EntIndex() * 0.38)) ^ 8 * 0.30
+	end
+	local brightness = math.Clamp((0.55 + visual.night * 0.45) * power + flicker, 0.05, 1)
+	local width = 25 + 67 * brightness
+	lampGlow.a, lampCore.a = 105 * brightness, 232 * brightness
+	render.SetMaterial(lightGlow)
+	render.DrawSprite(pos, width, width * 0.69, lampGlow)
+	render.DrawSprite(pos, 13, 9, lampCore)
+	lightAt(entity, pos - Vector(0, 0, 19), lampGlow, brightness * 1.45, 205)
 end
 
-local function fog(scale)
-	if not exposed or not ix.option.Get("scavhudEffects", true) then return end
-	local spec = mode()
-	render.FogMode(MATERIAL_FOG_LINEAR)
-	render.FogStart(90 * scale)
-	render.FogEnd(spec[6] * scale)
-	render.FogMaxDensity(0.78 * spec[5])
-	render.FogColor(160, 177, 190)
-	return true
-end
-
-function PLUGIN:SetupWorldFog() return fog(1) end
-function PLUGIN:SetupSkyboxFog(scale) return fog(scale) end
-function PLUGIN:OnUnload()
-	if emitter then emitter:Finish() emitter = nil end
+function winter.DrawFire(entity)
+	if not entity:GetHeating() or lightGlow:IsError() then return end
+	local center = entity:GetPos() + fireOffset
+	local pulse = math.sin(RealTime() * 13 + entity:EntIndex()) * 4
+	fireGlow.a, ember.a = 135 + pulse * 8, 205
+	render.SetMaterial(lightGlow)
+	render.DrawSprite(center, 46 + pulse, 55 + pulse, fireGlow)
+	render.DrawSprite(center, 19, 34 + pulse, ember)
+	lightAt(entity, center, fireGlow, 0.83 + pulse * 0.09, 140)
 end
 
 function winter.Tooltip(target, tooltip)
@@ -76,6 +119,9 @@ function winter.Tooltip(target, tooltip)
 	local row = tooltip:AddRow("wagtailWinter")
 	if kind == "snow" then
 		row:SetText(target:GetSnowDepth() > 5 and "[E] Расчистить сугроб лопатой" or "Проход расчищен")
+	elseif kind == "lamp" then
+		local power = target:GetLampPower()
+		row:SetText(power == 0 and "Фонарь обесточен" or power < 0.75 and "Фонарь · низкое напряжение" or "Городской фонарь")
 	elseif target:GetBroken() then
 		row:SetText("[E] Починить инструментами ГПХ")
 	elseif kind == "radiator" then
@@ -86,12 +132,7 @@ function winter.Tooltip(target, tooltip)
 	row:SizeToContents()
 end
 
-local glow, ember, fireOffset = Color(255, 104, 35, 185), Color(255, 186, 66, 200), Vector(0, 0, 25)
-function winter.DrawFire(entity)
-	if not entity:GetHeating() or fireGlow:IsError() then return end
-	local center = entity:GetPos() + fireOffset
-	local pulse = math.sin(RealTime() * 15) * 4
-	render.SetMaterial(fireGlow)
-	render.DrawSprite(center, 46 + pulse, 64 + pulse, glow)
-	render.DrawSprite(center, 22, 38 + pulse, ember)
+function PLUGIN:OnUnload()
+	winter.StopWeather()
+	for _, mesh in pairs(drifts) do mesh:Destroy() end
 end

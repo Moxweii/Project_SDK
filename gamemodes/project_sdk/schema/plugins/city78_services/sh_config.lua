@@ -13,6 +13,7 @@ city.config = {
 	range = 125, session = 45, maxInput = 160, snapshotRows = 30, maxJournal = 80, maxPending = 96,
 	minute = 60, day = 86400, week = 604800, orderDelay = 86400, ticketDelay = 55,
 	serviceQueues = {stations = {"warehouse", "bath", "desk"}, life = 900, call = 65, estimate = 35, exchange = 45},
+	coldWave = {first = 6, interval = 35, warning = 1, duration = 7, unrest = 2, fuelPrice = 1.5},
 	shiftSeconds = 1800, shiftSteps = 3, incomeTax = 12, bioTax = 5, rent = 10,
 	dailyLoyalty = 10, dailyOrders = 3, accountLimit = 100, accountFee = 0,
 	initialBudget = 600, sleeps = {bed = 100, dorm = 70, floor = 40},

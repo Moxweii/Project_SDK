@@ -25,6 +25,8 @@ util = {AddNetworkString = function() end, TraceLine = function(data)
 	return {Hit = false}
 end}
 local forecast
+local frozen = false
+function GetGlobalBool(key, default) if key == "wagtailColdWave" then return frozen end return default end
 function SetGlobalInt(_, value) forecast = value end
 function GetGlobalInt() return forecast or 0 end
 timer = {Create = function() end}
@@ -168,7 +170,26 @@ local fireFuel = give(7, "wagtail_coal")
 winter.Use(fire, stranger)
 assert(badFuel.removed and fireFuel.removed and stove:GetHeating() and fire:GetHeating())
 assert(stove.fuelUntil - now == 420 and fire.fuelUntil - now == 260)
-print("Winter: GPH fuel and repair, heater wear and shutdown, stove, campfire, heat, clearing and regrowth passed.")
+local lamp = entity("lamp", 35)
+function lamp:GetLampPower() return self.power or 0 end
+function lamp:SetLampPower(power) self.power = power end
+winter.Track(lamp)
+ix.wagtailCity = {District = function() return "joint" end,
+	state = {districtPower = {joint = true}, infrastructure = {power = 83}}}
+local fuelAt, boilerWear = boiler.fuelUntil, boiler.winterWear
+frozen, now = true, 620
+winterPlugin:Think()
+assert(boiler.fuelUntil == fuelAt - 3 and math.abs(boiler.winterWear - boilerWear - 9 / 1800) < 0.00001)
+assert(stove.fuelUntil - now == 414 and lamp:GetLampPower() == 0.85)
+ix.wagtailCity.state.event = {id = "blackout"}
+now = 623
+winterPlugin:Think()
+assert(lamp:GetLampPower() == 0)
+ix.wagtailCity.state.event, ix.wagtailCity.state.districtPower.joint = nil, false
+frozen, now = false, 626
+winterPlugin:Think()
+assert(lamp:GetLampPower() == 0)
+print("Winter: heating, snow clearing, cold-wave coal and wear, district lamps and blackout passed.")
 
 PLUGIN = {}
 dofile(root .. "plugins/city78_social/sv_plugin.lua")

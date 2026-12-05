@@ -1,19 +1,30 @@
 -- Состояние из одного расписания используется погодой, меню и температурой тела.
 Schema.wagtailForecastPeriod = 360
 Schema.wagtailWinter = {
-	{"Пурга", -29, "Укройтесь под крышей. Открытые участки быстро заметает.", "snow", 0.84, 1000, 0.66, false, "storm"},
-	{"Буран", -36, "На ветру опасно задерживаться. Держите котельную в работе.", "snow", 1.00, 640, 0.89, false, "storm"},
-	{"Вьюга", -24, "Порывы несут снег поперёк улиц. Проверьте одежду перед выходом.", "snow", 0.67, 1500, 0.50, false, "storm"},
-	{"Низовая метель", -21, "Снег стелется вдоль земли. У входов снова растут сугробы.", "snow", 0.70, 1800, 0.79, true, "storm"},
-	{"Позёмка", -17, "Слабый перенос снега. Самое время расчистить проходы.", "snow", 0.36, 2400, 0.35, true, "frost"}
+	{"Пурга", -29, "Укройтесь под крышей. Открытые участки быстро заметает.", "snow", 0.84, 1000, 0.66, false, "storm", "storm"},
+	{"Буран", -36, "На ветру опасно задерживаться. Держите котельную в работе.", "snow", 1.00, 640, 0.89, false, "storm", "blizzard"},
+	{"Вьюга", -24, "Порывы несут снег поперёк улиц. Проверьте одежду перед выходом.", "snow", 0.67, 1500, 0.50, false, "storm", "squall"},
+	{"Низовая метель", -21, "Снег стелется вдоль земли. У входов снова растут сугробы.", "snow", 0.70, 1800, 0.79, true, "storm", "ground"},
+	{"Позёмка", -17, "Слабый перенос снега. Самое время расчистить проходы.", "snow", 0.36, 2400, 0.35, true, "frost", "drift"}
 }
+
+Schema.wagtailWhiteWall = {"Белая стена", -36, "Ищите укрытие. Видимость резко упала.", "snow", 1, 415, 1, false, "storm", "whiteWall"}
+Schema.wagtailColdWave = {
+	forecast = {"Мёртвый месяц", -35, "Берегите топливо и избегайте открытых участков.", "snow", 0.55, 1880, 0.45, true, "storm", "coldWave"},
+	fuel = 2, boilerWear = 3, frost = 2
+}
+
+function Schema:IsColdWave()
+	return GetGlobalBool and GetGlobalBool("wagtailColdWave", false) or false
+end
 
 function Schema:GetWinterWeatherIndex(timestamp)
 	return math.floor(timestamp / self.wagtailForecastPeriod) % #self.wagtailWinter + 1
 end
 
 function Schema:GetLocalForecast(date)
-	if GetGlobalBool and GetGlobalBool("wagtailWhiteWall", false) then return self.wagtailWinter[2] end
+	if GetGlobalBool and GetGlobalBool("wagtailWhiteWall", false) then return self.wagtailWhiteWall end
+	if self:IsColdWave() then return self.wagtailColdWave.forecast end
 	local index = GetGlobalInt and GetGlobalInt("wagtailWinterForecast", 0) or 0
 	if self.wagtailWinter[index] then return self.wagtailWinter[index] end
 	date = date or ix and ix.date and ix.date.current and ix.date.Get()

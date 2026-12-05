@@ -83,12 +83,14 @@ local function clothing(character, state)
 end
 
 local frostParts = {"head", "tail"}
+local humanFrostParts = {"l_arm", "r_arm"}
 local function frostbite(client, health, env)
-	if health.race ~= "tailed" or not env.outdoors or env.heated or env.weather ~= thermal.weather.storm
+	local tailed = health.race == "tailed"
+	if (not tailed and not env.frostMultiplier) or not env.outdoors or env.heated or env.weather ~= thermal.weather.storm
 		or health.survival.cold < thermal.frostStart then return end
-	for _, id in ipairs(frostParts) do
+	for _, id in ipairs(tailed and frostParts or humanFrostParts) do
 		local part = health.parts[id]
-		local chance = thermal.frostChance * (id == "tail" and env.covered and thermal.coveredFrost or 1)
+		local chance = thermal.frostChance * (env.frostMultiplier or 1) * (id == "tail" and env.covered and thermal.coveredFrost or 1)
 		if part and not part.frost and math.random() < chance then
 			med.Hurt(health, id, thermal.frostInjury, "frost")
 			client:NotifyLocalized("scavColdFrost")

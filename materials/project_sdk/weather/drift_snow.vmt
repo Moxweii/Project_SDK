@@ -1,0 +1,7 @@
+"VertexLitGeneric"
+{
+	"$basetexture" "project_sdk/weather/drift_snow"
+	"$model" "1"
+	"$nocull" "1"
+	"$vertexcolor" "1"
+}

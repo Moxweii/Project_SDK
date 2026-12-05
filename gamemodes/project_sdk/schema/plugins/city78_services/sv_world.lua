@@ -370,9 +370,21 @@ local function calendar(now)
 	state.calendar = {hour = hour, day = day, week = week}
 	if old and hour ~= old.hour then
 		local gameHour = hour % 24
+		local winter = ix.wagtailWinter
+		local drifts = winter and winter.SnowDistricts and winter.SnowDistricts() or {}
+		local snowfall = math.Round(Schema:GetLocalForecast()[7] * 5)
 		for id, data in pairs(state.district) do
 			if id ~= "forest" then data.trash = math.min(200, data.trash + 2) end
-			if activeEvent("blizzard") then data.snow = math.min(100, data.snow + 5) end
+			data.snow = math.min(100, data.snow + snowfall)
+			if id ~= "forest" and drifts[id] and data.snow >= 50 and now >= (data.nextSnowTask or 0) then
+				local pending = false
+				for _, task in ipairs(state.tasks) do
+					if task.district == id and task.action == "cleanup" and task.expires > now then pending = true break end
+				end
+				if not pending and taskRecord("gph", id, "cleanup", cfg.day, "Расчистить сугробы · " .. cfg.districts[id].name) then
+					data.nextSnowTask = now + cfg.day / 2
+				end
+			end
 		end
 		state.infrastructure.power = math.max(15, state.infrastructure.power - (activeEvent("blackout") and 3 or 0.6))
 		local pressure = state.districtPower.joint and not activeEvent("brokenPipe") and 1 or -12
@@ -380,7 +392,7 @@ local function calendar(now)
 		foundProperty(now)
 		if gameHour == 7 or gameHour == 18 then
 			city.Post(nil, "Городское радио · " .. Schema:GetLocalForecast()[1] .. ". Проверяйте объявления ведомств.", false)
-		elseif gameHour == 12 then
+		elseif gameHour == 12 and not city.IsColdWave(now) then
 			city.Post(nil, "Полуденная лекция · хранение топлива и помощь на морозе.", false)
 		end
 		city.Changed()
@@ -522,6 +534,7 @@ function PLUGIN:Think()
 		local state = city.state
 		if state.event and now >= state.event.untilTime then city.EndEvent("Истёк срок") end
 		SetGlobalBool("wagtailWhiteWall", activeEvent("blizzard") and true or false)
+		city.TickColdWave(now)
 		city.TickExploration(now)
 		city.TickQueues()
 		city.ProcessHousing(now)
@@ -703,14 +716,18 @@ end
 city.Action("weatherReport", "Прослушать прогноз погоды", nil, function()
 	if activeEvent("storm") or activeEvent("blackout") then return "В эфире помехи. Попробуйте позже." end
 	if activeEvent("blizzard") then return "Штормовое предупреждение. «Белая стена». Ищите укрытие." end
+	local warning = city.ColdWaveNotice()
+	if city.IsColdWave() then return warning end
 	local index, minutes = projectedWeather(cfg.forecastAccuracy.city)
 	local forecast = Schema.wagtailWinter[index]
 	return string.format("Прогноз · %s, %d °C. Вероятная смена через %d мин. %s", forecast[1], forecast[2], minutes, forecast[3])
+		.. (warning and (" " .. warning) or "")
 end)
 
 city.Action("weatherSigns", "Прочесть приметы погоды", nil, function(client, char)
 	if not city.Outside(client) then return "Под крышей приметы не прочесть." end
 	if activeEvent("blizzard") then return "Снег уже закрывает горизонт. «Белая стена». Ищите укрытие." end
+	if city.IsColdWave() then return "Снег сухой и ломкий. На морозе дыхание тут же превращается в пар." end
 	local tailed = city.Race(char) == "tailed"
 	local role = tailed and city.Job(char)
 	local forest = role == "ld" or role == "pa" or role == "sh" or role == "camp"
@@ -720,9 +737,11 @@ city.Action("weatherSigns", "Прочесть приметы погоды", nil,
 end)
 
 city.Action("lecture", "Прослушать лекцию", nil, function(client, char)
+	if city.IsColdWave() then return "Занятия приостановлены на время сильных морозов." end
 	local person, day = city.Person(char), city.Day()
 	if person.lectureDay == day then return "Лекция за сегодня уже зачтена." end
 	return city.Perform(client, char, 600, function(current)
+		if city.IsColdWave() then return "Занятия приостановлены из-за мороза." end
 		person.lectureDay = day
 		city.Points(current, 1, 0, "Городская лекция")
 		return "Лекция зачтена."

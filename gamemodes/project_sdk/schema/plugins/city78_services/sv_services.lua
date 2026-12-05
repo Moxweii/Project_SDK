@@ -496,7 +496,9 @@ city.Action("municipal", "Муниципальный баланс", nil, functio
 	return string.format("Бюджет %s · свет %d%% · вода %d%% · запасы %d/%d/%d/%d.", ix.currency.Get(state.budget),
 		math.Round(state.infrastructure.power), math.Round(state.infrastructure.water), state.stock.food, state.stock.fuel, state.stock.medicine, state.stock.utility)
 end, admin)
-city.Action("event", "Запустить или завершить событие", "Код события или stop", function(_, _, value, session)
+city.Action("event", "Запустить или завершить событие", "Код события, stop, coldWave или coldWaveStop", function(_, _, value, session)
+	if value == "coldWave" then return city.PlanColdWave() end
+	if value == "coldWaveStop" then return city.CancelColdWave() end
 	if value == "stop" then city.EndEvent("Завершено администратором") return "Событие завершено." end
 	return city.StartEvent(value, session.district) and "Событие запущено." or "Событие уже идёт или код неизвестен."
 end, admin)
@@ -616,10 +618,8 @@ city.Action("ward", "Занять койку", nil, function(client, char)
 end)
 
 city.Action("wash", "Помыться в бане", nil, function(_, char, _, session)
-	local state = city.state
-	local hour = city.Hour()
-	if hour < 8 or hour >= 21 then return "Баня открыта с 08:00 до 21:00." end
-	if state.infrastructure.water < 15 then return "Баня закрыта из-за водоснабжения." end
+	local closure = city.BathClosure()
+	if closure then return closure end
 	local data = city.Person(char)
 	if data.hygiene >= 99 then return "Вы уже чисты." end
 	local tickets = city.FindMaterials(char, {wagtail_bath_voucher = 1})

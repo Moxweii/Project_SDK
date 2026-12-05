@@ -34,6 +34,7 @@ function vec.__sub(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
 function vec:DistToSqr(b) return (self.x - b.x) ^ 2 + (self.y - b.y) ^ 2 + (self.z - b.z) ^ 2 end
 function vec:Length2D() return (self.x ^ 2 + self.y ^ 2) ^ 0.5 end
 function SetGlobalBool(key, value) globals[key] = value end
+function GetGlobalBool(key, default) if globals[key] == nil then return default else return globals[key] end end
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
 local forecastRoll = 76
 function util.SharedRandom(name) return name == "WagtailForecastLikelihood" and forecastRoll or 1 end
@@ -722,4 +723,34 @@ request(second, deskB, "apply", "permit Нужен пропуск на смен�
 assert(#city.state.applications == count + 1 and payloads[second].queue.id == nil)
 assert(payloads[resident].cards[1][1] == "Городские сборы")
 
-print("Городские службы: ведомства, касса, жилфонд и электронная очередь с обменом — OK")
+-- Сильный мороз имеет собственный календарь и переживает перезагрузку.
+city.state.coldWave = {}
+city.TickColdWave(dateTime)
+local scheduled = city.state.coldWave.next
+dateTime = scheduled - city.config.day
+city.TickColdWave(dateTime)
+assert(city.state.coldWave.starts == scheduled and city.ColdWaveNotice():find("Метеопредупреждение", 1, true))
+assert(not Schema:IsColdWave())
+local normalCoal = city.MarketFactor("fuel")
+dateTime = scheduled
+city.TickColdWave(dateTime)
+assert(Schema:IsColdWave() and Schema:GetLocalForecast()[2] == -35 and city.MarketFactor("fuel") > normalCoal)
+local unrest = city.state.unrest
+city.TickColdWave(dateTime)
+assert(city.state.unrest == unrest)
+city.OpenStation(third, publicBath)
+request(third, payloads[third].id, "wash", "")
+assert(payloads[third].notice:find("сильных морозов", 1, true))
+assert(payloads[third].queue.status == "Приём приостановлен")
+plugin:SaveData()
+assert(saved.state.coldWave.starts == scheduled and saved.state.coldWave.ends - scheduled == 7 * city.config.day)
+dateTime = saved.state.coldWave.ends
+city.TickColdWave(dateTime)
+assert(not city.IsColdWave() and not Schema:IsColdWave())
+assert(city.state.coldWave.next == dateTime + city.config.coldWave.interval * city.config.day)
+city.PlanColdWave()
+assert(city.state.coldWave.starts == dateTime + 3600 and not Schema:IsColdWave())
+city.CancelColdWave()
+assert(not city.state.coldWave.starts and not Schema:IsColdWave())
+
+print("Городские службы: ведомства, касса, жилфонд, очереди и календарь морозов — OK")

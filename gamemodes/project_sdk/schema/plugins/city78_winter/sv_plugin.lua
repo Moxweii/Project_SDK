@@ -50,9 +50,10 @@ local function worker(client)
 end
 
 function winter.Use(entity, client)
+	local kind = entity.WinterKind
+	if kind == "lamp" then return end
 	local inv = IsValid(client) and client:IsPlayer() and inventory(client)
 	if not inv or not reachable(client, entity) then return end
-	local kind = entity.WinterKind
 	if kind ~= "snow" and entity:GetBroken() then
 		if not worker(client) then client:Notify("Оборудование сломано. Вызовите механика ГПХ.") return end
 		local tools = inv:HasItem("wagtail_heating_tools")
@@ -71,6 +72,7 @@ function winter.Use(entity, client)
 		local duration = winter.heater[kind].fuel or winter.fuelTime
 		if (entity.fuelUntil or 0) > CurTime() + duration then client:Notify("Топка уже заполнена.") return end
 		fuel:Remove()
+		if (entity.fuelUntil or 0) <= CurTime() then entity.wagtailFuelAt = CurTime() end
 		entity.fuelUntil = math.max(CurTime(), entity.fuelUntil or 0) + duration
 		entity:SetHeating(true)
 		exposure = {}
@@ -151,10 +153,17 @@ local function updateHeat(now)
 	local dt = math.min(10, now - (heatAt or now))
 	heatAt = now
 	local active = {}
+	local cold = Schema:IsColdWave() and Schema.wagtailColdWave
 	for entity, kind in pairs(entities) do
 		if kind ~= "radiator" and winter.heater[kind] then
-			local hot = (entity.fuelUntil or 0) > now and not entity:GetBroken()
-			if setHeat(entity, hot, dt, winter.heater[kind]) and kind == "boiler" then active[#active + 1] = entity end
+			local running = not entity:GetBroken()
+			local elapsed = math.min(dt, math.max(0, now - (entity.wagtailFuelAt or now - dt)))
+			if cold and running and entity.fuelUntil and entity.fuelUntil > now - elapsed then
+				entity.fuelUntil = math.max(now, entity.fuelUntil - elapsed * (cold.fuel - 1))
+			end
+			local hot = running and (entity.fuelUntil or 0) > now
+			local wear = cold and kind == "boiler" and cold.boilerWear or 1
+			if setHeat(entity, hot, elapsed * wear, winter.heater[kind]) and kind == "boiler" then active[#active + 1] = entity end
 		end
 	end
 	for entity, kind in pairs(entities) do
@@ -168,6 +177,31 @@ local function updateHeat(now)
 			setHeat(entity, hot, dt, winter.heater[kind])
 		end
 	end
+end
+
+local function updateLamps()
+	local city = ix.wagtailCity
+	for entity, kind in pairs(entities) do
+		if kind == "lamp" then
+			local power = 1
+			if city and city.state then
+				local state = city.state
+				local district = city.District(entity:GetPos())
+				local blackout = state.event and state.event.id == "blackout"
+				power = not blackout and state.districtPower[district] and math.Round(state.infrastructure.power / 5) / 20 or 0
+			end
+			if math.abs(entity:GetLampPower() - power) > 0.01 then entity:SetLampPower(power) end
+		end
+	end
+end
+
+function winter.SnowDistricts()
+	local result = {}
+	local city = ix.wagtailCity
+	for entity, kind in pairs(entities) do
+		if kind == "snow" and entity:GetSnowDepth() > 5 then result[city.District(entity:GetPos())] = true end
+	end
+	return result
 end
 
 function PLUGIN:Think()
@@ -184,6 +218,7 @@ function PLUGIN:Think()
 		if index ~= weather then weather = index SetGlobalInt("wagtailWinterForecast", weather) end
 	end
 	updateHeat(now)
+	updateLamps()
 	if now >= nextSnow then
 		nextSnow = now + 8
 		for entity, kind in pairs(entities) do
@@ -225,6 +260,7 @@ function PLUGIN:ScavHUDGetExposure(client, character)
 	end
 	local fall = outside and weatherData[5] or false
 	local conditions = thermal and {outdoors = outside, heated = heated, rain = outside and weatherData[4] == "rain",
+		frostMultiplier = Schema:IsColdWave() and Schema.wagtailColdWave.frost or nil,
 		weather = thermal.weather[weatherData[9] or "clear"],
 		shelter = heated and thermal.shelter.heated or (not outside and thermal.shelter.inside
 			or weatherData[4] == "snow" and thermal.shelter.wind or thermal.shelter.outside)}
@@ -233,13 +269,14 @@ function PLUGIN:ScavHUDGetExposure(client, character)
 	return ambient, fall, conditions
 end
 
-local function place(class, pos, angles, depth, fuel, wear)
-	local entity = ents.Create(class)
+local function place(entry, mapFixture)
+	local entity = ents.Create(entry.class)
 	if not IsValid(entity) then return end
-	entity:SetPos(pos)
-	entity:SetAngles(angles)
-	entity.winterSavedDepth, entity.winterWear = depth, math.Clamp(tonumber(wear) or 0, 0, 1)
-	entity.fuelUntil = fuel and CurTime() + math.Clamp(fuel, 0, winter.fuelTime * 2)
+	entity:SetPos(entry.pos)
+	entity:SetAngles(entry.angles)
+	entity.wagtailMapFixture = mapFixture
+	entity.winterSavedDepth, entity.winterWear = entry.depth, math.Clamp(tonumber(entry.wear) or 0, 0, 1)
+	entity.fuelUntil = entry.fuel and CurTime() + math.Clamp(entry.fuel, 0, winter.fuelTime * 2)
 	entity:Spawn()
 end
 
@@ -247,7 +284,7 @@ function PLUGIN:LoadData()
 	loading = true
 	for _, entry in ipairs(self:GetData({})) do
 		for _, definition in ipairs(winter.definitions) do
-			if entry.class == definition.class then place(entry.class, entry.pos, entry.angles, entry.depth, entry.fuel, entry.wear) break end
+			if entry.class == definition.class then place(entry) break end
 		end
 	end
 	loading = false
@@ -255,6 +292,12 @@ end
 
 function PLUGIN:PostLoadData()
 	if game.GetMap() ~= "rp_nizhnelesograviysk" then return end
+	if not self.wagtailMapLampsPlaced then
+		self.wagtailMapLampsPlaced = true
+		for _, point in ipairs(winter.mapLamps) do
+			place({class = "wagtail_streetlamp", pos = Vector(point[1], point[2], 0), angles = angle_zero}, true)
+		end
+	end
 	for _, kind in pairs(entities) do if kind == "snow" then return end end
 	local positions = {}
 	for _, spawn in ipairs(ents.FindByClass("info_player_start")) do
@@ -267,7 +310,7 @@ function PLUGIN:PostLoadData()
 				for _, old in ipairs(positions) do if old:DistToSqr(trace.HitPos) < 150 ^ 2 then duplicate = true break end end
 				if not duplicate then
 					positions[#positions + 1] = trace.HitPos
-					place("wagtail_snowdrift", trace.HitPos, Angle(0, i * 27, 0), 35 + (i * 3), nil)
+					place({class = "wagtail_snowdrift", pos = trace.HitPos, angles = Angle(0, i * 27, 0), depth = 35 + i * 3})
 					if #positions >= 14 then return end
 				end
 			end
@@ -278,7 +321,7 @@ end
 function PLUGIN:SaveData()
 	local data = {}
 	for entity, kind in pairs(entities) do
-		if IsValid(entity) then
+		if IsValid(entity) and not entity.wagtailMapFixture then
 			data[#data + 1] = {class = entity:GetClass(), pos = entity:GetPos(), angles = entity:GetAngles(),
 				depth = kind == "snow" and entity:GetSnowDepth() or nil,
 				fuel = entity.fuelUntil and math.max(0, entity.fuelUntil - CurTime()) or nil, wear = entity.winterWear}
@@ -289,6 +332,7 @@ end
 
 function PLUGIN:OnUnload()
 	unloading = true
+	self.wagtailMapLampsPlaced = nil
 	timer.Remove("wagtailWinterSave")
 	for client in pairs(jobs) do stop(client) end
 	for entity in pairs(entities) do if IsValid(entity) then entity:Remove() end end

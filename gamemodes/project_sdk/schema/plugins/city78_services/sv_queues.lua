@@ -26,9 +26,7 @@ local function notify(owner, message)
 end
 
 local function accepting(station)
-	if station ~= "bath" then return true end
-	local hour = city.Hour()
-	return hour >= 8 and hour < 21 and city.state.infrastructure.water >= 15
+	return station ~= "bath" or city.BathClosure() == nil
 end
 
 local function advance(station, now)

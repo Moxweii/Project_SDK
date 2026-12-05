@@ -35,7 +35,7 @@ function city.NewState()
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
-		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}, publicQueues = {}}
+		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}, publicQueues = {}, coldWave = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -141,6 +141,7 @@ function city.MarketFactor(group)
 	local factor = 1 + shortage * 0.30
 	local event = state.event and cfg.events[state.event.id]
 	if event and event.stock == group then factor = factor * event.price end
+	if group == "fuel" and city.IsColdWave() then factor = factor * cfg.coldWave.fuelPrice end
 	if state.budget < 200 then factor = factor * 1.12 end
 	return factor
 end
@@ -255,6 +256,12 @@ local function description(client, session, notice)
 		if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
 	end
 	if not session.office then city.CivicGuidance(lines, char, station) end
+	if not session.office and (not station or station == "radio") then
+		local forecast = Schema:GetLocalForecast()
+		table.insert(lines, 1, string.format("Погода · %s · %d °C. %s", forecast[1], forecast[2], forecast[3]))
+	end
+	local weatherNotice = city.ColdWaveNotice()
+	if weatherNotice then table.insert(lines, 1, weatherNotice) end
 	for index = #lines, cfg.snapshotRows + 1, -1 do lines[index] = nil end
 	local title = session.office and session.office.title or station and cfg.stations[station].name or "Городская сводка"
 	local payload = {
@@ -329,6 +336,7 @@ function PLUGIN:LoadData()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
 	city.NormalizeHousingIDs(data)
 	city.state = data
+	if ix.date.current then city.SyncColdWave(city.Now()) end
 	city.seedRevision = saved.seedRevision or (saved.seeded and 1 or 0)
 	loading = true
 	for _, entry in ipairs(saved.stations or {}) do
@@ -378,6 +386,7 @@ end
 
 function PLUGIN:OnUnload()
 	stopping = true
+	SetGlobalBool("wagtailColdWave", false)
 	timer.Remove(nextSave)
 	if city.ClearFinds then city.ClearFinds() end
 	for entity in pairs(stations) do if IsValid(entity) then entity:Remove() end end

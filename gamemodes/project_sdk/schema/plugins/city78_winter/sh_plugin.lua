@@ -8,7 +8,8 @@ ix.wagtailWinter = {
 		{class = "wagtail_boiler", title = "Котёл котельной", model = "models/props_c17/oildrum001.mdl", kind = "boiler"},
 		{class = "wagtail_radiator", title = "Батарея отопления", model = "models/props_c17/radiator01a.mdl", kind = "radiator"},
 		{class = "wagtail_stove", title = "Угольная печка", model = "models/props_c17/furniturestove001a.mdl", kind = "stove"},
-		{class = "wagtail_campfire", title = "Костёр в жаровне", model = "models/props_c17/oildrum001.mdl", kind = "fire"}
+		{class = "wagtail_campfire", title = "Костёр в жаровне", model = "models/props_c17/oildrum001.mdl", kind = "fire"},
+		{class = "wagtail_streetlamp", title = "Городской фонарь", model = "models/props_c17/lamppost03a_off.mdl", kind = "lamp"}
 	},
 	range = 106, pipeRange = 880, fuelTime = 600,
 	heater = {
@@ -17,7 +18,12 @@ ix.wagtailWinter = {
 		stove = {range = 205, peak = 34, fuel = 420},
 		fire = {range = 165, peak = 30, fuel = 260}
 	},
-	repairTime = 7, warmZone = 0.38, shelterBase = 10, shelterLeak = 0.19
+	repairTime = 7, warmZone = 0.38, shelterBase = 10, shelterLeak = 0.19,
+	-- Точки уже установленных фонарей из rp_nizhnelesograviysk.vmf.
+	mapLamps = {
+		{-5418, 2926}, {-4606, 2926}, {-4004, 2926}, {-2870, 2926}, {-2170, 2926}, {-1540, 2926}, {-462, 2926},
+		{-5012, 1582}, {-4088, 1582}, {-3262, 1582}, {-2226, 1582}, {-1596, 1582}, {-308, 1582}
+	}
 }
 local winter = ix.wagtailWinter
 local function spawn(_, client, trace, class)
@@ -37,8 +43,10 @@ for _, definition in ipairs(winter.definitions) do
 	}
 	function ent:SetupDataTables()
 		self:NetworkVar("Float", 0, "SnowDepth")
+		self:NetworkVar("Float", 1, "LampPower")
 		self:NetworkVar("Bool", 0, "Heating")
 		self:NetworkVar("Bool", 1, "Broken")
+		self:NetworkVar("Bool", 2, "FixtureOnly")
 	end
 	if SERVER then
 		ent.SpawnFunction = spawn
@@ -52,6 +60,9 @@ for _, definition in ipairs(winter.definitions) do
 				self:SetCollisionBounds(mins, maxs)
 				self:SetNotSolid((self.winterSavedDepth or 42) <= 5)
 				self:SetSnowDepth(self.winterSavedDepth or 42)
+			elseif self.wagtailMapFixture then
+				self:SetFixtureOnly(true)
+				self:SetSolid(SOLID_NONE)
 			else
 				self:PhysicsInit(SOLID_VPHYSICS)
 				self:SetSolid(SOLID_VPHYSICS)
@@ -74,8 +85,9 @@ for _, definition in ipairs(winter.definitions) do
 		function ent:PopulateEntityInfo(tooltip) winter.Tooltip(self, tooltip) end
 		function ent:Draw()
 			if definition.kind == "snow" then winter.DrawSnow(self) else
-				self:DrawModel()
+				if not self:GetFixtureOnly() then self:DrawModel() end
 				if definition.kind == "fire" then winter.DrawFire(self) end
+				if definition.kind == "lamp" then winter.DrawLamp(self) end
 			end
 		end
 	end
@@ -83,7 +95,16 @@ for _, definition in ipairs(winter.definitions) do
 end
 
 ix.util.Include("sv_plugin.lua")
+ix.util.Include("cl_weather.lua")
 ix.util.Include("cl_plugin.lua")
+
+if SERVER then
+	resource.AddFile("materials/project_sdk/weather/drift_snow.vmt")
+	resource.AddFile("materials/project_sdk/weather/drift_snow.vtf")
+	resource.AddFile("materials/project_sdk/weather/frost.png")
+	resource.AddFile("materials/project_sdk/weather/vapor.vmt")
+	resource.AddFile("materials/project_sdk/weather/vapor.vtf")
+end
 
 function PLUGIN:InitializedPlugins()
 	local items = {

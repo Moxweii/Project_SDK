@@ -19,6 +19,10 @@ portraits=("$portraits_source/human.jpg" "$portraits_source/tailed.jpg")
 portraits_destination="$1/garrysmod/materials/project_sdk/characters"
 interface_vignette="$repo_root/materials/project_sdk/ui/vignette.png"
 interface_destination="$1/garrysmod/materials/project_sdk/ui"
+weather_source="$repo_root/materials/project_sdk/weather"
+weather_materials=("$weather_source/drift_snow.vmt" "$weather_source/drift_snow.vtf"
+    "$weather_source/vapor.vmt" "$weather_source/vapor.vtf" "$weather_source/frost.png")
+weather_destination="$1/garrysmod/materials/project_sdk/weather"
 fonts_source="$repo_root/resource/fonts"
 menu_font=("$fonts_source/PressStart2P-Regular.ttf" "$fonts_source/OFL-PressStart2P.txt"
     "$fonts_source/IBMPlexMono-Medium.ttf" "$fonts_source/OFL-IBMPlexMono.txt")
@@ -64,10 +68,10 @@ done
 for path in staff_roster/sh_catalog.lua \
     city78_services/sh_plugin.lua city78_services/sh_config.lua city78_services/sh_food.lua city78_services/sv_core.lua \
     city78_services/sh_exploration.lua city78_services/sv_exploration.lua city78_services/sv_offices.lua \
-    city78_services/sv_civic.lua city78_services/sv_housing.lua city78_services/sv_queues.lua \
+    city78_services/sv_civic.lua city78_services/sv_housing.lua city78_services/sv_queues.lua city78_services/sv_coldwave.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
-    city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua \
+    city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua city78_winter/cl_weather.lua \
     city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do
     if [[ ! -r "$schema_dir/schema/plugins/$path" || ! -s "$schema_dir/schema/plugins/$path" ]]; then
         printf 'Плагин Project Wagtail неполный: %s.\n' "$path" >&2
@@ -75,7 +79,7 @@ for path in staff_roster/sh_catalog.lua \
     fi
 done
 
-for image in "${menu_images[@]}" "${portraits[@]}" "$interface_vignette"; do
+for image in "${menu_images[@]}" "${portraits[@]}" "$interface_vignette" "${weather_materials[@]}"; do
     if [[ ! -f "$image" || ! -r "$image" || ! -s "$image" ]]; then
         printf 'Иллюстрация меню отсутствует, недоступна или пуста: %s\n' "$image" >&2
         exit 1
@@ -97,7 +101,7 @@ for path in "$intro_audio" "${terminal_audio[@]}"; do
 done
 
 mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$portraits_destination" \
-    "$interface_destination" "$fonts_destination" "$audio_destination/scavhud"
+    "$interface_destination" "$fonts_destination" "$audio_destination/scavhud" "$weather_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
@@ -105,6 +109,7 @@ cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schem
 cp -- "${menu_images[@]}" "$menu_materials/"
 cp -- "${portraits[@]}" "$portraits_destination/"
 cp -- "$interface_vignette" "$interface_destination/"
+cp -- "${weather_materials[@]}" "$weather_destination/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
 cp -- "${terminal_audio[@]}" "$audio_destination/scavhud/"
