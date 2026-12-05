@@ -37,6 +37,8 @@ function SetGlobalBool(key, value) globals[key] = value end
 function GetGlobalBool(key, default) if globals[key] == nil then return default else return globals[key] end end
 function SetGlobalInt(key, value) globals[key] = value end
 function GetGlobalInt(key, default) return globals[key] or default end
+function SetGlobalFloat(key, value) globals[key] = value end
+resource = {AddFile = function() end}
 util = {AddNetworkString = function() end, TraceLine = function() return {Hit = false} end}
 local forecastRoll = 76
 function util.SharedRandom(name) return name == "WagtailForecastLikelihood" and forecastRoll or 1 end
@@ -154,7 +156,8 @@ local function request(client, id, action, value, wait)
 end
 local function station(id, pos)
 	return {GetClass = function() return "wagtail_city_" .. id end,
-		GetPos = function() return pos end, WorldSpaceCenter = function() return pos end}
+		GetPos = function() return pos end, WorldSpaceCenter = function() return pos end,
+		EmitSound = function() end, StopSound = function() end, SetNW2Int = function() end}
 end
 local function offered(payload, id)
 	for _, entry in ipairs(payload.actions) do if entry[1] == id then return true end end

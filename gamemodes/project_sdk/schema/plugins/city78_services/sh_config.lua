@@ -18,7 +18,7 @@ city.config = {
 	shiftSeconds = 1800, shiftSteps = 3, incomeTax = 12, bioTax = 5, rent = 10,
 	dailyLoyalty = 10, dailyOrders = 3, accountLimit = 100, accountFee = 0,
 	initialBudget = 600, sleeps = {bed = 100, dorm = 70, floor = 40},
-	stationSeedRevision = 3,
+	stationSeedRevision = 4,
 	civic = {
 		tax = {utilities = 10, registry = 0.35, catchup = 4, limit = 100000},
 		tariffs = {housing = 0.50, certificate = 0.75, receipt = 0.25, weekPass = 20},
@@ -84,7 +84,10 @@ city.config = {
 		factory = station("Заброшенный завод", crate, 0, {3244, -1646}, {"rumorClue", "officeSurvey", "search", "measure"}),
 		forest = station("Лесная тропа", crate, 0, {-3567, -3088}, {"rumorClue", "officeSurvey", "forage", "tracks", "weatherSigns", "caravan", "packGift", "packTrial"}),
 		river = station("Переправа", crate, 0, {-3346, -1070}, {"rumorClue", "officeSurvey", "fish", "ford", "weatherSigns"}),
-		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"broadcast", "takeRumor", "weatherReport", "lecture"}),
+		radio = station("Радиоприёмник", radio, 24, {-3020, 2261}, {"airOpen", "broadcast", "takeRumor", "weatherReport", "lecture"}),
+		speaker = station("Городской громкоговоритель", "models/props_lab/speaker.mdl", 8, {-3400, 1910}, {"airOpen"}),
+		clock = station("Городские часы", "models/props_lab/reciever01b.mdl", 6, {-5070, 2420}, {"clockRead", "airOpen"}),
+		horn = station("Заводской гудок", "models/props_lab/speaker.mdl", 8, {4000, 1155}, {"airOpen"}),
 		market = station("Меняла", crate, 0, {-3751, 456}, {"trade", "bank", "withdraw", "sendMoney"}),
 		council = station("Городской диспетчер", screen, 0, {-2844, 2248}, {"task", "contract", "read", "publish", "resolve", "event", "cleanup"})
 	},
@@ -154,3 +157,7 @@ city.config = {
 
 city.config.stations.cellar.seedRevision = 2
 city.config.stations.civic.seedRevision = 3
+for _, id in ipairs({"speaker", "clock", "horn"}) do
+	city.config.stations[id].seedRevision = 4
+	city.config.stations[id].fallback = radio
+end

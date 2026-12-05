@@ -35,7 +35,8 @@ function city.NewState()
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
-		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}, publicQueues = {}, coldWave = {}}
+		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {},
+		publicQueues = {}, coldWave = {}, radio = {history = {}}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -223,7 +224,7 @@ function city.Action(id, title, prompt, func, check)
 	city.actions[id] = {title = title, prompt = prompt, run = func, check = check}
 end
 
-local summaryActions = {"dossier", "diaryOpen", "diaryWrite", "payrollOpen", "tracks", "read", "municipal"}
+local summaryActions = {"dossier", "diaryOpen", "diaryWrite", "payrollOpen", "tracks", "airOpen", "read", "municipal"}
 local function actionList(session)
 	if session.office then return session.office.actions end
 	return session.station and cfg.stations[session.station].actions or summaryActions
@@ -272,6 +273,7 @@ local function description(client, session, notice)
 		choices = (station == "civic" or station == "dorm") and city.CivicChoices(),
 		civic = station == "civic",
 		archive = city.ArchiveSnapshot(char, session),
+		air = city.AirSnapshot(session),
 		cards = station == "civic" and city.CivicCards(char),
 		queue = queue,
 		stats = {string.format("ОЛ %.1f · ОН %d · уровень %d", ledger.loyalty or 0, ledger.violation or 0, city.Level(char)),
@@ -323,7 +325,9 @@ end
 
 function city.TrackStation(entity)
 	stations[entity] = true
+	city.TrackAirDevice(entity, stationID(entity))
 	entity:CallOnRemove("wagtailCityStation", function(removed)
+		city.UntrackAirDevice(removed)
 		stations[removed] = nil
 		city.Changed()
 	end)
@@ -332,6 +336,7 @@ end
 
 function PLUGIN:LoadData()
 	local saved = self:GetData({})
+	city.ResetBroadcast()
 	if city.ClearFinds then city.ClearFinds() end
 	local data = city.NewState()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
@@ -387,6 +392,7 @@ end
 
 function PLUGIN:OnUnload()
 	stopping = true
+	city.ResetBroadcast()
 	SetGlobalBool("wagtailColdWave", false)
 	SetGlobalInt("wagtailCityVisual", 0)
 	timer.Remove(nextSave)
@@ -443,6 +449,7 @@ net.Receive(city.action, function(length, client)
 		or session.office and not city.OfficeCanAct(char, session.office, name) then return end
 	session.nextCall = CurTime() + 0.45
 	if not city.ArchiveActions[name] then session.archive = nil end
+	if name ~= "airOpen" and name ~= "broadcast" then session.airView = nil end
 	local result = def.run(client, char, string.Trim(value), session)
 	session.expires = CurTime() + (session.archive and cfg.archive.session or city.StationSessionTime(session.station))
 	description(client, session, result)

@@ -32,6 +32,7 @@ fonts_destination="$1/garrysmod/resource/fonts"
 intro_audio="$repo_root/sound/project_sdk/entry.mp3"
 audio_destination="$1/garrysmod/sound/project_sdk"
 terminal_audio=("$repo_root/sound/project_sdk/scavhud/hum.wav" "$repo_root/sound/project_sdk/scavhud/tape.wav" "$repo_root/sound/project_sdk/scavhud/heartbeat.wav")
+radio_audio=("$repo_root/sound/project_sdk/radio/"*.wav)
 
 for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
@@ -72,6 +73,7 @@ for path in staff_roster/sh_catalog.lua \
     city78_services/sh_exploration.lua city78_services/sv_exploration.lua city78_services/sv_offices.lua \
     city78_services/sv_civic.lua city78_services/sv_housing.lua city78_services/sv_queues.lua city78_services/sv_coldwave.lua \
     city78_services/sv_archive.lua city78_services/cl_archive.lua \
+    city78_services/sh_broadcast.lua city78_services/sv_broadcast.lua city78_services/cl_broadcast.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
     city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua city78_winter/cl_weather.lua \
@@ -97,7 +99,7 @@ for path in "${menu_font[@]}"; do
     fi
 done
 
-for path in "$intro_audio" "${terminal_audio[@]}"; do
+for path in "$intro_audio" "${terminal_audio[@]}" "${radio_audio[@]}"; do
     if [[ ! -r "$path" || ! -s "$path" ]]; then
         printf 'Звук отсутствует, недоступен или пуст: %s.\n' "$path" >&2
         exit 1
@@ -105,7 +107,7 @@ for path in "$intro_audio" "${terminal_audio[@]}"; do
 done
 
 mkdir -p -- "$destination/helix" "$destination/project_sdk" "$menu_materials" "$portraits_destination" \
-    "$interface_destination" "$fonts_destination" "$audio_destination/scavhud" "$weather_destination"
+    "$interface_destination" "$fonts_destination" "$audio_destination/scavhud" "$audio_destination/radio" "$weather_destination"
 cp -R -- "$helix_dir/helix.txt" "$helix_dir/LICENSE.txt" "$helix_dir/gamemode" \
     "$helix_dir/entities" "$helix_dir/plugins" "$destination/helix/"
 cp -R -- "$schema_dir/project_sdk.txt" "$schema_dir/gamemode" "$schema_dir/schema" \
@@ -117,5 +119,6 @@ cp -- "${weather_materials[@]}" "$weather_destination/"
 cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
 cp -- "${terminal_audio[@]}" "$audio_destination/scavhud/"
+cp -- "${radio_audio[@]}" "$audio_destination/radio/"
 
 printf 'Режим project_sdk и Helix установлены в %s\n' "$destination"

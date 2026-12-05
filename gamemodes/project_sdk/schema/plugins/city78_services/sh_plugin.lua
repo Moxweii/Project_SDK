@@ -9,6 +9,7 @@ local city = ix.wagtailCity
 ix.util.Include("sh_config.lua")
 ix.util.Include("sh_food.lua")
 ix.util.Include("sh_exploration.lua")
+ix.util.Include("sh_broadcast.lua")
 ix.util.Include("sv_core.lua")
 ix.util.Include("sv_coldwave.lua")
 ix.util.Include("sv_queues.lua")
@@ -16,10 +17,12 @@ ix.util.Include("sv_services.lua")
 ix.util.Include("sv_civic.lua")
 ix.util.Include("sv_archive.lua")
 ix.util.Include("sv_housing.lua")
+ix.util.Include("sv_broadcast.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
 ix.util.Include("sv_offices.lua")
 ix.util.Include("cl_archive.lua")
+ix.util.Include("cl_broadcast.lua")
 ix.util.Include("cl_panel.lua")
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
@@ -39,7 +42,7 @@ for id, def in pairs(city.config.stations) do
 	if SERVER then
 		entity.SpawnFunction = spawn
 		function entity:Initialize()
-			self:SetModel(util.IsValidModel(def.model) and def.model or "models/props_lab/box01a.mdl")
+			self:SetModel(util.IsValidModel(def.model) and def.model or def.fallback or "models/props_lab/box01a.mdl")
 			self:PhysicsInit(SOLID_VPHYSICS)
 			self:SetMoveType(MOVETYPE_NONE)
 			self:SetSolid(SOLID_VPHYSICS)
@@ -50,7 +53,10 @@ for id, def in pairs(city.config.stations) do
 		end
 		function entity:Use(client) city.OpenStation(client, self) end
 	else
-		function entity:Draw() self:DrawModel() end
+		function entity:Draw()
+			self:DrawModel()
+			if city.air.devices[id] then city.DrawAirDevice(self, id) end
+		end
 		function entity:PopulateEntityInfo(tooltip)
 			local row = tooltip:AddRow("wagtailCityService")
 			row:SetText("[E] " .. def.name)

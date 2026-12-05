@@ -10,7 +10,7 @@ local sections = {
 	{"Снабжение", "order claim ration fuel deliver utill store retrieve buyVoucher voucherMeal trade"},
 	{"Здоровье и быт", "wash dorm prescribe ward drawWater boil cook feast"},
 	{"Смены и хозяйство", "shift task contract power repairpower priority waterStatus repairwater extinguish cleanup craft rentTool returnTool repairwear plant irrigate harvest"},
-	{"Связь и маршруты", "officePost officeSend officeRead officeRoute officeSurvey read publish post paperLetter newspaper broadcast weatherReport lecture cross inspect train buyTicket parcel lost"},
+	{"Связь и маршруты", "airOpen clockRead officePost officeSend officeRead officeRoute officeSurvey read publish post paperLetter newspaper weatherReport lecture cross inspect train buyTicket parcel lost"},
 	{"Вылазки", "takeRumor archiveRumor rumorClue search measure forage tracks fish ford weatherSigns caravan packGift packTrial"}
 }
 local actionSection = {}
@@ -18,8 +18,8 @@ for index, section in ipairs(sections) do
 	for id in section[2]:gmatch("%S+") do actionSection[id] = index end
 end
 sections[#sections + 1] = {"Управление"}
-local archiveViews = {diaryOpen = "diary", payrollOpen = "payroll"}
-local archiveCommands = {diaryWrite = true, payrollPrint = true, payrollDispute = true}
+local specialViews = {diaryOpen = "diary", payrollOpen = "payroll", airOpen = "air"}
+local specialCommands = {diaryWrite = true, payrollPrint = true, payrollDispute = true, broadcast = true}
 
 local function send(id, action, input)
 	net.Start(city.action)
@@ -200,7 +200,7 @@ local function show(data)
 	detail:Dock(FILL)
 	local entries, buttons = {}, {}
 	for _, entry in ipairs(data.actions or {}) do
-		if not archiveCommands[entry[1]] then
+		if not specialCommands[entry[1]] then
 			local index = actionSection[entry[1]] or #sections
 			if not entries[index] then entries[index] = {} end
 			entries[index][#entries[index] + 1] = entry
@@ -220,18 +220,25 @@ local function show(data)
 		send(data.id, action, value)
 	end
 
+	local function specialData(view)
+		if view == "air" then return data.air end
+		return data.archive
+	end
+
 	local function selectEntry(entry, retainNotice)
 		detail:Clear()
 		detail:GetVBar():SetScroll(0)
 		window.active = entry and entry[1] or "overview"
 		for id, button in pairs(buttons) do button.wagtailActive = id == window.active end
 		caption(detail, data.district .. "  /  " .. data.date, font.small, c.muted, 3)
-		local archive = archiveViews[window.active]
-		if archive then
+		local view = specialViews[window.active]
+		if view then
 			caption(detail, entry[2], font.title, c.text, 12)
 			if retainNotice and data.notice then notice(detail, data.notice) end
-			if data.archive and data.archive.view == archive then
-				city.DrawArchive(detail, data.archive, sendArchive)
+			local section = specialData(view)
+			if section and section.view == view then
+				local drawSection = view == "air" and city.DrawAir or city.DrawArchive
+				drawSection(detail, section, sendArchive)
 			else
 				local open = ui.Button(detail:Add("DButton"), "Загрузить страницу", "primary")
 				open:Dock(TOP)
@@ -271,8 +278,10 @@ local function show(data)
 		buttons[entry and entry[1] or "overview"] = button
 		button.DoClick = function()
 			selectEntry(entry, false)
-			if entry and archiveViews[entry[1]] and (not data.archive or data.archive.view ~= archiveViews[entry[1]]) then
-				sendArchive(entry[1], "")
+			local view = entry and specialViews[entry[1]]
+			if view then
+				local section = specialData(view)
+				if not section or section.view ~= view then sendArchive(entry[1], "") end
 			end
 		end
 		if entry and window.active == entry[1] then selected = entry end

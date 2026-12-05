@@ -113,6 +113,7 @@ function city.StartEvent(id, area)
 	notify("Городская сводка · " .. event.name .. ".")
 	if warning then
 		city.WarnEmission()
+		city.BroadcastShelter()
 		notify("Сирена укрытия. До выброса три минуты. Уйдите с открытого участка.")
 	end
 	return true
@@ -387,7 +388,6 @@ local function calendar(now)
 	local old = state.calendar
 	state.calendar = {hour = hour, day = day, week = week}
 	if old and hour ~= old.hour then
-		local gameHour = hour % 24
 		local winter = ix.wagtailWinter
 		local drifts = winter and winter.SnowDistricts and winter.SnowDistricts() or {}
 		local snowfall = math.Round(Schema:GetLocalForecast()[7] * 5)
@@ -408,11 +408,6 @@ local function calendar(now)
 		local pressure = state.districtPower.joint and not activeEvent("brokenPipe") and 1 or -12
 		state.infrastructure.water = math.Clamp(state.infrastructure.water + pressure, 0, 100)
 		foundProperty(now)
-		if gameHour == 7 or gameHour == 18 then
-			city.Post(nil, "Городское радио · " .. Schema:GetLocalForecast()[1] .. ". Проверяйте объявления ведомств.", false)
-		elseif gameHour == 12 and not city.IsColdWave(now) then
-			city.Post(nil, "Полуденная лекция · хранение топлива и помощь на морозе.", false)
-		end
 		city.Changed()
 	end
 	if old and day > old.day then daily(day, now) end
@@ -595,6 +590,7 @@ function PLUGIN:Think()
 			if char then simulate(client, char, now, delta, sick) end
 		end
 	end
+	city.TickBroadcast(city.Now(), real)
 	nextTick = real + 0.25
 end
 
@@ -709,12 +705,6 @@ city.Action("caravan", "Отправить груз по тропе", nil, funct
 		return "Караван доставлен. Выплачено 20 ₽."
 	end, "Готовлю груз для каравана…", need)
 end)
-city.Action("broadcast", "Настроить городскую волну", nil, function()
-	if activeEvent("blackout") or activeEvent("storm") then return "В эфире помехи. Попробуйте позже." end
-	local rows = city.state.posts
-	return rows[#rows] and rows[#rows].text or ("Погодная сводка · " .. Schema:GetLocalForecast()[1])
-end)
-
 local function projectedWeather(accuracy)
 	local now, period = os.time(), Schema.wagtailForecastPeriod
 	local slot = math.floor(now / period)
