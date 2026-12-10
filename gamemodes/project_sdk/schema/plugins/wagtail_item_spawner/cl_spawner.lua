@@ -15,7 +15,7 @@ net.Receive(system.show, function()
 	local delay, enabled, note = net.ReadUInt(12), net.ReadBool(), net.ReadString()
 	if not IsValid(marker) then return end
 	if IsValid(window) then window:Remove() end
-	window = ui.Frame("Точка спавна предметов", 550, 376)
+	window = ui.Frame("Точка появления предметов", 550, 376)
 
 	caption(window, "Предмет или случайный набор")
 	local items = ui.Combo(window:Add("DComboBox"))

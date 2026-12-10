@@ -29,6 +29,10 @@ if CLIENT then
         end
     end
     function Schema:SetupDefaultChatTabs(panel, saved)
+        if saved and saved.OOC then
+            saved["Вне роли"] = saved["Вне роли"] or saved.OOC
+            saved.OOC = nil
+        end
         if saved and not table.IsEmpty(saved) and not (table.Count(saved) == 1 and saved[L("chat")] and table.IsEmpty(saved[L("chat")])) then return end
         local rp, outside, faction = {}, {}, {}
         for id in pairs(ix.chat.classes) do
@@ -37,7 +41,7 @@ if CLIENT then
             faction[id] = id ~= "sdkfaction"
         end
         panel:AddTab("РП", rp)
-        panel:AddTab("OOC", outside)
+        panel:AddTab("Вне роли", outside)
         panel:AddTab("Фракция", faction)
         panel:SetActiveTab("РП")
         return true
@@ -46,7 +50,7 @@ if CLIENT then
     function Schema:FormatChatTabInput(tab, text)
         if text:Trim():match("^[/%.%[]") then return end
         if tab == "Фракция" then return "/f " .. text end
-        if tab == "OOC" then return "// " .. text end
+        if tab == "Вне роли" or tab == "OOC" then return "// " .. text end
         if tab == "РП" then
             local mode = LocalPlayer():GetLocalVar("scavVoice", 2)
             if mode == 1 then return "/w " .. text end
@@ -106,7 +110,7 @@ function Schema:InitializedChatClasses()
     end
     looc.OnChatAdd = ooc("[LOOC]")
     ix.chat.Register("sdkb", {prefix = "/b", CanSay = looc.CanSay, CanHear = range, OnChatAdd = looc.OnChatAdd})
-    ix.chat.classes.ooc.OnChatAdd = ooc("[OOC]")
+    ix.chat.classes.ooc.OnChatAdd = ooc("[Вне роли]")
     if ix.chat.classes.roll then
         ix.chat.classes.roll.OnChatAdd = function(self, speaker, text, _, data)
             chat.AddText(self.color, "** " .. author(speaker, "roll") .. " выбрасывает " .. text .. " из " .. (data.max or 100))

@@ -120,7 +120,7 @@ function city.OfficeLines(lines, char, conf, district)
 		local listed = 0
 		for _, row in ipairs(state.applications) do
 			if row.department == dept and row.status == "waiting" and row.untilTime > city.Now() then
-				lines[#lines + 1] = "Заявка №" .. row.id .. " · " .. row.kind .. " · " .. row.detail
+				lines[#lines + 1] = "Заявка №" .. row.id .. " · " .. city.RequestLabel(row.kind) .. " · " .. row.detail
 				listed = listed + 1
 				if listed == 4 then break end
 			end
@@ -172,7 +172,7 @@ city.Action("officePost", "Запись ведомства", "Текст слу�
 	return "Запись внесена."
 end)
 
-city.Action("officeSend", "Отправить письмо своей фракции", "ID персонажа, пробел, текст письма", function(_, char, input, session)
+city.Action("officeSend", "Отправить письмо своей фракции", "Номер личного дела, пробел, текст письма", function(_, char, input, session)
 	local raw, message = input:match("^(%d+)%s+(.+)$")
 	local id = tonumber(raw)
 	local target, client
@@ -196,7 +196,7 @@ city.Action("officeSend", "Отправить письмо своей фракц
 	return "Письмо доставлено в ящик персонажа."
 end)
 
-city.Action("officeRoute", "Запланировать разведмаршрут", "forest / river / lab / factory", function(_, char, value)
+city.Action("officeRoute", "Запланировать разведмаршрут", "Выберите ориентир", function(_, char, value)
 	if not surveySites[value] or not city.GetStation(value) then return "На карте нет указанного ориентира." end
 	local order = route()
 	if order and not order.report then return "Сначала обследуйте точку действующего маршрута." end

@@ -76,7 +76,8 @@ for path in staff_roster/sh_catalog.lua \
     city78_services/sv_archive.lua city78_services/cl_archive.lua \
     city78_services/sh_broadcast.lua city78_services/sv_broadcast.lua city78_services/cl_broadcast.lua city78_services/sv_station_news.lua \
     wagtail_item_spawner/sh_plugin.lua wagtail_item_spawner/sv_spawner.lua wagtail_item_spawner/cl_spawner.lua \
-    city78_services/sv_services.lua city78_services/sv_world.lua city78_services/cl_panel.lua \
+    city78_services/sv_services.lua city78_services/sv_world.lua city78_services/sv_terminal_choices.lua \
+    city78_services/cl_panel.lua city78_services/cl_station.lua city78_services/cl_guide.lua \
     city78_winter/sh_plugin.lua city78_winter/sv_plugin.lua city78_winter/cl_plugin.lua city78_winter/cl_weather.lua \
     city78_winter/sh_tracks.lua city78_winter/sv_tracks.lua city78_winter/cl_tracks.lua \
     city78_social/sh_plugin.lua city78_social/sv_plugin.lua city78_social/cl_plugin.lua; do

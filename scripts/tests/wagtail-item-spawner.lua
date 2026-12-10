@@ -32,7 +32,7 @@ scripted_ents = {Register = function(spec) markerSpec = spec end}
 PLUGIN = {SetData = function(_, data) saved = data end}
 dofile(root .. "sh_plugin.lua")
 local system = ix.wagtailSpawner
-assert(markerSpec.Spawnable and markerSpec.AdminOnly)
+assert(not markerSpec.Spawnable and markerSpec.AdminOnly)
 local function entity()
 	local ent = {pos = Vector(), calls = {}}
 	function ent:GetPos() return self.pos end

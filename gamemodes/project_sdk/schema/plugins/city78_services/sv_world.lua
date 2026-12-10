@@ -201,7 +201,7 @@ local function repair(kind, task)
 end
 city.Action("repairpower", "Отремонтировать подстанцию", nil, repair("power", "repairpower"), engineering)
 city.Action("repairwater", "Восстановить водоснабжение", nil, repair("water", "repairwater"), engineering)
-city.Action("priority", "Приоритет района", "centre / civil / sloboda / joint / industry", function(_, _, id)
+city.Action("priority", "Приоритет района", "Выберите район", function(_, _, id)
 	if not cfg.districts[id] or cfg.districts[id].demand == 0 then return "Укажите городской район." end
 	city.state.priority = id
 	city.Journal("ГПХ", "Приоритет питания · " .. cfg.districts[id].name)
@@ -671,7 +671,7 @@ city.Action("ford", "Оценить переправу", nil, function()
 	local weather = Schema:GetLocalForecast()
 	return weather[2] <= -10 and "На сильном морозе лёд держится. Следите за полыньями." or "Лёд ненадёжен. Пользуйтесь мостом."
 end)
-city.Action("packGift", "Передать припасы Стае", "food или medicine", function(_, char, value)
+city.Action("packGift", "Передать припасы Стае", "Выберите припасы", function(_, char, value)
 	local items = value == "food" and {scav_bread = 1} or value == "medicine" and {scav_bandage = 1}
 	local stock = items and city.FindMaterials(char, items)
 	if not stock then return "Понадобится хлеб или бинт." end

@@ -36,19 +36,19 @@ function station.Fit(value, width, face)
 	return "…"
 end
 
-function station.Button(box, label, hover)
+function station.Button(box, label, hover, enabled)
 	rect(box.x, box.y, box.w, box.h, hover and c.hover or c.raised)
 	surface.SetDrawColor(hover and c.accent or c.edge)
 	surface.DrawOutlinedRect(box.x, box.y, box.w, box.h)
-	rect(box.x + 2, box.y + 2, hover and 19 or 11, 2, c.accent)
-	station.Text(label, box.x + box.w / 2, box.y + box.h / 2, c.text, font.body, TEXT_ALIGN_CENTER)
+	rect(box.x + 2, box.y + 2, hover and 19 or 11, 2, enabled == false and c.edge or c.accent)
+	station.Text(label, box.x + box.w / 2, box.y + box.h / 2, enabled == false and c.muted or c.text, font.body, TEXT_ALIGN_CENTER)
 end
 
 local function timeCode(now)
 	if not nextClock or now >= nextClock then
 		nextClock = now + 0.4
 		clock = ix.date and ix.date.current and ix.date.GetFormatted("%H:%M") or "--:--"
-		serial = string.format("ЛИНИЯ %04d / WGT", math.floor(now / 11) % 10000)
+		serial = string.format("КАНАЛ %04d", math.floor(now / 11) % 10000)
 	end
 	return clock, serial
 end
@@ -56,6 +56,8 @@ end
 function station.SurfaceFrame(w, h)
 	inventory.Surface(w, h, true)
 	rect(4, 4, math.floor(w * 0.14), 2, c.accent)
+	surface.SetDrawColor(c.edge)
+	surface.DrawOutlinedRect(5, 5, w - 10, h - 10)
 end
 
 local function mark(x, y)
@@ -141,8 +143,6 @@ function station.Idle(name, x, y, now, member)
 end
 
 function station.Draw(entity, reach, paint)
-	local city = ix.wagtailCity
-	if city and city.IsScreenCovered and city.IsScreenCovered(entity) then return end
 	local client = LocalPlayer()
 	if not IsValid(client) then return end
 	local now = RealTime()

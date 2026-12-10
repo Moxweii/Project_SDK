@@ -166,6 +166,11 @@ local function paintTerminal(entity, x, y, now)
 end
 
 function registry.Draw(entity)
+	local city = ix.wagtailCity
+	if city and city.HasScreenSession and city.HasScreenSession(entity) then
+		city.DrawScreen(entity)
+		return
+	end
 	station.Draw(entity, registry.distance, paintTerminal)
 end
 

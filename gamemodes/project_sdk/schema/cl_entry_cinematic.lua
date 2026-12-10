@@ -16,7 +16,7 @@ local scenes = {
 	},
 	{
 		duration = 4.4, image = "forest", drift = -1,
-		location = "HALF LIFE 2 RP", title = "Project: Wagtail",
+		location = "РОЛЕВАЯ ИГРА ПО HALF-LIFE 2", title = "Project: Wagtail",
 		lines = {"Нижнелесогравийск · 2014"}
 	}
 }

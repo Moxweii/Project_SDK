@@ -64,7 +64,7 @@ local vouchers = {
 	bath = {item = "wagtail_bath_voucher", price = 1.80},
 	meal = {item = "wagtail_meal_voucher", price = 23.50}
 }
-city.Action("buyVoucher", "Купить бумажный талон", "bath — баня 1,80 ₽ / meal — обед 23,50 ₽", function(_, char, value)
+city.Action("buyVoucher", "Купить бумажный талон", "Выберите талон", function(_, char, value)
 	local voucher = vouchers[value]
 	if not voucher then return "Выберите bath или meal." end
 	if not char:HasMoney(voucher.price) then return "Стоимость талона · " .. ix.currency.Get(voucher.price) .. "." end
@@ -221,19 +221,19 @@ city.Action("fuel", "Получить уголь по норме", nil, function
 	return "Мешок угля выдан."
 end)
 
-city.Action("deliver", "Принять груз со станции", "Код группы food, fuel, medicine или utility", function(_, char, value, session)
+city.Action("deliver", "Принять груз со станции", "Выберите группу снабжения", function(_, char, value, session)
 	local state = city.state
-	if cfg.stock[value] == nil then return "Укажите food, fuel, medicine или utility." end
+	if cfg.stock[value] == nil then return "Выберите группу снабжения." end
 	local cargo = state.train and state.train.cargo
 	if not cargo or not cargo[value] then return "На станции нет такого груза." end
 	state.stock[value] = math.min(cfg.stock[value] * 2, state.stock[value] + cargo[value])
 	cargo[value] = nil
-	city.Journal("Снабжение", "ОРС принял груз · " .. value, session.district)
+	city.Journal("Снабжение", "ОРС принял груз · " .. cfg.cargoNames[value], session.district)
 	city.CompleteTask(char, "deliver", session.district)
 	return "Груз принят на склад."
 end, departments("ors", "gph"))
 
-city.Action("utill", "Сдать утильсырьё", "Код предмета · wagtail_scrap, wagtail_fabric или wagtail_wire", function(_, char, id, session)
+city.Action("utill", "Сдать утильсырьё", "Выберите материал", function(_, char, id, session)
 	local rates = {wagtail_scrap = 2, wagtail_fabric = 1, wagtail_wire = 2}
 	if not rates[id] then return "Этот предмет не принимается." end
 	local person, state = city.Person(char), city.state
@@ -300,7 +300,8 @@ city.Action("shift", "Табель · начать или продолжить �
 	ledger.shifts = (ledger.shifts or 0) + 1
 	char:SetData("city78Registry", ledger, true)
 	city.Points(char, 1, 0, "Смена · начислено " .. gross .. ", удержано " .. tax)
-	city.Journal("Смена", "Ведомство " .. shift.department .. " сдало смену", session.district)
+	local department = ix.staffRoster and ix.staffRoster.departments and ix.staffRoster.departments[shift.department]
+	city.Journal("Смена", department and ("Закрыта смена · " .. department.name) or "Закрыта ведомственная смена", session.district)
 	return "Смена закрыта. Начислено " .. ix.currency.Get(gross - tax) .. ". Выдача на следующей неделе."
 end)
 
@@ -345,11 +346,11 @@ city.Action("withdraw", "Снять наличные", "Сумма в ₽, на�
 	return "Средства выданы."
 end)
 
-city.Action("sendMoney", "Перевод по чипу", "ID персонажа и сумма через пробел", function(_, char, input)
+city.Action("sendMoney", "Перевод по чипу", "Номер личного дела и сумма через пробел", function(_, char, input)
 	local id, raw = input:match("^(%d+)%s+([%d.,]+)$")
 	local to, receiver = activeCharacter(integer(id))
 	local amount = moneyAmount(raw, cfg.accountLimit)
-	if not to or to == char or not amount then return "Укажите ID другого активного персонажа и сумму." end
+	if not to or to == char or not amount then return "Укажите номер личного дела другого игрока и сумму." end
 	if not city.Chip(char) or not city.Chip(to) then return "Оба чипа должны быть активны." end
 	local from, dest = city.Person(char), city.Person(to)
 	local used = cycle(from, "transfers", city.Day())
@@ -371,7 +372,7 @@ local function fine(char, amount, reason)
 end
 city.Fine = fine
 
-city.Action("fine", "Выписать взыскание", "ID, сумма и основание через пробел", function(_, char, input, session)
+city.Action("fine", "Выписать взыскание", "Номер личного дела, сумма и основание через пробел", function(_, char, input, session)
 	local id, raw, reason = input:match("^(%d+)%s+([%d.,]+)%s+(.+)$")
 	local target, client = activeCharacter(integer(id))
 	local amount = moneyAmount(raw, 150)
@@ -383,7 +384,7 @@ city.Action("fine", "Выписать взыскание", "ID, сумма и о
 	return "Взыскание внесено в досье."
 end, court)
 
-city.Action("amnesty", "Утвердить амнистию", "ID персонажа", function(_, char, input)
+city.Action("amnesty", "Утвердить амнистию", "Номер личного дела", function(_, char, input)
 	local target = activeCharacter(integer(input))
 	if not target or target == char then return "Укажите другого активного персонажа." end
 	local person, today = city.Person(target), city.Day()
@@ -396,6 +397,11 @@ end, departments("gik", "kvd"))
 
 local requests = {housing = "nkt", permit = "nkt", appeal = "kpgb", complaint = "kpgb", supply = "ors", treatment = "nkz",
 	transfer = "gik", payroll = "gik"}
+local requestLabels = {housing = "жильё", permit = "пропуск", appeal = "апелляция", complaint = "жалоба",
+	supply = "снабжение", treatment = "лечение", transfer = "перевод", payroll = "начисления"}
+local requestAliases = {["жилье"] = "housing"}
+for key, label in pairs(requestLabels) do requestAliases[label] = key end
+function city.RequestLabel(id) return requestLabels[id] or "обращение" end
 local function apply(char, kind, message, housing, session)
 	local state = city.state
 	if not requests[kind] or #message < 4 then return "Укажите тип заявки и описание." end
@@ -423,8 +429,9 @@ local function apply(char, kind, message, housing, session)
 end
 city.SubmitApplication = apply
 
-city.Action("apply", "Подать заявку", "Тип housing / permit / complaint / supply / treatment / transfer, затем текст", function(_, char, value, session)
-	local kind, detail = value:match("^(%w+)%s+(.+)$")
+city.Action("apply", "Подать заявку", "Тип заявки и описание через пробел. Варианты: жильё, пропуск, жалоба, снабжение, лечение, перевод", function(_, char, value, session)
+	local kind, detail = value:match("^(%S+)%s+(.+)$")
+	kind = requestAliases[kind] or kind
 	if kind == "housing" then return city.HousingRequest(char, "flat", detail, session) end
 	if kind == "payroll" then return "Откройте расчётный лист нужной недели и нажмите «Оспорить начисление»." end
 	return kind and apply(char, kind, detail, nil, session) or "Укажите тип заявки и описание."
@@ -433,8 +440,9 @@ city.Action("appeal", "Подать апелляцию", "Опишите взы�
 	return apply(char, "appeal", value, nil, session)
 end)
 
-city.Action("resolve", "Рассмотреть заявку", "Номер, ok или no, затем объяснение", function(client, char, value)
-	local idText, status, reason = value:match("^(%d+)%s+(%a+)%s+(.+)$")
+city.Action("resolve", "Рассмотреть заявку", "Номер заявки, решение («одобрить» или «отказать») и объяснение", function(client, char, value)
+	local idText, status, reason = value:match("^(%d+)%s+(%S+)%s+(.+)$")
+	status = status == "одобрить" and "ok" or status == "отказать" and "no" or status
 	local row = findByID(city.state.applications, integer(idText))
 	if not row or row.owner == char:GetID() or row.status ~= "waiting" or row.untilTime <= city.Now()
 		or (status ~= "ok" and status ~= "no") then return "Укажите чужую открытую заявку и решение." end
@@ -501,16 +509,17 @@ city.Action("municipal", "Муниципальный баланс", nil, functio
 	return string.format("Бюджет %s · свет %d%% · вода %d%% · запасы %d/%d/%d/%d.", ix.currency.Get(state.budget),
 		math.Round(state.infrastructure.power), math.Round(state.infrastructure.water), state.stock.food, state.stock.fuel, state.stock.medicine, state.stock.utility)
 end, admin)
-city.Action("event", "Запустить или завершить событие", "Код события, stop, coldWave или coldWaveStop", function(_, _, value, session)
+city.Action("event", "Запустить или завершить событие", "Выберите событие или команду завершения", function(_, _, value, session)
 	if value == "coldWave" then return city.PlanColdWave() end
 	if value == "coldWaveStop" then return city.CancelColdWave() end
 	if value == "stop" then city.EndEvent("Завершено администратором") return "Событие завершено." end
-	return city.StartEvent(value, session.district) and "Событие запущено." or "Событие уже идёт или код неизвестен."
+	return city.StartEvent(value, session.district) and "Событие запущено." or "Событие уже идёт или недоступно."
 end, admin)
 
+local permitLabels = {day = "суточный", week = "недельный", night = "ночной служебный"}
 local function permit(char, mode)
 	local durations = {day = cfg.day, week = cfg.week, night = cfg.day}
-	if not durations[mode] then return "Укажите day, week или night." end
+	if not durations[mode] then return "Выберите суточный, недельный или ночной пропуск." end
 	if not city.Chip(char) then return "Нужен активный чип." end
 	local data = city.Person(char)
 	if mode == "night" and not city.Job(char) then return "Ночной пропуск оформляет ведомство." end
@@ -521,10 +530,10 @@ local function permit(char, mode)
 	if not city.Give(char, "wagtail_pass", {owner = char:GetID(), expires = ends, kind = mode, serial = city.ID()}) then return "Освободите место в инвентаре." end
 	if mode == "night" then data.nightUntil = ends else data.permitUntil = ends end
 	paid(char, fee)
-	city.PersonLog(char, "Оформлен пропуск · " .. mode)
+	city.PersonLog(char, "Оформлен пропуск · " .. permitLabels[mode])
 	return "Пропуск выдан и внесён в чип."
 end
-city.Action("permit", "Получить пропуск", "day — сутки, week — неделя, night — ночной для сотрудников", function(_, char, value) return permit(char, value) end)
+city.Action("permit", "Получить пропуск", "Выберите срок пропуска", function(_, char, value) return permit(char, value) end)
 city.Action("cross", "Проверить допуск КПП", nil, function(_, char, _, session)
 	if not city.state.districtPower[session.district] then return "Считыватель выключен. Предъявите бумажный пропуск дежурному." end
 	if not city.Chip(char) then return "Считывателю нужен активный чип." end
@@ -535,7 +544,7 @@ city.Action("cross", "Проверить допуск КПП", nil, function(_, 
 	return "Допуск подтверждён."
 end)
 
-city.Action("inspect", "Сверить документы", "ID персонажа у поста", function(client, char, name, session)
+city.Action("inspect", "Сверить документы", "Номер личного дела у поста", function(client, char, name, session)
 	local target, holder = activeCharacter(integer(name))
 	if not target or target == char or not holder:Alive() or holder:GetPos():DistToSqr(client:GetPos()) > 120 ^ 2 then return "Персонаж должен находиться рядом с постом." end
 	local pass = city.Inventory(target):HasItem("wagtail_pass")
@@ -595,9 +604,9 @@ city.Action("receive", "Вызвать следующего пациента", n
 	return "Вызван талон №" .. row.id .. "."
 end, clinic)
 
-city.Action("prescribe", "Выписать рецепт", "ID пациента с вызванным талоном", function(_, char, input)
+city.Action("prescribe", "Выписать рецепт", "Номер личного дела пациента с вызванным талоном", function(_, char, input)
 	local patient, client = activeCharacter(integer(input))
-	if not patient or patient == char then return "Укажите ID пациента." end
+	if not patient or patient == char then return "Укажите номер личного дела пациента." end
 	local data = city.Person(patient)
 	if (data.clinicUntil or 0) < city.Now() then return "Сначала вызовите талон пациента." end
 	data.prescription = city.Now() + cfg.day
@@ -647,7 +656,7 @@ city.Action("dorm", "Отдохнуть в общежитии", nil, function(cl
 	if not city.Rest(client, char, room and room.expires > city.Now() and "bed" or "dorm") then return "Начать отдых сейчас нельзя." end
 	return "Отдых начат. Движение или уход из общежития его прерывают."
 end)
-city.Action("store", "Убрать в личный шкафчик", "Код предмета из городского каталога", function(_, char, id, session)
+city.Action("store", "Убрать в личный шкафчик", "Выберите предмет из сумки", function(_, char, id, session)
 	local cold = session.station == "cellar"
 	if cold and not cfg.foodShelfHours[id] then return "В погреб принимают продукты со сроком хранения." end
 	if not city.catalogue[id] and not cfg.items[id] then return "Шкафчик принимает обычные предметы из городского каталога." end
@@ -746,7 +755,7 @@ end
 city.Action("cook", "Приготовить блюдо", "Выберите блюдо", craft)
 city.Action("craft", "Изготовить на верстаке", "Выберите рецепт", craft)
 
-city.Action("repairwear", "Починить одежду или инструмент", "Код предмета", function(client, char, id)
+city.Action("repairwear", "Починить одежду или инструмент", "Выберите вещь для ремонта", function(client, char, id)
 	local types = {scav_winter_coat = true, scav_winter_sweater = true, scav_tail_cover = true,
 		wagtail_shovel = true, wagtail_heating_tools = true}
 	if not types[id] then return "Этот инвентарь здесь не чинят." end
@@ -899,7 +908,7 @@ city.Action("newspaper", "Взять свежую газету", nil, function(_
 	city.SavePerson(char, person)
 	return "Газета выдана. Выпуск можно прочитать в инвентаре."
 end)
-city.Action("trade", "Услуги менялы", "Код товара · scav_bandage, scav_antibiotic, wagtail_coal или wagtail_compass", function(_, char, id)
+city.Action("trade", "Услуги менялы", "Выберите товар", function(_, char, id)
 	local allowed = {scav_bandage = true, scav_antibiotic = true, wagtail_coal = true, wagtail_compass = true}
 	if not allowed[id] then return "Такого товара сегодня нет." end
 	if city.state.event and city.state.event.id == "raid" then return "Торговец закрыл лавку до отбоя." end
@@ -929,7 +938,7 @@ function city.DescribeStation(lines, client, char, station)
 		lines[#lines + 1] = string.format("Счёт %s · долг %s · начисления %s · доверие Стаи %d", ix.currency.Get(person.bank),
 			ix.currency.Get(person.debt), ix.currency.Get(person.pendingWages), person.wild)
 		listRecent(lines, state.applications, function(row) return row.owner == id or station == "desk" and (client:IsAdmin() or row.department == dept) end,
-			function(row) return "Заявка №" .. row.id .. " · " .. row.kind .. " · " .. (row.answer or row.detail) end, 6)
+			function(row) return "Заявка №" .. row.id .. " · " .. city.RequestLabel(row.kind) .. " · " .. (row.answer or row.detail) end, 6)
 		listRecent(lines, person.log, nil, function(row) return city.Clock(row.at) .. " · " .. row.detail end, 6)
 	end
 	if station == "council" or station == "work" then

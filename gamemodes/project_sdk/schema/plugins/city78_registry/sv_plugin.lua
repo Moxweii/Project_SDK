@@ -91,6 +91,8 @@ end
 
 function registry.Use(client, entity)
 	if not IsValid(client) or not client:IsPlayer() or not registry.IsEntity(entity) then return end
+	local city = ix.wagtailCity
+	if city and city.HasTerminalSession and city.HasTerminalSession(client, entity) then return end
 	local screen = ix.wagtailStation
 	local x, y = screen.Aim(client, entity, registry.distance, true)
 	if not screen.Inside(x, y, screen.login) then return end

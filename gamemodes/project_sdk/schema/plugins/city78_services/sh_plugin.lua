@@ -3,7 +3,7 @@ PLUGIN.author = "Project SDK"
 PLUGIN.description = "Смены, снабжение, районные службы и городские события."
 
 ix.wagtailCity = {
-	snapshot = "wagtailCitySnapshot", action = "wagtailCityAction"
+	snapshot = "wagtailCitySnapshot", action = "wagtailCityAction", closeScreen = "wagtailCityCloseScreen"
 }
 local city = ix.wagtailCity
 ix.util.Include("sh_config.lua")
@@ -22,23 +22,20 @@ ix.util.Include("sv_station_news.lua")
 ix.util.Include("sv_world.lua")
 ix.util.Include("sv_exploration.lua")
 ix.util.Include("sv_offices.lua")
+ix.util.Include("sv_terminal_choices.lua")
 ix.util.Include("cl_archive.lua")
 ix.util.Include("cl_broadcast.lua")
 ix.util.Include("cl_panel.lua")
+ix.util.Include("cl_station.lua")
+ix.util.Include("cl_guide.lua")
 
 -- Источник координат стартовой расстановки — точки карты. Для других карт доступно меню Q.
 local function spawn(_, client, trace, class)
 	if not client:IsAdmin() or not trace.Hit then return end
 	local id = class:match("^wagtail_city_(%w+)$")
 	local def = city.config.stations[id]
-	if not def then return end
-	local pos, angles
-	if def.screen then
-		pos, angles = ix.wagtailStation.SpawnPose(client, trace)
-	elseif trace.HitNormal.z >= 0.6 then
-		pos = trace.HitPos + Vector(0, 0, def.z or 0)
-		angles = Angle(0, (client:GetPos() - trace.HitPos):Angle().y, 0)
-	end
+	if not def or not def.screen then return end
+	local pos, angles = ix.wagtailStation.SpawnPose(client, trace)
 	if not pos then return end
 	local entity = ents.Create(class)
 	if not IsValid(entity) then return end
@@ -50,7 +47,7 @@ end
 
 for id, def in pairs(city.config.stations) do
 	local entity = {Type = "anim", Base = "base_anim", PrintName = def.name, Category = "Project Wagtail / Службы",
-		Spawnable = true, AdminOnly = true, WagtailStation = id}
+		Spawnable = def.screen, AdminOnly = true, WagtailStation = id}
 	if SERVER then
 		entity.SpawnFunction = spawn
 		function entity:Initialize()

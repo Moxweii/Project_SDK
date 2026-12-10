@@ -558,7 +558,7 @@ function Schema:OnCharacterMenuCreated(menu)
 		end
 
 		local headerY = math.Round(height * 0.066)
-		draw.SimpleText("Half Life 2 RP", "ProjectSDKMenuAction", left, headerY, palette.accent)
+		draw.SimpleText("Ролевая игра по Half-Life 2", "ProjectSDKMenuAction", left, headerY, palette.accent)
 		if selected then
 			draw.SimpleText(selected.name, "ProjectSDKMenuLabel", width - left, headerY, palette.text, TEXT_ALIGN_RIGHT)
 		end

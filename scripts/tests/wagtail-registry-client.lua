@@ -129,42 +129,85 @@ ix.currency = {Get = function() return "0,50 ₽" end}
 ix.wagtailServiceUI.Scale = function(n) return n end
 ix.wagtailServiceUI.font = {}
 ix.wagtailServiceUI.Rect = noop
+ix.wagtailServiceUI.Frame = function() error("Терминал должен оставаться в пространстве карты") end
 ix.wagtailCity = {
-	action = "cityAction", snapshot = "citySnapshot", config = {
+	action = "cityAction", snapshot = "citySnapshot", closeScreen = "cityClose", config = {
 		range = 125, session = 45, stations = {civic = {name = "Гражданский терминал"}},
-		civic = {tariffs = {housing = 0.5}}
+		civic = {tariffs = {housing = 0.5}}, archive = {noteBytes = 560}, maxInput = 160
 	}
 }
 local city = ix.wagtailCity
 hook = {Add = noop, Remove = noop}
 net.ReadTable = read
 net.WriteString = net.WriteUInt
+function string.Trim(value) return value:match("^%s*(.-)%s*$") end
+KEY_ENTER = 64
+local entry
+vgui = {Create = function(class)
+	assert(class == "DTextEntry", "Видимое окно не должно открываться")
+	entry = {SetSize = noop, SetPos = noop, SetMultiline = noop, SetUpdateOnType = noop, SetValue = noop,
+		MakePopup = noop, SetKeyboardInputEnabled = noop, RequestFocus = noop,
+		SetMouseInputEnabled = function(_, enable) assert(not enable) end,
+		SetAlpha = function(_, alpha) assert(alpha == 0) end,
+		Remove = function(self) self.invalid = true end}
+	return entry
+end}
 PLUGIN = {}
 dofile(root .. "plugins/city78_services/cl_panel.lua")
+dofile(root .. "plugins/city78_services/cl_station.lua")
 local civicData = {
-	id = 26, screen = terminal, funds = {"7,50 ₽", "3,11 ₽"}, title = "Гражданский терминал",
-	actions = {{"civicHousing", "Подать заявку на жильё"}, {"civicPatrol", "Вызвать патруль МС"}},
-	choices = {civicHousing = {{"dorm", "Общежитие Слободы · от уровня 1"}}}
+	id = 26, screen = terminal, screenStation = "civic", funds = {"7,50 ₽", "3,11 ₽"}, title = "Гражданский терминал",
+	actions = {{"civicHousing", "Подать заявку на жильё"}, {"civicPatrol", "Вызвать патруль МС"},
+		{"permit", "Получить пропуск", "Выберите срок"}, {"appeal", "Подать апелляцию", "Укажите основание"}},
+	choices = {civicHousing = {{"dorm", "Общежитие Слободы · от уровня 1"}},
+		permit = {{"day", "Суточный пропуск · бесплатно"}, {"week", "Недельный · 20,00 ₽"}}}
 }
-packet = {civicData}
-callbacks[city.snapshot]()
-assert(click(410, 195))
+local function received(data)
+	packet = {data}
+	callbacks[city.snapshot]()
+end
+local function press(px, py)
+	city.DrawScreen(terminal)
+	return click(px, py)
+end
+received(civicData)
+assert(press(410, 195))
 city.DrawScreen(terminal)
 assert(drawn["БАЛАНС И НАЧИСЛЕНИЯ"] and drawn["3,11 ₽"])
-assert(click(90, 280) and click(110, 97))
+assert(press(90, 280) and press(110, 97))
 city.DrawScreen(terminal)
-assert(drawn["ТРЕБОВАНИЯ"] and drawn["0,50 ₽"])
-assert(click(110, 124) and click(440, 280))
+assert(drawn["ЗАЯВКА НА ЖИЛЬЁ"] and drawn["ЖИЛФОНД · СБОР ЗА ПОДАЧУ  0,50 ₽"])
+assert(press(110, 124) and press(440, 280))
 assert(sent[#sent][1] == city.action and sent[#sent][2] == 26 and sent[#sent][3] == "civicHousing" and sent[#sent][4] == "dorm")
 local submitted = #sent
-assert(click(440, 280) and #sent == submitted)
+assert(press(440, 280) and #sent == submitted)
 civicData.notice = "Заявка принята."
-packet = {civicData}
-callbacks[city.snapshot]()
+received(civicData)
 city.DrawScreen(terminal)
 assert(drawn["Заявка принята."] and drawn["ОТВЕТ ДИСПЕТЧЕРСКОЙ"])
-city.IsScreenCovered = function(entity) return entity == terminal end
-drawn = {}
-city.DrawScreen(terminal)
-assert(not next(drawn), "the opened window must replace the projection on the same terminal")
-print("Wagtail civic display: balance, housing selection, confirmation and pending request passed.")
+assert(press(90, 280) and press(110, 139))
+assert(press(110, 147) and press(110, 85) and press(440, 280))
+assert(sent[#sent][3] == "permit" and sent[#sent][4] == "day" and drawn["Суточный пропуск · бесплатно"])
+civicData.notice = "Пропуск выдан."
+received(civicData)
+assert(press(90, 280) and press(90, 280))
+assert(press(430, 232) and press(110, 234))
+assert(press(110, 150))
+entry:OnValueChange("Прошу пересмотреть взыскание.")
+entry:OnKeyCodeTyped(KEY_ENTER)
+assert(entry.invalid)
+assert(press(440, 280))
+assert(sent[#sent][3] == "appeal" and sent[#sent][4] == "Прошу пересмотреть взыскание.")
+assert(city.HasScreenSession(terminal))
+received({id = 26, screenClosed = true})
+assert(not city.HasScreenSession(terminal))
+
+terminal.GetClass = function() return registry.entity end
+received({id = 27, title = "Канцелярия", screen = terminal, screenOffice = true,
+	actions = {{"officePost", "Запись ведомства", "Текст записи"}}, lines = {"Запланирован обход."}})
+assert(city.HasScreenSession(terminal))
+registry.Draw(terminal)
+assert(drawn["ОПЕРАЦИИ"] and drawn["Запись ведомства"])
+assert(press(90, 280) and not city.HasScreenSession(terminal))
+assert(sent[#sent][1] == city.closeScreen and sent[#sent][2] == 27)
+print("Wagtail civic display: housing, Russian permit choices, text entry, office projection and server revocation passed.")

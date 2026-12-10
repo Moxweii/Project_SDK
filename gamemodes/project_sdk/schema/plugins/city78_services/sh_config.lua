@@ -10,6 +10,7 @@ local function station(name, model, z, point, actions, stocks)
 end
 
 city.config = {
+	cargoNames = {food = "Продовольствие", fuel = "Топливо", medicine = "Медикаменты", utility = "Хозяйственные материалы"},
 	range = 125, session = 45, maxInput = 160, snapshotRows = 30, maxJournal = 80, maxPending = 96,
 	minute = 60, day = 86400, week = 604800, orderDelay = 86400, ticketDelay = 55,
 	serviceQueues = {stations = {"warehouse", "bath", "desk"}, life = 900, call = 65, estimate = 35, exchange = 45},

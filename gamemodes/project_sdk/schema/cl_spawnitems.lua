@@ -67,7 +67,7 @@ local function build()
 	search:Dock(TOP)
 	search:DockMargin(8, 8, 8, 6)
 	search:SetTall(scale(36))
-	search:SetPlaceholderText("Поиск по названию, ID или категории")
+	search:SetPlaceholderText("Поиск по названию, коду или категории")
 	search:SetUpdateOnType(true)
 
 	local hint = panel:Add("DLabel")

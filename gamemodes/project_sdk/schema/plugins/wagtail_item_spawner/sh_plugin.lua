@@ -16,8 +16,8 @@ local system = ix.wagtailSpawner
 ix.util.Include("sv_spawner.lua")
 ix.util.Include("cl_spawner.lua")
 
-local marker = {Type = "anim", Base = "base_anim", PrintName = "Точка спавна предметов", Category = "Project Wagtail / Службы",
-	Spawnable = true, AdminOnly = true, bNoPersist = true}
+local marker = {Type = "anim", Base = "base_anim", PrintName = "Точка появления предметов", Category = "Project Wagtail / Службы",
+	Spawnable = false, AdminOnly = true, bNoPersist = true}
 
 if SERVER then
 	function marker:SpawnFunction(client, trace)

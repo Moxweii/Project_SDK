@@ -4,8 +4,8 @@ local station = ix.wagtailStation
 station.model = "models/props_combine/combine_interface001.mdl"
 station.width, station.height, station.scale = 600, 362, 0.077
 station.lightRange, station.fade = 215, 0.42
-station.forward, station.side, station.up = 37, 23, 66
-station.tilt, station.wallInset, station.wallHeight = 90, 12, 49
+station.forward, station.side, station.up = 27, 23, 66
+station.tilt, station.wallInset, station.wallHeight = 76, 12, 49
 station.login = {x = 160, y = 225, w = 280, h = 40}
 station.fallbackNews = "ГОРОДСКАЯ СВОДКА  /  Следите за объявлениями диспетчерской и расписанием выдачи пайков."
 

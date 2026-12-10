@@ -13,6 +13,7 @@ local ledgerKey = "city78Registry"
 
 util.AddNetworkString(city.snapshot)
 util.AddNetworkString(city.action)
+util.AddNetworkString(city.closeScreen)
 
 function city.Now()
 	return math.floor(ix.date.Get():spanseconds())
@@ -270,15 +271,17 @@ local function description(client, session, notice)
 		district = cfg.districts[area].name, actions = actions, lines = lines,
 		stock = station and cfg.stations[station].stocks and city.StockChoices(char, station),
 		rumors = (station == "board" or station == "radio") and city.RumorChoices(char),
-		choices = (station == "civic" or station == "dorm") and city.CivicChoices()
-			or city.RecipeChoices and city.RecipeChoices(station),
+		choices = city.TerminalChoices and city.TerminalChoices(char, station, actions),
 		civic = station == "civic",
 		archive = city.ArchiveSnapshot(char, session),
 		air = city.AirSnapshot(session),
 		cards = station == "civic" and city.CivicCards(char),
 		queue = queue,
-		screen = session.screen and session.entity or nil,
-		terminal = (session.screen or session.office) and session.entity or nil,
+		guide = city.CivicGuideSnapshot(char),
+		screen = (session.screen or session.office) and session.entity or nil,
+		screenStation = station,
+		screenOffice = session.office ~= nil,
+		screenTime = math.max(0, session.expires - CurTime()),
 		funds = session.screen and station == "civic" and {
 			ix.currency.Get(char:GetMoney()), ix.currency.Get(person.bank or 0)
 		} or nil,
@@ -314,8 +317,42 @@ end
 
 function city.OpenStation(client, entity)
 	local char, id = city.Actor(client), stationID(entity)
-	if char and id and near(client, entity) then open(client, char, id, entity) end
+	if char and id and near(client, entity) then open(client, char, id, entity, nil, nil, cfg.stations[id].screen) end
 end
+
+function city.HasTerminalSession(client, entity)
+	local session = sessions[client]
+	return session and (session.office or session.screen) and session.entity == entity and CurTime() < session.expires
+end
+
+net.Receive(city.closeScreen, function(length, client)
+	if length ~= 32 then return end
+	local id = net.ReadUInt(32)
+	local session = sessions[client]
+	if session and session.id == id and (session.screen or session.office) then sessions[client] = nil end
+end)
+
+local nextScreenCheck = 0
+hook.Add("Think", "WagtailCityValidateScreens", function()
+	local now = CurTime()
+	if now < nextScreenCheck then return end
+	nextScreenCheck = now + 0.3
+	for client, session in pairs(sessions) do
+		if session.screen or session.office then
+			local current = city.Actor(client)
+			if current ~= session.character or now >= session.expires
+				or session.screen and not near(client, session.entity)
+				or session.access and not session.access(client, current) then
+				sessions[client] = nil
+				if IsValid(client) then
+					net.Start(city.snapshot)
+					net.WriteTable({id = session.id, screenClosed = true})
+					net.Send(client)
+				end
+			end
+		end
+	end
+end)
 
 function city.UseScreen(client, entity)
 	local screen = ix.wagtailStation
@@ -323,6 +360,7 @@ function city.UseScreen(client, entity)
 	if not id or not cfg.stations[id].screen or not screen then return end
 	local char = city.Actor(client)
 	if not char then return end
+	if city.HasTerminalSession(client, entity) then return end
 	local x, y = screen.Aim(client, entity, cfg.range, true)
 	if not screen.Inside(x, y, screen.login) or not near(client, entity) then return end
 	if CurTime() >= (client.wagtailScreenNext or 0) then
@@ -419,6 +457,7 @@ function PLUGIN:SaveData()
 end
 
 function PLUGIN:OnUnload()
+	hook.Remove("Think", "WagtailCityValidateScreens")
 	stopping = true
 	city.ResetBroadcast()
 	if city.ClearScreenNews then city.ClearScreenNews() end
@@ -443,6 +482,7 @@ end
 
 function PLUGIN:PlayerLoadedCharacter(client, character)
 	self:PlayerDisconnected(client)
+	city.CivicSyncGuide(client, character)
 	local inventory = character:GetInventory()
 	if inventory then
 		for _, item in pairs(inventory:GetItems()) do city.MarkFood(item) end

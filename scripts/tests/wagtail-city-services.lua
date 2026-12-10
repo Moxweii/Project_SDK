@@ -98,6 +98,7 @@ for id in pairs(city.catalogue) do
 end
 for id, def in pairs(city.config.stations) do
 	assert(definitions["wagtail_city_" .. id], id)
+	assert(definitions["wagtail_city_" .. id].Spawnable == def.screen, id)
 	for _, action in ipairs(def.actions) do assert(city.actions[action], id .. " . " .. action) end
 end
 
@@ -147,7 +148,10 @@ local function character(id, race, department)
 	function client:GetPos() return self.pos end
 	function client:EyePos() return self.pos + Vector(0, 0, 52) end
 	function client:GetVelocity() return Vector() end
-	function client:SetLocalVar() end
+	function client:SetLocalVar(key, value)
+		self.localVars = self.localVars or {}
+		self.localVars[key] = value
+	end
 	function client:SetAction(title) self.progress = title end
 	function client:Notify(notice) self.notice = notice end
 	clients[#clients + 1] = client
@@ -684,10 +688,12 @@ sites.civic = civicTerminal
 request(guideClient, visit(guideClient, "civic"), "civicGuide", "")
 local itinerary = city.Person(guideChar).civic.guide
 assert(itinerary and itinerary.step == 1)
+assert(guideClient.localVars.wagtailGuide.label == city.config.stations.desk.name)
 request(guideClient, visit(guideClient, "work"), "civicGuideStep", "")
 assert(itinerary.step == 1 and not itinerary.done)
 request(guideClient, visit(guideClient, "desk"), "civicGuideStep", "")
 assert(itinerary.step == 2)
+assert(guideClient.localVars.wagtailGuide.point == sites.warehouse:GetPos())
 local atORS = visit(guideClient, "warehouse")
 guideInv.full = true
 request(guideClient, atORS, "civicGuideStep", "")
@@ -700,6 +706,7 @@ local atWork = visit(guideClient, "work")
 request(guideClient, atWork, "civicGuideStep", "")
 request(guideClient, atWork, "civicGuideStep", "")
 assert(itinerary.done and city.Ledger(guideChar).loyalty == 1)
+assert(not guideClient.localVars.wagtailGuide)
 
 -- Очередь в баню. Место нельзя обойти, а обмен требует запроса с обеих сторон.
 dateTime = allocationAt + 9 * 3600
@@ -820,16 +827,24 @@ local terminalScreen = ix.wagtailStation
 assert(city.config.stations.civic.screen and not city.config.stations.kitchen.screen)
 terminalScreen.Aim = function() return 12, 12 end
 resident.pos = civicTerminal:GetPos()
+local previousVisit = payloads[resident]
+input = {previousVisit.id}
+handlers[city.closeScreen](32, resident)
 assert(not city.UseScreen(resident, civicTerminal))
 terminalScreen.Aim = function() return terminalScreen.login.x + 1, terminalScreen.login.y + 1 end
 assert(city.UseScreen(resident, civicTerminal))
 local screenData = payloads[resident]
 assert(screenData.civic and screenData.screen and screenData.funds[1]:find("₽", 1, true))
+assert(screenData.choices.permit[1][1] == "day" and screenData.choices.permit[1][2]:find("Суточный", 1, true))
 assert(offered(screenData, "civicPatrol") and not offered(screenData, "resolve"))
 local officer = character(91, "human", "ms")
 local call = request(resident, screenData.id, "civicPatrol", "")
 assert(call.notice:find("Запрос передан", 1, true) and officer.notice:find("Вызов с гражданского терминала", 1, true))
 assert(request(resident, screenData.id, "civicPatrol", "").notice:find("До повторного вызова", 1, true))
+resident.pos = Vector(0, 0)
+hooks.WagtailCityValidateScreens()
+assert(payloads[resident].screenClosed and not city.HasTerminalSession(resident, civicTerminal))
+resident.pos = civicTerminal:GetPos()
 resident.IsAdmin = function() return false end
 console.civic_news_add(resident, nil, nil, "Попытка сменить сводку")
 assert(#city.state.stationNews == 0)

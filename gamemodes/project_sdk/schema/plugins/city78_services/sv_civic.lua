@@ -160,7 +160,21 @@ local function guideLocation(guide)
 	return cfg.stations[guideStops[guide.step]].name
 end
 
-city.Action("civicGuide", "Начать памятку «Первый день»", nil, function(_, char)
+function city.CivicGuideSnapshot(char)
+	local data = char:GetData("wagtailCity")
+	local guide = data and data.civic and data.civic.guide
+	if not guide or guide.done or guide.map ~= game.GetMap() or not city.IsCityResident(char) then return end
+	local id = guideStops[guide.step]
+	local entity = id and city.GetStation(id)
+	if not IsValid(entity) then return end
+	return {id = char:GetID(), step = guide.step, total = #guideStops, label = guideLocation(guide), point = entity:GetPos()}
+end
+
+function city.CivicSyncGuide(client, char)
+	if IsValid(client) then client:SetLocalVar("wagtailGuide", char and city.CivicGuideSnapshot(char) or nil) end
+end
+
+city.Action("civicGuide", "Начать памятку «Первый день»", nil, function(client, char)
 	if not city.IsCityResident(char) then return "Памятка предназначена для жителей города." end
 	local person = city.Person(char)
 	local record = account(person)
@@ -168,6 +182,7 @@ city.Action("civicGuide", "Начать памятку «Первый день»
 	if guide then
 		if guide.done then return "Маршрут «Первый день» уже пройден." end
 		if guide.map ~= game.GetMap() then return "Маршрут начат на другой карте." end
+		city.CivicSyncGuide(client, char)
 		return "Следующая точка · " .. guideLocation(guide) .. "."
 	end
 	for _, id in ipairs(guideStops) do
@@ -175,6 +190,7 @@ city.Action("civicGuide", "Начать памятку «Первый день»
 	end
 	record.guide = {step = 1, map = game.GetMap()}
 	city.PersonLog(char, "Начат маршрут «Первый день»")
+	city.CivicSyncGuide(client, char)
 	return "Начните с приёмной НКТ. Дальше маршрут виден в городском меню F1."
 end)
 
@@ -189,15 +205,18 @@ city.Action("civicGuideStep", "Отметиться по памятке «Пер
 	if session.station == "desk" then
 		guide.step = 2
 		city.PersonLog(char, "Памятка · разъяснён порядок прописки и получения пропуска")
+		city.CivicSyncGuide(client, char)
 		return "НКТ отмечен. Идите в ОРС за талоном на обед."
 	elseif session.station == "warehouse" then
 		if not city.Give(char, "wagtail_meal_voucher") then return "Освободите место в инвентаре для талона." end
 		guide.step = 3
 		city.PersonLog(char, "Памятка · получен стартовый талон")
+		city.CivicSyncGuide(client, char)
 		return "Талон у вас. Его можно обменять здесь на обед. Последняя точка — табельная смен."
 	end
 	guide.done = true
 	city.Points(char, 1, 0, "Пройден маршрут «Первый день»")
+	city.CivicSyncGuide(client, char)
 	return "Маршрут завершён. Здесь открывают смены и забирают начисления."
 end, guidanceAt)
 
@@ -246,5 +265,6 @@ end
 function PLUGIN:CharacterVarChanged(character, field, before, after)
 	if field == "faction" and before ~= after and character:GetData("wagtailCity") then
 		city.CivicTick(character, city.Now())
+		if character.GetPlayer then city.CivicSyncGuide(character:GetPlayer(), character) end
 	end
 end
