@@ -1,0 +1,7 @@
+"WorldVertexTransition"
+{
+	"$basetexture" "wagtail_kotun/snow"
+	"$basetexture2" "wagtail_kotun/stone"
+	"$surfaceprop" "dirt"
+	"$surfaceprop2" "dirt"
+}
