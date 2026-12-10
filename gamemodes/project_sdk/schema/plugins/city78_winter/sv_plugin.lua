@@ -4,6 +4,13 @@ local stateAt, tickAt, weather = 0, 0, 0
 local nextSnow, heatAt = 0, nil
 local loading, unloading = false, false
 local up = Vector(0, 0, 16384)
+local kotunFixtures = {
+	kotun_winter_boiler = "wagtail_boiler",
+	kotun_winter_radiator_04e = "wagtail_radiator",
+	kotun_winter_radiator_17 = "wagtail_radiator",
+	kotun_winter_m07 = "wagtail_snowdrift"
+}
+local kotunSaved = {}
 
 local function openToWeather(pos, filter)
 	local trace = util.TraceLine({start = pos, endpos = pos + up, filter = filter, mask = MASK_SOLID_BRUSHONLY})
@@ -121,6 +128,10 @@ local function updateJobs(now)
 				job.pile:SetBroken(false)
 				client:Notify("Отопление отремонтировано.")
 				exposure = {}
+				local city = ix.wagtailCity
+				if job.pile.wagtailHeatGroup and city and city.Journal then
+					city.Journal("Отопление", "Отремонтирован узел «Котунь»", city.District(job.pile:GetPos()))
+				end
 			else
 				job.pile:SetSnowDepth(0)
 				job.pile:SetNotSolid(true)
@@ -172,7 +183,12 @@ local function updateHeat(now)
 			local hot = false
 			if not entity:GetBroken() then
 				for _, boiler in ipairs(active) do
-					if entity:GetPos():DistToSqr(boiler:GetPos()) <= winter.pipeRange ^ 2 then hot = true break end
+					local group = entity.wagtailHeatGroup
+					if (group and group == boiler.wagtailHeatGroup)
+						or (not group and entity:GetPos():DistToSqr(boiler:GetPos()) <= winter.pipeRange ^ 2) then
+						hot = true
+						break
+					end
 				end
 			end
 			setHeat(entity, hot, dt, winter.heater[kind])
@@ -213,8 +229,8 @@ function PLUGIN:Think()
 	end
 	if now < stateAt then return end
 	stateAt = now + 3
-	if #Schema.wagtailWinter > 0 then
-		-- Метель меняется каждые шесть реальных минут; карты видят одинаковый прогноз.
+	if #Schema:GetWinterWeatherProfiles() > 0 then
+		-- Сервер задаёт фазу прогноза для всех клиентов.
 		local index = Schema:GetWinterWeatherIndex(os.time())
 		if index ~= weather then weather = index SetGlobalInt("wagtailWinterForecast", weather) end
 	end
@@ -276,6 +292,11 @@ local function place(entry, mapFixture)
 	entity:SetPos(entry.pos)
 	entity:SetAngles(entry.angles)
 	entity.wagtailMapFixture = mapFixture
+	entity.wagtailWinterTemporary = entry.temporary
+	entity.wagtailWinterAnchor = entry.anchor
+	if entry.anchor and (entry.class == "wagtail_boiler" or entry.class == "wagtail_radiator") then
+		entity.wagtailHeatGroup = "kotun"
+	end
 	entity.winterSavedDepth, entity.winterWear = entry.depth, math.Clamp(tonumber(entry.wear) or 0, 0, 1)
 	entity.fuelUntil = entry.fuel and CurTime() + math.Clamp(entry.fuel, 0, winter.fuelTime * 2)
 	entity:Spawn()
@@ -283,15 +304,47 @@ end
 
 function PLUGIN:LoadData()
 	loading = true
+	kotunSaved = {}
 	for _, entry in ipairs(self:GetData({})) do
 		for _, definition in ipairs(winter.definitions) do
-			if entry.class == definition.class then place(entry) break end
+			if entry.class == definition.class then
+				if not entry.anchor then
+					place(entry)
+				elseif kotunFixtures[entry.anchor] == entry.class then
+					kotunSaved[entry.anchor] = entry
+				end
+				break
+			end
 		end
 	end
 	loading = false
 end
 
 function PLUGIN:PostLoadData()
+	if game.GetMap() == "rp_komsomolsk_kotun" then
+		local placed = {}
+		for entity in pairs(entities) do
+			if entity.wagtailWinterAnchor then placed[entity.wagtailWinterAnchor] = true end
+		end
+		for name, class in pairs(kotunFixtures) do
+			local anchor = not placed[name] and ents.FindByName(name)[1]
+			if IsValid(anchor) then
+				local saved = kotunSaved[name] or {}
+				place({anchor = name, class = class, pos = anchor:GetPos(), angles = anchor:GetAngles(),
+					depth = saved.depth, fuel = saved.fuel, wear = saved.wear})
+			end
+		end
+		if not self.wagtailMapLampsPlaced then
+			for i = 1, 6 do
+				local anchor = ents.FindByName("kotun_winter_lamp_" .. i)[1]
+				if IsValid(anchor) then
+					place({class = "wagtail_streetlamp", pos = anchor:GetPos(), angles = anchor:GetAngles(), temporary = true})
+				end
+			end
+			self.wagtailMapLampsPlaced = true
+		end
+		return
+	end
 	if game.GetMap() ~= "rp_nizhnelesograviysk" then return end
 	if not self.wagtailMapLampsPlaced then
 		self.wagtailMapLampsPlaced = true
@@ -322,12 +375,15 @@ end
 function PLUGIN:SaveData()
 	local data = {}
 	for entity, kind in pairs(entities) do
-		if IsValid(entity) and not entity.wagtailMapFixture then
-			data[#data + 1] = {class = entity:GetClass(), pos = entity:GetPos(), angles = entity:GetAngles(),
+		if IsValid(entity) and not entity.wagtailMapFixture and not entity.wagtailWinterTemporary then
+			local record = {class = entity:GetClass(), pos = entity:GetPos(), angles = entity:GetAngles(),
+				anchor = entity.wagtailWinterAnchor,
 				depth = kind == "snow" and entity:GetSnowDepth() or nil,
 				fuel = entity.fuelUntil and math.max(0, entity.fuelUntil - CurTime()) or nil, wear = entity.winterWear}
+			if record.anchor then kotunSaved[record.anchor] = record else data[#data + 1] = record end
 		end
 	end
+	for _, record in pairs(kotunSaved) do data[#data + 1] = record end
 	self:SetData(data)
 end
 

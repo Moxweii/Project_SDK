@@ -872,3 +872,28 @@ plugin:Think()
 assert(supplies:HasItem("wagtail_compass") and not supplies:HasItem("wagtail_scrap"))
 
 print("Городские службы: жилфонд, очереди, мороз, личный дневник и расчётные листы — OK")
+
+-- Маркеры BSP создают одну рабочую стойку, а сохранение не дублирует её при загрузке.
+currentMap = "rp_komsomolsk_kotun"
+local clinicAnchor = {GetPos = function() return Vector(-8200, 6200, 55) end, GetAngles = function() return {} end}
+local clinicFixture, created = nil, 0
+function ents.FindByName(name) return name == "kotun_service_clinic" and {clinicAnchor} or {} end
+function ents.Create(class)
+	assert(class == "wagtail_city_clinic")
+	created = created + 1
+	local fixture = station("clinic")
+	function fixture:SetPos(pos) self.pos = pos end
+	function fixture:GetPos() return self.pos end
+	function fixture:SetAngles(angles) self.angles = angles end
+	function fixture:GetAngles() return self.angles end
+	function fixture:CallOnRemove() end
+	function fixture:Spawn() city.TrackStation(self) end
+	clinicFixture = fixture
+	return fixture
+end
+plugin:PostLoadData()
+plugin:PostLoadData()
+assert(created == 1 and clinicFixture.wagtailMapFixture and clinicFixture:GetPos().z == 55)
+plugin:SaveData()
+for _, entry in ipairs(saved.stations) do assert(entry.id ~= "clinic") end
+print("Котунь: служебная стойка появляется один раз по маркеру BSP — OK")

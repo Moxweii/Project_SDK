@@ -155,10 +155,16 @@ function city.Price(id, character)
 	return math.max(0.01, city.RoundMoney(data.price * city.MarketFactor(data.group) * surcharge))
 end
 
+local kotunDistricts = {
+	centre = {-7800, 4800}, civil = {-10900, 5400}, sloboda = {-7100, 1400},
+	joint = {-4700, 4400}, industry = {5700, -6900}, forest = {7300, 4100}
+}
+
 function city.District(pos)
 	local winner, best
+	local districts = game and game.GetMap() == "rp_komsomolsk_kotun" and kotunDistricts
 	for _, id in ipairs(cfg.districtOrder) do
-		local p = cfg.districts[id].point
+		local p = districts and districts[id] or cfg.districts[id].point
 		local distance = (pos.x - p[1]) ^ 2 + (pos.y - p[2]) ^ 2
 		if not best or distance < best then winner, best = id, distance end
 	end
@@ -426,6 +432,23 @@ end
 
 function PLUGIN:PostLoadData()
 	local revision = city.seedRevision or 0
+	if game.GetMap() == "rp_komsomolsk_kotun" then
+		local placed = {}
+		for entity in pairs(stations) do placed[stationID(entity)] = true end
+		for id, def in pairs(cfg.stations) do
+			local anchor = not placed[id] and ents.FindByName("kotun_service_" .. id)[1]
+			if IsValid(anchor) then
+				local entity = ents.Create("wagtail_city_" .. id)
+				if IsValid(entity) then
+					entity.wagtailMapFixture = true
+					entity:SetPos(anchor:GetPos() + Vector(0, 0, def.z))
+					entity:SetAngles(anchor:GetAngles())
+					entity:Spawn()
+				end
+			end
+		end
+		return
+	end
 	if revision >= cfg.stationSeedRevision or game.GetMap() ~= "rp_nizhnelesograviysk" then return end
 	local placed = {}
 	for entity in pairs(stations) do placed[stationID(entity)] = true end
@@ -451,7 +474,9 @@ function PLUGIN:SaveData()
 	local list = {}
 	for entity in pairs(stations) do
 		local id = stationID(entity)
-		if id then list[#list + 1] = {id = id, pos = entity:GetPos(), angles = entity:GetAngles()} end
+		if id and not entity.wagtailMapFixture then
+			list[#list + 1] = {id = id, pos = entity:GetPos(), angles = entity:GetAngles()}
+		end
 	end
 	self:SetData({state = city.state, stations = list, seedRevision = city.seedRevision})
 end

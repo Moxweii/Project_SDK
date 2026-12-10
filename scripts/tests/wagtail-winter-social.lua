@@ -191,6 +191,66 @@ winterPlugin:Think()
 assert(lamp:GetLampPower() == 0)
 print("Winter: heating, snow clearing, cold-wave coal and wear, district lamps and blackout passed.")
 
+-- Расставленные на карте узлы поднимаются по имени, даже если VMF изменил их координаты.
+game = {GetMap = function() return "rp_komsomolsk_kotun" end}
+assert(Schema:GetWinterWeatherIndex(0) == 1 and Schema:GetWinterWeatherIndex(360) == 2)
+assert(Schema:GetWinterWeatherProfiles()[1][4] == "none" and Schema:GetWinterWeatherProfiles()[2][4] == "snow")
+local placed, anchors, kinds = {}, {}, {
+	wagtail_boiler = "boiler", wagtail_radiator = "radiator", wagtail_snowdrift = "snow"
+}
+local saved = {
+	{anchor = "kotun_winter_m07", class = "wagtail_snowdrift", depth = 0},
+	{anchor = "kotun_winter_boiler", class = "wagtail_boiler", fuel = 305},
+	{anchor = "kotun_winter_radiator_17", class = "wagtail_radiator", wear = 0.4}
+}
+winter.definitions = {}
+for class in pairs(kinds) do winter.definitions[#winter.definitions + 1] = {class = class} end
+for id, x in pairs({kotun_winter_boiler = 2000, kotun_winter_radiator_17 = 5000, kotun_winter_m07 = 15000}) do
+	anchors[id] = {GetPos = function() return Vector(x) end, GetAngles = function() return {} end}
+end
+ents = {FindByName = function(name) return {anchors[name]} end}
+function ents.Create(class)
+	local result = entity(kinds[class], 0)
+	function result:SetPos(pos) self.pos = pos end
+	function result:SetAngles(angles) self.angles = angles end
+	function result:GetAngles() return self.angles end
+	function result:GetClass() return class end
+	function result:Spawn()
+		if self.winterSavedDepth then self:SetSnowDepth(self.winterSavedDepth) end
+		assert(not placed[self.wagtailWinterAnchor])
+		placed[self.wagtailWinterAnchor] = self
+		winter.Track(self)
+	end
+	return result
+end
+function winterPlugin:GetData() return saved end
+function winterPlugin:SetData(data) saved = data end
+function boiler:GetClass() return "wagtail_boiler" end
+function radiator:GetClass() return "wagtail_radiator" end
+function pile:GetClass() return "wagtail_snowdrift" end
+function stove:GetClass() return "wagtail_stove" end
+function fire:GetClass() return "wagtail_campfire" end
+function lamp:GetClass() return "wagtail_streetlamp" end
+for _, tracked in ipairs({boiler, radiator, pile, stove, fire, lamp}) do
+	function tracked:GetAngles() return {} end
+end
+winterPlugin:LoadData()
+winterPlugin:PostLoadData()
+winterPlugin:PostLoadData()
+assert(placed.kotun_winter_m07:GetSnowDepth() == 0)
+now = 629
+local systemTime = os.time
+os.time = function() return 0 end
+winterPlugin:Think()
+os.time = systemTime
+assert(placed.kotun_winter_radiator_17:GetHeating() and placed.kotun_winter_radiator_17.winterWear == 0.4)
+winterPlugin:SaveData()
+local actual = {}
+for _, record in ipairs(saved) do if record.anchor then actual[record.anchor] = record end end
+assert(actual.kotun_winter_m07.depth == 0 and actual.kotun_winter_m07.pos.x == 15000)
+assert(actual.kotun_winter_boiler.fuel == 302 and actual.kotun_winter_radiator_17.wear == 0.4)
+print("Котунь: два погодных профиля, устойчивая привязка узлов и отопление по группе — OK")
+
 PLUGIN = {}
 dofile(root .. "plugins/city78_social/sv_plugin.lua")
 local social, mood = ix.wagtailSocial, PLUGIN

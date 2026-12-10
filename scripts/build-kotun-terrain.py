@@ -10,11 +10,16 @@ from srctools import Keyvalues, Vec
 from srctools.vmf import Side, UVAxis, VMF
 from srctools.vtf import ImageFormats, VTF, VTFFlags
 
+from kotun_layout import LANDMARKS, LOTS, ROADS, WALLS, atlas_bounds, stations
+from kotun_structures import SIGNS, render_buildings, render_forest, render_landmarks, render_roads, render_skybox, render_wall
+
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "rp_komsomolsk_kotun"
 VMF_PATH = ROOT / "mapsrc" / f"{NAME}.vmf"
 MATERIALS = ROOT / "materials" / "wagtail_kotun"
+SKY_MATERIALS = ROOT / "materials" / "skybox"
+SKY_NAME = "wagtail_kotun"
 PLAN_PATH = ROOT / "docs" / "media" / "kotun_terrain_plan.png"
 DRAFT_WIDTH, DRAFT_HEIGHT = 1888, 1335
 X_LIMIT, Y_LIMIT = 12288, 8688
@@ -36,7 +41,7 @@ RIVER = (
      (1148, 695), (1210, 734), (1300, 752), (1405, 774), (1493, 793),
      (1595, 826), (1691, 857), (1789, 859), (1888, 862)),
 )
-SPAWNS = ((469, 388), (416, 405), (503, 405), (386, 332), (532, 345), (609, 304))
+SPAWNS = ((181, 237), (167, 243), (153, 249), (139, 255), (125, 261), (111, 267))
 
 
 def world(u, v):
@@ -93,16 +98,66 @@ def terrain(x, y):
     join_x, join_y = world(*JUNCTION)
     fan = 1 - smoothstep(0, 1000, np.hypot(x - join_x, y - join_y))
     # Каждая ветвь плавно выходит к общей отметке уреза. У слияния русло шире.
-    water_edge = 207 + 102 * fan + 30 * np.sin(x / 1710 + y / 2270) ** 2
+    water_edge = 350 + 174 * fan + 78 * smoothstep(0, 3600, join_y - y)
+    water_edge += 36 * np.sin(x / 1710 + y / 2270) ** 2
     bed = WATER_Z - 112 + 112 * smoothstep(0, water_edge, distance)
     bank = WATER_Z + (ground - WATER_Z) * smoothstep(water_edge, water_edge + 650, distance)
     return np.where(distance <= water_edge, bed, bank), distance
 
 
-def mesh():
+def road_layout():
+    result = []
+    for road in ROADS:
+        xy, offsets, transverse = stations(road, world)
+        height = terrain(xy[:, 0], xy[:, 1])[0] + 8
+        span = None
+        if road.bridge:
+            wet = np.flatnonzero(height < WATER_Z + 20)
+            assert wet.size >= 3, road.bridge
+            first = max(1, wet[0] - 1)
+            last = min(len(xy) - 2, wet[-1] + 1)
+            assert height[first] > WATER_Z and height[last] > WATER_Z, road.bridge
+            deck = max(height[first], height[last], WATER_Z + 94)
+            before = np.maximum(offsets[first] - offsets, 0)
+            after = np.maximum(offsets - offsets[last], 0)
+            height = np.maximum(height, deck - (before + after) * .11)
+            span = (first, last)
+        result.append((road, xy, offsets, transverse, height, span))
+    return result
+
+
+def grade(x, y, z, routes):
+    """Плавно стыкуем дороги с террасами, сохраняя подводное русло."""
+    for road, xy, _, _, height, span in routes:
+        best = np.full(z.shape, np.inf)
+        profile = np.zeros_like(z)
+        apron = road.width / 2 + 192
+        for i, (a, b) in enumerate(zip(xy, xy[1:])):
+            if span and span[0] <= i < span[1]:
+                continue
+            crop = (x > min(a[0], b[0]) - apron) & (x < max(a[0], b[0]) + apron)
+            crop = crop & (y > min(a[1], b[1]) - apron) & (y < max(a[1], b[1]) + apron)
+            if not np.any(crop):
+                continue
+            delta = b - a
+            ox = np.broadcast_to(x, z.shape)[crop] - a[0]
+            oy = np.broadcast_to(y, z.shape)[crop] - a[1]
+            t = np.clip((ox * delta[0] + oy * delta[1]) / (delta @ delta), 0, 1)
+            distance = np.hypot(ox - t * delta[0], oy - t * delta[1])
+            close = distance < best[crop]
+            sampled = height[i] + t * (height[i + 1] - height[i])
+            profile[crop] = np.where(close, sampled, profile[crop])
+            best[crop] = np.minimum(best[crop], distance)
+        weight = (1 - smoothstep(road.width / 2, apron, best)) * (z > WATER_Z)
+        z = z + weight * (np.maximum(profile - 18, WATER_Z + 3) - z)
+    return z
+
+
+def mesh(routes):
     x = np.linspace(-X_LIMIT, X_LIMIT, TILES_X * CELLS + 1)
     y = np.linspace(-Y_LIMIT, Y_LIMIT, TILES_Y * CELLS + 1)
     z, distance = terrain(x[None, :], y[:, None])
+    z = grade(x[None, :], y[:, None], z, routes)
     slope_y, slope_x = np.gradient(z, y, x)
     slope = np.hypot(slope_x, slope_y)
     shore = (1 - smoothstep(120, 450, distance)) * smoothstep(WATER_Z - 15, WATER_Z + 45, z)
@@ -111,13 +166,13 @@ def mesh():
     return x, y, np.round(z, 3), np.round(np.clip(rubble, 0, 1) * 255)
 
 
-def build_vmf(x, y, z, blend):
+def build_vmf(x, y, z, blend, routes):
     vmf = VMF()
-    vmf.spawn["skyname"] = "sky_day01_09"
+    vmf.spawn["skyname"] = SKY_NAME
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / terrain v0.5"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.6"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -170,6 +225,16 @@ def build_vmf(x, y, z, blend):
             water.top.lightmap = 128
             vmf.add_brush(water.solid)
 
+    def ground(px, py):
+        return sample_mesh(z, *draft(px, py))
+
+    road_results = list(render_roads(vmf, routes, ground))
+    render_wall(vmf, world, ground)
+    render_buildings(vmf, world, ground, (DRAFT_WIDTH, DRAFT_HEIGHT))
+    render_landmarks(vmf, world, ground)
+    render_forest(vmf, world, ground, routes, (DRAFT_WIDTH, DRAFT_HEIGHT), WATER_Z)
+    render_skybox(vmf)
+
     vmf.create_ent("light_environment", origin="256 2048 1400", angles="0 210 0", pitch=-28,
                    _light="222 220 208 210", _ambient="161 183 211 115",
                    _lightHDR="-1 -1 -1 1", _ambientHDR="-1 -1 -1 1")
@@ -188,6 +253,7 @@ def build_vmf(x, y, z, blend):
 
     with VMF_PATH.open("w", encoding="utf-8", newline="\n") as output:
         vmf.export(output, inc_version=False)
+    return road_results
 
 
 def sample_mesh(z, u, v):
@@ -220,17 +286,102 @@ def build_materials():
         for _ in range(count):
             du, dv = rng.integers(-frequency, frequency + 1, size=2)
             noise += np.cos(du * u + dv * v + rng.uniform(0, np.pi * 2)) / count
-    for name, tint, strength in (("snow", (185, 194, 198), 28), ("stone", (124, 129, 126), 42)):
+    surfaces = {
+        "snow": ((185, 194, 198), 28), "stone": ((124, 129, 126), 42),
+        "asphalt": ((77, 82, 82), 23), "gravel": ((131, 128, 118), 34),
+        "concrete": ((143, 149, 147), 29), "wall": ((130, 137, 132), 35),
+        "plaster": ((184, 183, 166), 22), "brick": ((153, 94, 77), 25),
+        "metal": ((84, 97, 101), 24), "maroon": ((113, 66, 64), 21),
+        "wood": ((107, 86, 70), 28), "window": ((52, 70, 80), 12),
+        "blue": ((86, 131, 133), 21), "pine": ((55, 74, 65), 36),
+        "pine_snow": ((117, 139, 131), 36), "horizon": ((138, 153, 158), 14),
+        "horizon_trees": ((80, 107, 107), 18), "horizon_water": ((67, 89, 102), 12),
+        "horizon_industry": ((111, 121, 127), 11), "horizon_building": ((159, 161, 150), 11),
+        "horizon_roof": ((116, 105, 107), 11),
+    }
+    row, col = np.indices(noise.shape)
+    for name, (tint, strength) in surfaces.items():
+        texture = np.array(tint) + noise[:, :, None] * strength
+        if name == "brick":
+            mortar = (row % 16 < 2) | ((col + (row // 16 % 2) * 32) % 64 < 2)
+            texture[mortar] = (157, 150, 136)
+        elif name in ("metal", "maroon", "wood"):
+            seams = (col % 64) < 2
+            texture[seams] *= .76
+        elif name == "wall":
+            texture[(col % 128) < 3] *= .77
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
-        pixels[:, :, :3] = np.clip(np.array(tint) + noise[:, :, None] * strength, 0, 255)
+        pixels[:, :, :3] = np.clip(texture, 0, 255)
         vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1,
                   flags=VTFFlags.ANISOTROPIC)
         vtf.get().copy_from(pixels.tobytes())
         with (MATERIALS / f"{name}.vtf").open("wb") as file:
             vtf.save(file)
+        if name in ("snow", "stone"):
+            continue
+        shader = "UnlitGeneric" if name.startswith("horizon") else "LightmappedGeneric"
+        surface = "metal" if name in ("metal", "maroon") else "wood" if name == "wood" else "concrete"
+        (MATERIALS / f"{name}.vmt").write_text(
+            f'"{shader}"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n\t"$surfaceprop" "{surface}"\n}}\n',
+            encoding="ascii",
+        )
+    bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    for lot, wording in SIGNS.items():
+        sign = Image.new("RGBA", (512, 128), "#27322f")
+        pen = ImageDraw.Draw(sign)
+        pen.rectangle((6, 6, 505, 121), outline="#beb69f", width=4)
+        font_size = 43
+        font = ImageFont.truetype(bold, font_size)
+        while pen.textlength(wording, font=font) > 465:
+            font_size -= 2
+            font = ImageFont.truetype(bold, font_size)
+        pen.text((256, 63), wording, font=font, fill="#e1dec9", anchor="mm")
+        vtf = VTF(512, 128, version=(7, 2), fmt=ImageFormats.DXT1,
+                  flags=VTFFlags.ANISOTROPIC | VTFFlags.CLAMP_S | VTFFlags.CLAMP_T)
+        vtf.get().copy_from(sign.tobytes())
+        name = f"sign_{lot}"
+        with (MATERIALS / f"{name}.vtf").open("wb") as file:
+            vtf.save(file)
+        (MATERIALS / f"{name}.vmt").write_text(
+            f'"LightmappedGeneric"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n}}\n', encoding="ascii",
+        )
 
 
-def build_plan(z):
+def build_sky_materials():
+    """Мягкое пасмурное небо с непрерывным градиентом на рёбрах куба."""
+    SKY_MATERIALS.mkdir(parents=True, exist_ok=True)
+    size = 256
+    u, v = np.meshgrid(np.linspace(-1, 1, size), np.linspace(1, -1, size))
+    radius = np.sqrt(1 + u * u + v * v)
+    horizon = np.array([161, 174, 178])
+    rng = np.random.default_rng(108)
+    for face in ("ft", "lf", "bk", "rt", "up", "dn"):
+        height = (1 if face == "up" else -1 if face == "dn" else v) / radius
+        upper = smoothstep(0, .98, height)
+        lower = smoothstep(0, .37, -height)
+        rgb = horizon + (np.array([91, 110, 125]) - horizon) * upper[:, :, None]
+        rgb += (np.array([109, 124, 133]) - horizon) * lower[:, :, None]
+        cloud = np.zeros_like(u)
+        for _ in range(16):
+            wave = rng.uniform(-12, 12, 2)
+            cloud += np.sin(wave[0] * u + wave[1] * v + rng.uniform(0, 6.28))
+        fade = (1 - u * u) * (1 - v * v) * smoothstep(-.2, .4, height)
+        rgb += (cloud * fade * 2.75)[:, :, None]
+        pixels = np.full((size, size, 4), 255, dtype=np.uint8)
+        pixels[:, :, :3] = np.clip(rgb, 0, 255)
+        vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.BGR888,
+                  flags=VTFFlags.CLAMP_S | VTFFlags.CLAMP_T)
+        vtf.get().copy_from(pixels.tobytes())
+        name = f"{SKY_NAME}{face}"
+        with (SKY_MATERIALS / f"{name}.vtf").open("wb") as file:
+            vtf.save(file)
+        (SKY_MATERIALS / f"{name}.vmt").write_text(
+            f'"UnlitGeneric"\n{{\n\t"$basetexture" "skybox/{name}"\n'
+            '\t"$ignorez" "1"\n\t"$nofog" "1"\n}\n', encoding="ascii",
+        )
+
+
+def build_plan(z, routes):
     width, height = 1360, 962
     u, v = np.meshgrid(np.linspace(0, DRAFT_WIDTH, width), np.linspace(0, DRAFT_HEIGHT, height))
     heights = sample_mesh(z, u, v)
@@ -263,16 +414,44 @@ def build_plan(z):
     small = ImageFont.truetype(str(fonts / "DejaVuSans.ttf"), 15)
     ink, sand, faint = "#eee9d9", "#d9c292", "#a9b5b1"
     draw.text((margin, 24), "КОМСОМОЛЬСК-НА-КОТУНЕ", font=title, fill=ink)
-    draw.text((margin, 72), "РЕЛЬЕФ · ПРОЕКТНАЯ СХЕМА", font=small, fill=faint)
-    draw.text((width + margin, 70), "614 × 434 м   /   ВЕРСИЯ 0.5", font=medium, fill=sand, anchor="ra")
+    draw.text((margin, 72), "ПЕРВАЯ ОЧЕРЕДЬ ЗАСТРОЙКИ", font=small, fill=faint)
+    draw.text((width + margin, 70), "614 × 434 м   /   ВЕРСИЯ 0.6", font=medium, fill=sand, anchor="ra")
     draw.rectangle((margin - 1, top - 1, width + margin, top + height), outline="#6d7972")
 
+    def canvas(u, v):
+        return margin + u * width / DRAFT_WIDTH, top + v * height / DRAFT_HEIGHT
+
+    for road in ROADS:
+        draw.line([canvas(*point) for point in road.points], fill="#e1d6b8" if road.urban else "#b8a88a",
+                  width=max(2, round(road.width * width / (2 * X_LIMIT))), joint="curve")
+    for chain in WALLS:
+        draw.line([canvas(*point) for point in chain], fill="#484c4b", width=5, joint="curve")
+    for lot in LOTS:
+        x0, y0, x1, y1 = atlas_bounds(lot, (DRAFT_WIDTH, DRAFT_HEIGHT))
+        if lot.angle:
+            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+            dx, dy = (x1 - x0) * .55, (y1 - y0) * .21
+            cos, sin = np.cos(np.deg2rad(lot.angle)), np.sin(np.deg2rad(lot.angle))
+            corners = [canvas(cx + u * cos - v * sin, cy + u * sin + v * cos)
+                       for u, v in ((-dx, -dy), (dx, -dy), (dx, dy), (-dx, dy))]
+        else:
+            corners = [canvas(*point) for point in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
+        draw.polygon(corners, fill="#7b6460" if lot.kind else None, outline="#4a4741", width=2)
+        if len(lot.id) <= 3:
+            draw.text(canvas((x0 + x1) / 2, (y0 + y1) / 2), lot.id.upper(),
+                      font=small, fill="#f1e4d1" if lot.kind else "#2b312f", anchor="mm")
+    for road, xy, _, _, _, span in routes:
+        if span:
+            a, b = span
+            draw.line([canvas(*draft(*p)) for p in xy[a:b+1]], fill="#9c664d", width=6)
+            tag = canvas(*draft(*xy[(a + b) // 2]))
+            draw.text((tag[0] + 8, tag[1] - 14), road.bridge, font=medium, fill="#4a2d21")
     map_labels = (
-        ((301, 264), "Городская терраса", None),
+        ((252, 749), "Южные ворота", None),
         (HILL, "Высота 210", "Северный склон"),
         ((1381, 184), "Лагерь стаи", None),
         (RIDGE, "Гряда 132,2", None),
-        ((1536, 405), "Площадка ВДК", None),
+        ((1500, 370), "Подход к ВДК", None),
         ((1212, 1087), "Южная промзона", None),
         ((343, 1131), "Юго-западная площадка", None),
         ((828, 565), "Речная долина", None),
@@ -293,7 +472,7 @@ def build_plan(z):
                  fill="#243331")
     draw.text((right, top + 33), "С", font=medium, fill="#243331", anchor="mm")
     footer = top + height + 38
-    draw.text((margin, footer), "Горизонтали через 2 м · ноль по городской террасе", font=small,
+    draw.text((margin, footer), "Заливка — здания · контур — резерв · Б01–Б03 — мосты", font=small,
               fill=faint, anchor="lm")
     ruler = 100 * UNITS_PER_METRE * width / (2 * X_LIMIT)
     x0 = margin + width - ruler
@@ -306,7 +485,7 @@ def build_plan(z):
     paper.save(PLAN_PATH, optimize=True)
 
 
-def validate(x, y, z, blend):
+def validate(x, y, z, blend, road_results):
     with VMF_PATH.open(encoding="utf-8") as file:
         parsed = VMF.parse(Keyvalues.parse(file, str(VMF_PATH)))
     tiles = [side for solid in parsed.brushes for side in solid.sides if side.disp_power]
@@ -333,6 +512,15 @@ def validate(x, y, z, blend):
         assert sample_mesh(z, px, py) > WATER_Z + 200
     assert 840 <= sample_mesh(z, *HILL) <= 930
     assert 230 <= sample_mesh(z, *RIDGE) <= 315
+    names = {entity["targetname"] for entity in parsed.entities}
+    assert len(parsed.by_class["sky_camera"]) == 1
+    assert len([name for name in names if name.startswith(("kotun_lot_", "kotun_reserve_"))]) == len(LOTS)
+    for road, offsets, deck in road_results:
+        if road.bridge:
+            assert f"kotun_bridge_{road.bridge.lower()}" in names
+        # Отдельные пороги для улиц и внешних подъездов с естественным откосом.
+        pitch = np.max(abs(np.diff(deck) / np.diff(offsets)))
+        assert pitch < .36, (road.name, float(pitch))
 
     # Проверяем соединение всех трёх выходов реки по сетке готового рельефа.
     dry = sample_mesh(z, np.linspace(0, DRAFT_WIDTH, 473)[None, :],
@@ -354,26 +542,32 @@ def validate(x, y, z, blend):
     for path in MATERIALS.glob("*.vtf"):
         with path.open("rb") as file:
             texture = VTF.read(file)
-            assert texture.width == texture.height == 256
-    print(f"{len(tiles)} участков · {z.size} вершин · {len(SPAWNS)} точек появления")
+            expected = (512, 128) if path.stem.startswith("sign_") else (256, 256)
+            assert (texture.width, texture.height) == expected
+    print(f"{len(tiles)} участков · {len(ROADS)} дорог · 3 моста · {len(LOTS)} контуров атласа")
     print(f"Рельеф от {z.min()/40:.1f} до {z.max()/40:.1f} м, гряда {sample_mesh(z, *RIDGE)/40:.1f} м")
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-terrain-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-source.zip"
+    archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
-        for path in sorted(MATERIALS.iterdir()):
-            output.write(path, f"garrysmod/materials/{MATERIALS.name}/{path.name}")
-        output.write(PLAN_PATH, PLAN_PATH.name)
-        output.write(ROOT / "docs" / "kotun-terrain.md", "Рельеф.md")
+        for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
+            output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
+        output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
+        output.write(ROOT / "docs" / "kotun-terrain.md", "docs/kotun-terrain.md")
+        for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py"):
+            output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 
 
 if __name__ == "__main__":
-    grid = mesh()
-    build_vmf(*grid)
+    routes = road_layout()
+    grid = mesh(routes)
+    deck = build_vmf(*grid, routes)
     build_materials()
-    build_plan(grid[2])
-    validate(*grid)
+    build_sky_materials()
+    build_plan(grid[2], routes)
+    validate(*grid, deck)
     pack()

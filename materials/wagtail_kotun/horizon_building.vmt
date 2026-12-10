@@ -1,0 +1,5 @@
+"UnlitGeneric"
+{
+	"$basetexture" "wagtail_kotun/horizon_building"
+	"$surfaceprop" "concrete"
+}

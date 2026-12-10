@@ -716,7 +716,7 @@ local function projectedWeather(accuracy)
 	local untilChange = (slot + 1) * period
 	local actual = Schema:GetWinterWeatherIndex(untilChange)
 	local likelihood = util.SharedRandom("WagtailForecastLikelihood", 0, 100, slot)
-	local count = #Schema.wagtailWinter
+	local count = #Schema:GetWinterWeatherProfiles()
 	if likelihood >= accuracy then
 		local offset = math.min(count - 1, math.floor(util.SharedRandom("WagtailForecastOffset", 1, count, slot)))
 		actual = (actual + offset - 1) % count + 1
@@ -730,7 +730,7 @@ city.Action("weatherReport", "Прослушать прогноз погоды",
 	local warning = city.ColdWaveNotice()
 	if city.IsColdWave() then return warning end
 	local index, minutes = projectedWeather(cfg.forecastAccuracy.city)
-	local forecast = Schema.wagtailWinter[index]
+	local forecast = Schema:GetWinterWeatherProfiles()[index]
 	return string.format("Прогноз · %s, %d °C. Вероятная смена через %d мин. %s", forecast[1], forecast[2], minutes, forecast[3])
 		.. (warning and (" " .. warning) or "")
 end)
@@ -743,8 +743,9 @@ city.Action("weatherSigns", "Прочесть приметы погоды", nil,
 	local role = tailed and city.Job(char)
 	local forest = role == "ld" or role == "pa" or role == "sh" or role == "camp"
 	local index = projectedWeather(forest and cfg.forecastAccuracy.forest or tailed and cfg.forecastAccuracy.tailed or cfg.forecastAccuracy.city)
-	local hint = cfg.weatherSigns[index]
-	return tailed and (hint .. " Похоже, скоро придёт " .. Schema.wagtailWinter[index][1] .. ".") or hint
+	local forecast = Schema:GetWinterWeatherProfiles()[index]
+	local hint = forecast[11] or cfg.weatherSigns[index]
+	return tailed and (hint .. " Похоже, скоро придёт " .. forecast[1] .. ".") or hint
 end)
 
 city.Action("lecture", "Прослушать лекцию", nil, function(client, char)

@@ -7,6 +7,12 @@ Schema.wagtailWinter = {
 	{"Низовая метель", -21, "Снег стелется вдоль земли. У входов снова растут сугробы.", "snow", 0.70, 1800, 0.79, true, "storm", "ground"},
 	{"Позёмка", -17, "Слабый перенос снега. Самое время расчистить проходы.", "snow", 0.36, 2400, 0.35, true, "frost", "drift"}
 }
+Schema.wagtailKotunWeather = {
+	{"Пасмурно", -12, "Поднимется слабый ветер. Дальние ориентиры видны.", "none", 0, 11500, 0, false, "frost", "overcast",
+		"Серые облака стоят ровно, снег с ветвей почти не срывает."},
+	{"Снегопад", -17, "Снег задерживается на открытых дорогах. У мостов видимость хуже.", "snow", 0.39, 4800, 0.22, false, "frost", "snowfall",
+		"Снег сыплется мелкими хлопьями. Над рекой постепенно исчезает дальний берег."}
+}
 
 Schema.wagtailWhiteWall = {"Белая стена", -36, "Ищите укрытие. Видимость резко упала.", "snow", 1, 415, 1, false, "storm", "whiteWall"}
 Schema.wagtailColdWave = {
@@ -19,15 +25,21 @@ function Schema:IsColdWave()
 end
 
 function Schema:GetWinterWeatherIndex(timestamp)
-	return math.floor(timestamp / self.wagtailForecastPeriod) % #self.wagtailWinter + 1
+	return math.floor(timestamp / self.wagtailForecastPeriod) % #self:GetWinterWeatherProfiles() + 1
+end
+
+function Schema:GetWinterWeatherProfiles()
+	if game and game.GetMap() == "rp_komsomolsk_kotun" then return self.wagtailKotunWeather end
+	return self.wagtailWinter
 end
 
 function Schema:GetLocalForecast(date)
 	if GetGlobalBool and GetGlobalBool("wagtailWhiteWall", false) then return self.wagtailWhiteWall end
 	if self:IsColdWave() then return self.wagtailColdWave.forecast end
+	local profiles = self:GetWinterWeatherProfiles()
 	local index = GetGlobalInt and GetGlobalInt("wagtailWinterForecast", 0) or 0
-	if self.wagtailWinter[index] then return self.wagtailWinter[index] end
+	if profiles[index] then return profiles[index] end
 	date = date or ix and ix.date and ix.date.current and ix.date.Get()
 	local seed = date and date:getyear() + date:getmonth() + date:getday() or 2014
-	return self.wagtailWinter[seed % #self.wagtailWinter + 1]
+	return profiles[seed % #profiles + 1]
 end

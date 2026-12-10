@@ -263,9 +263,10 @@ function registry.Track(entity)
 	if not loading then timer.Create("wagtailRegistrySave", 0.5, 1, function() plugin:SaveData() end) end
 end
 
-local function spawn(department, pos, angles)
+local function spawn(department, pos, angles, mapFixture)
 	local entity = ents.Create(registry.entity)
 	if not IsValid(entity) then return end
+	entity.wagtailMapFixture = mapFixture
 	entity:SetPos(pos)
 	entity:SetAngles(angles)
 	entity:SetDepartment(department)
@@ -282,11 +283,24 @@ function PLUGIN:LoadData()
 	loading = false
 end
 
+function PLUGIN:PostLoadData()
+	if game.GetMap() ~= "rp_komsomolsk_kotun" then return end
+	local placed = {}
+	for entity in pairs(terminals) do
+		local department = registry.Department(entity)
+		if department then placed[department] = true end
+	end
+	for index, department in ipairs(registry.departments) do
+		local anchor = not placed[index] and ents.FindByName("kotun_registry_" .. department.id)[1]
+		if IsValid(anchor) then spawn(index, anchor:GetPos(), anchor:GetAngles(), true) end
+	end
+end
+
 function PLUGIN:SaveData()
 	local data = {}
 	for entity in pairs(terminals) do
 		local department = registry.Department(entity)
-		if department then
+		if department and not entity.wagtailMapFixture then
 			data[#data + 1] = {department = department, pos = entity:GetPos(), angles = entity:GetAngles()}
 		end
 	end

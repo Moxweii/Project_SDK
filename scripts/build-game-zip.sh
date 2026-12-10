@@ -20,6 +20,13 @@ trap 'rm -rf -- "$staging"' EXIT
 mkdir -- "$staging/garrysmod"
 bash "$script_dir/install-gamemodes.sh" "$staging"
 
+map_archive="$script_dir/../downloads/rp_komsomolsk_kotun.zip"
+if [[ -f "$map_archive" ]]; then
+    map_path="garrysmod/maps/rp_komsomolsk_kotun.bsp"
+    mkdir -p -- "$staging/garrysmod/maps"
+    unzip -p "$map_archive" "$map_path" > "$staging/$map_path"
+fi
+
 (
     cd -- "$staging"
     zip -qr game.zip garrysmod
