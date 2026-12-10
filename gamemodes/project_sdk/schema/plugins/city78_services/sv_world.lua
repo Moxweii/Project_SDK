@@ -554,6 +554,7 @@ function PLUGIN:Think()
 		city.ProcessHousing(now)
 		calendar(now)
 		electricity(now)
+		if city.UpdateKotunLights then city.UpdateKotunLights() end
 		train(now)
 		for i = #state.tasks, 1, -1 do
 			if now >= state.tasks[i].expires then

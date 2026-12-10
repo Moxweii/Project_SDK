@@ -37,7 +37,7 @@ function city.NewState()
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
 		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {},
-		publicQueues = {}, coldWave = {}, radio = {history = {}}, stationNews = {}}
+		publicQueues = {}, coldWave = {}, radio = {history = {}}, stationNews = {}, kotunSites = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
 		result.districtPower[id] = true
@@ -262,6 +262,7 @@ local function description(client, session, notice)
 	else
 		if city.ExplorationLines then city.ExplorationLines(lines, client, char, station) end
 		if city.DescribeStation then city.DescribeStation(lines, client, char, station) end
+		if city.KotunSiteLines then city.KotunSiteLines(lines, station, area) end
 	end
 	if not session.office then city.CivicGuidance(lines, char, station) end
 	if not session.office and (not station or station == "radio") then

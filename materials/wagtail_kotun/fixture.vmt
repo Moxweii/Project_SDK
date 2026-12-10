@@ -1,5 +1,5 @@
 "LightmappedGeneric"
 {
-	"$basetexture" "wagtail_kotun/pine"
+	"$basetexture" "wagtail_kotun/fixture"
 	"$surfaceprop" "concrete"
 }

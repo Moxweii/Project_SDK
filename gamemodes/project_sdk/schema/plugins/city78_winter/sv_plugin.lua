@@ -292,7 +292,6 @@ local function place(entry, mapFixture)
 	entity:SetPos(entry.pos)
 	entity:SetAngles(entry.angles)
 	entity.wagtailMapFixture = mapFixture
-	entity.wagtailWinterTemporary = entry.temporary
 	entity.wagtailWinterAnchor = entry.anchor
 	if entry.anchor and (entry.class == "wagtail_boiler" or entry.class == "wagtail_radiator") then
 		entity.wagtailHeatGroup = "kotun"
@@ -338,7 +337,7 @@ function PLUGIN:PostLoadData()
 			for i = 1, 6 do
 				local anchor = ents.FindByName("kotun_winter_lamp_" .. i)[1]
 				if IsValid(anchor) then
-					place({class = "wagtail_streetlamp", pos = anchor:GetPos(), angles = anchor:GetAngles(), temporary = true})
+					place({class = "wagtail_streetlamp", pos = anchor:GetPos(), angles = anchor:GetAngles()}, true)
 				end
 			end
 			self.wagtailMapLampsPlaced = true
@@ -375,7 +374,7 @@ end
 function PLUGIN:SaveData()
 	local data = {}
 	for entity, kind in pairs(entities) do
-		if IsValid(entity) and not entity.wagtailMapFixture and not entity.wagtailWinterTemporary then
+		if IsValid(entity) and not entity.wagtailMapFixture then
 			local record = {class = entity:GetClass(), pos = entity:GetPos(), angles = entity:GetAngles(),
 				anchor = entity.wagtailWinterAnchor,
 				depth = kind == "snow" and entity:GetSnowDepth() or nil,

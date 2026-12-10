@@ -19,6 +19,13 @@ city.config = {
 	shiftSeconds = 1800, shiftSteps = 3, incomeTax = 12, bioTax = 5, rent = 10,
 	dailyLoyalty = 10, dailyOrders = 3, accountLimit = 100, accountFee = 0,
 	initialBudget = 600, sleeps = {bed = 100, dorm = 70, floor = 40},
+	kotun = {
+		factory = {duration = 9, materials = 1, product = "wagtail_fasteners"},
+		canteen = {portionLimit = 12, reserveLimit = 3, menu = {
+			{"scav_broth", "Суп", 4.50}, {"wagtail_meal", "Каша", 3.75}, {"scav_bread", "Хлеб", 0.65},
+			{"scav_tea", "Чай", 1.20}, {"wagtail_compote", "Компот", 1.45}
+		}}
+	},
 	stationSeedRevision = 4,
 	civic = {
 		tax = {utilities = 10, registry = 0.35, catchup = 4, limit = 100000},
@@ -90,7 +97,10 @@ city.config = {
 		clock = station("Городские часы", "models/props_lab/reciever01b.mdl", 6, {-5070, 2420}, {"clockRead", "airOpen"}),
 		horn = station("Заводской гудок", "models/props_lab/speaker.mdl", 8, {4000, 1155}, {"airOpen"}),
 		market = station("Меняла", crate, 0, {-3751, 456}, {"trade", "bank", "withdraw", "sendMoney"}),
-		council = station("Городской диспетчер", screen, 0, {-2844, 2248}, {"task", "contract", "read", "publish", "resolve", "event", "cleanup"})
+		council = station("Городской диспетчер", screen, 0, {-2844, 2248}, {"task", "contract", "read", "publish", "resolve", "event", "cleanup"}),
+		factoryworks = station("Завод малых изделий ГПХ «Котунь»", screen, 0, nil,
+			{"factoryOrder", "factoryBatch", "factoryStock", "shift", "wage"}),
+		canteen = station("Столовая ОРС №1", screen, 0, nil, {"canteenBuy", "canteenStock", "canteenShift"})
 	},
 	items = {
 		wagtail_lumber = {name = "Поленья", model = "models/props_debris/wood_board04a.mdl", weight = 1.15, price = 2},
@@ -102,6 +112,8 @@ city.config = {
 		wagtail_berries = {name = "Лесные ягоды", model = metal, weight = 0.1, food = 12},
 		wagtail_fish = {name = "Речная рыба", model = metal, weight = 0.4, food = 14},
 		wagtail_meal = {name = "Горячая каша", model = metal, weight = 0.3, food = 42, heat = 12},
+		wagtail_compote = {name = "Компот", model = metal, weight = 0.28, food = 3, water = 18, heat = 5},
+		wagtail_fasteners = {name = "Партия хозяйственного крепежа", model = box, weight = 0.65},
 		wagtail_compass = {name = "Компас", model = box, weight = 0.1, price = 25},
 		wagtail_blueprint = {name = "Чертёж мастерской", model = "models/props_c17/paper01.mdl", weight = 0.03},
 		wagtail_sample = {name = "Образец из Лабы", model = "models/healthvial.mdl", weight = 0.16},

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """Собирает рельеф, материалы и план Комсомольска-на-Котуне."""
 from collections import deque
+import csv
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from srctools import Keyvalues, Vec
-from srctools.vmf import Side, UVAxis, VMF
+from srctools.vmf import VMF
 from srctools.vtf import ImageFormats, VTF, VTFFlags
 
 from kotun_layout import LANDMARKS, LOTS, ROADS, WALLS, atlas_bounds, stations
-from kotun_structures import SIGNS, render_buildings, render_forest, render_landmarks, render_roads, render_skybox, render_wall
+from kotun_structures import (FOG_COLOR, FOG_DENSITY, FOG_END, FOG_START, SIGNS, building_frame, displacement,
+                              render_buildings, render_forest, render_landmarks, render_roads,
+                              render_skybox, render_wall)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +24,8 @@ MATERIALS = ROOT / "materials" / "wagtail_kotun"
 SKY_MATERIALS = ROOT / "materials" / "skybox"
 SKY_NAME = "wagtail_kotun"
 PLAN_PATH = ROOT / "docs" / "media" / "kotun_terrain_plan.png"
+CAMERA_PATH = ROOT / "docs" / "kotun-cameras.csv"
+ATLAS_PATH = ROOT / "docs" / "kotun-atlas.csv"
 DRAFT_WIDTH, DRAFT_HEIGHT = 1888, 1335
 X_LIMIT, Y_LIMIT = 12288, 8688
 TILES_X, TILES_Y = 24, 16
@@ -172,7 +177,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.6"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.7"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -188,24 +193,8 @@ def build_vmf(x, y, z, blend, routes):
     for row in range(TILES_Y):
         for column in range(TILES_X):
             i, j = row * CELLS, column * CELLS
-            low = Vec(x[j], y[i], BASE_Z - 32)
-            high = Vec(x[j + CELLS], y[i + CELLS], BASE_Z)
-            prism = vmf.make_prism(low, high)
-            surface = Side(vmf, prism.top.planes, mat="wagtail_kotun/terrain", lightmap=64,
-                           uaxis=UVAxis(1, 0, 0, scale=1), vaxis=UVAxis(0, -1, 0, scale=1),
-                           disp_power=POWER)
-            surface.disp_pos = Vec(low.x, low.y, BASE_Z)
-            # У верхней грани Source обходит углы по часовой стрелке: SW, NW, NE, SE.
-            # От юго-западного угла каждая строка идёт на восток, строки — на север.
-            for dy in range(CELLS + 1):
-                for dx in range(CELLS + 1):
-                    vert = surface[dx, dy]
-                    vert.normal = Vec(0, 0, 1)
-                    vert.offset_norm = Vec(0, 0, 1)
-                    vert.distance = float(z[i + dy, j + dx] - BASE_Z)
-                    vert.alpha = float(blend[i + dy, j + dx])
-            prism.solid.sides[prism.solid.sides.index(prism.top)] = surface
-            vmf.add_brush(prism.solid)
+            sx, sy = slice(j, j + CELLS + 1), slice(i, i + CELLS + 1)
+            displacement(vmf, x[sx], y[sy], BASE_Z, z[sy, sx], "terrain", POWER, blend[sy, sx])
 
     # Объёмы воды заходят под берега, но не занимают грунт за пределами долины.
     stride = CELLS // 2
@@ -233,14 +222,18 @@ def build_vmf(x, y, z, blend, routes):
     render_buildings(vmf, world, ground, (DRAFT_WIDTH, DRAFT_HEIGHT))
     render_landmarks(vmf, world, ground)
     render_forest(vmf, world, ground, routes, (DRAFT_WIDTH, DRAFT_HEIGHT), WATER_Z)
-    render_skybox(vmf)
+    render_cameras(vmf, ground)
+    outgoing_rivers = ((world(*RIVER[0][0]), (449, 1688), 49),
+                       (world(*RIVER[1][-1]), (-1686, -983), 55),
+                       (world(*RIVER[2][-1]), (1686, -262), 52))
+    render_skybox(vmf, ground, X_LIMIT, Y_LIMIT, outgoing_rivers, WATER_Z)
 
     vmf.create_ent("light_environment", origin="256 2048 1400", angles="0 210 0", pitch=-28,
                    _light="222 220 208 210", _ambient="161 183 211 115",
                    _lightHDR="-1 -1 -1 1", _ambientHDR="-1 -1 -1 1")
     vmf.create_ent("env_fog_controller", origin="256 2048 1450", spawnflags=1, fogenable=1,
-                   fogblend=0, fogcolor="140 156 168", fogcolor2="140 156 168", fogstart=1800,
-                   fogend=11900, fogmaxdensity=0.82, farz=-1)
+                   fogblend=0, fogcolor=FOG_COLOR, fogcolor2=FOG_COLOR, fogstart=FOG_START,
+                   fogend=FOG_END, fogmaxdensity=FOG_DENSITY, farz=-1)
 
     for index, point in enumerate(SPAWNS):
         px, py = world(*point)
@@ -254,6 +247,63 @@ def build_vmf(x, y, z, blend, routes):
     with VMF_PATH.open("w", encoding="utf-8", newline="\n") as output:
         vmf.export(output, inc_version=False)
     return road_results
+
+
+def render_cameras(vmf, ground):
+    outline = {lot.id: building_frame(lot, (DRAFT_WIDTH, DRAFT_HEIGHT), world) for lot in LOTS}
+
+    def at(u, v, h=64):
+        x, y = world(u, v)
+        return Vec(x, y, ground(x, y) + h)
+
+    def facade(lot_id, *, across=0, approach=340, height=64):
+        center, tangent, w, d = outline[lot_id]
+        normal = np.array([-tangent[1], tangent[0]])
+        x, y = center + tangent * across - normal * (d + approach)
+        u, v = center - normal * d
+        return Vec(x, y, ground(x, y) + height), Vec(u, v, ground(u, v) + 108)
+
+    cameras = [
+        ("K01", "Биржа труда", *facade("05", across=154, approach=165)),
+        ("K02", "Двор ПР-92", at(556, 223), at(511, 196, 89)),
+        ("K03", "Исполком ГИК", *facade("10", across=168, approach=473)),
+        ("K04", "Комиссариат КВД", *facade("16", across=142, approach=463)),
+        ("K05", "Панорама города", at(716, 434, 730), at(304, 255, 108)),
+        ("K06", "Край карты и дальний город", at(81, 117, 184), at(22, 43, 96)),
+        ("K07", "Река и Восточный мост", at(709, 541, 150), at(793, 554, 118)),
+        ("K08", "У стены", at(688, 427), at(726, 477, 101)),
+        ("K09", "Автовокзал в сумерках", *facade("13", across=210)),
+        ("K10", "Высота 210", at(*HILL), at(753, 518, 150)),
+        ("K11", "Лагерь стаи из леса", at(1471, 136), at(1340, 98, 64)),
+        ("K12", "Радиохим издалека", at(975, 1061), at(1011, 1267, 118)),
+        ("K13", "Завод малых изделий", *facade("22", across=205, approach=224)),
+        ("K14", "Обеденный зал", *facade("23", across=0, approach=-170)),
+        ("K15", "Подход к столовой в сумерках", *facade("23", across=360, approach=295)),
+        ("K16", "АД-92 · ГИК", *facade("10", across=-220, approach=424)),
+        ("K16б", "АД-92 · КВД", *facade("16", across=-220, approach=424)),
+    ]
+    with CAMERA_PATH.open("w", encoding="utf-8", newline="") as file:
+        rows = csv.writer(file, lineterminator="\n")
+        rows.writerow(("Кадр", "Место", "X", "Y", "Z", "Наклон", "Азимут", "Крен"))
+        for id, title, pos, target in cameras:
+            ang = (target - pos).to_angle()
+            name = id.lower().replace("б", "b")
+            vmf.create_ent("info_target", targetname="kotun_camera_" + name, origin=pos, angles=ang)
+            rows.writerow((id, title, *[round(value, 2) for value in (*pos, *ang)]))
+
+
+def export_atlas():
+    with ATLAS_PATH.open("w", encoding="utf-8", newline="") as file:
+        rows = csv.writer(file, lineterminator="\n")
+        rows.writerow(("ID", "Назначение", "X₀ схемы", "Y₀ схемы", "X₁ схемы", "Y₁ схемы",
+                       "X центра, HU", "Y центра, HU", "Ширина фасада, HU", "Глубина, HU",
+                       "Азимут фасада", "Этажи", "Статус"))
+        for lot in LOTS:
+            center, tangent, w, d = building_frame(lot, (DRAFT_WIDTH, DRAFT_HEIGHT), world)
+            yaw = np.degrees(np.arctan2(-tangent[0], tangent[1])) % 360
+            rows.writerow((lot.id, lot.name, *lot.bounds, *[round(x, 1) for x in center],
+                           round(2 * w, 1), round(2 * d, 1), round(yaw, 1), lot.floors,
+                           "Корпус" if lot.kind else "Резерв"))
 
 
 def sample_mesh(z, u, v):
@@ -293,23 +343,26 @@ def build_materials():
         "plaster": ((184, 183, 166), 22), "brick": ((153, 94, 77), 25),
         "metal": ((84, 97, 101), 24), "maroon": ((113, 66, 64), 21),
         "wood": ((107, 86, 70), 28), "window": ((52, 70, 80), 12),
-        "blue": ((86, 131, 133), 21), "pine": ((55, 74, 65), 36),
-        "pine_snow": ((117, 139, 131), 36), "horizon": ((138, 153, 158), 14),
-        "horizon_trees": ((80, 107, 107), 18), "horizon_water": ((67, 89, 102), 12),
-        "horizon_industry": ((111, 121, 127), 11), "horizon_building": ((159, 161, 150), 11),
-        "horizon_roof": ((116, 105, 107), 11),
+        "blue": ((86, 131, 133), 21), "horizon": ((145, 161, 166), 18),
+        "horizon_water": ((73, 96, 106), 12), "horizon_industry": ((104, 119, 124), 15),
+        "tile": ((159, 164, 151), 10), "fixture": ((220, 228, 199), 5), "door": ((90, 112, 111), 16),
+        "silicate": ((181, 178, 161), 20), "frame": ((77, 89, 87), 12),
+        "glass": ((132, 156, 162), 8), "glass_warm": ((200, 178, 143), 7),
+        "safety": ((176, 143, 59), 13),
     }
     row, col = np.indices(noise.shape)
     for name, (tint, strength) in surfaces.items():
         texture = np.array(tint) + noise[:, :, None] * strength
-        if name == "brick":
+        if name in ("brick", "silicate"):
             mortar = (row % 16 < 2) | ((col + (row // 16 % 2) * 32) % 64 < 2)
-            texture[mortar] = (157, 150, 136)
+            texture[mortar] = (157, 150, 136) if name == "brick" else (160, 157, 142)
         elif name in ("metal", "maroon", "wood"):
             seams = (col % 64) < 2
             texture[seams] *= .76
         elif name == "wall":
             texture[(col % 128) < 3] *= .77
+        elif name == "tile":
+            texture[(row % 64 < 2) | (col % 64 < 2)] *= .72
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
         pixels[:, :, :3] = np.clip(texture, 0, 255)
         vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1,
@@ -320,11 +373,17 @@ def build_materials():
         if name in ("snow", "stone"):
             continue
         shader = "UnlitGeneric" if name.startswith("horizon") else "LightmappedGeneric"
-        surface = "metal" if name in ("metal", "maroon") else "wood" if name == "wood" else "concrete"
+        glass = name in ("glass", "glass_warm")
+        surface = "glass" if glass else "metal" if name in ("metal", "maroon", "frame") else "wood" if name == "wood" else "concrete"
+        transparency = '\t"$translucent" "1"\n\t"%compileTranslucent" "1"\n\t"$alpha" "0.38"\n\t"$nocull" "1"\n' if glass else ""
         (MATERIALS / f"{name}.vmt").write_text(
-            f'"{shader}"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n\t"$surfaceprop" "{surface}"\n}}\n',
+            f'"{shader}"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n\t"$surfaceprop" "{surface}"\n{transparency}}}\n',
             encoding="ascii",
         )
+    (MATERIALS / "roof_snow.vmt").write_text(
+        '"LightmappedGeneric"\n{\n\t"$basetexture" "wagtail_kotun/snow"\n\t"$surfaceprop" "snow"\n}\n',
+        encoding="ascii",
+    )
     bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
     for lot, wording in SIGNS.items():
         sign = Image.new("RGBA", (512, 128), "#27322f")
@@ -414,8 +473,8 @@ def build_plan(z, routes):
     small = ImageFont.truetype(str(fonts / "DejaVuSans.ttf"), 15)
     ink, sand, faint = "#eee9d9", "#d9c292", "#a9b5b1"
     draw.text((margin, 24), "КОМСОМОЛЬСК-НА-КОТУНЕ", font=title, fill=ink)
-    draw.text((margin, 72), "ПЕРВАЯ ОЧЕРЕДЬ ЗАСТРОЙКИ", font=small, fill=faint)
-    draw.text((width + margin, 70), "614 × 434 м   /   ВЕРСИЯ 0.6", font=medium, fill=sand, anchor="ra")
+    draw.text((margin, 72), "ГОРОДСКИЕ КВАРТАЛЫ И ОКРАИНЫ", font=small, fill=faint)
+    draw.text((width + margin, 70), "614 × 434 м   /   ВЕРСИЯ 0.7", font=medium, fill=sand, anchor="ra")
     draw.rectangle((margin - 1, top - 1, width + margin, top + height), outline="#6d7972")
 
     def canvas(u, v):
@@ -488,7 +547,8 @@ def build_plan(z, routes):
 def validate(x, y, z, blend, road_results):
     with VMF_PATH.open(encoding="utf-8") as file:
         parsed = VMF.parse(Keyvalues.parse(file, str(VMF_PATH)))
-    tiles = [side for solid in parsed.brushes for side in solid.sides if side.disp_power]
+    tiles = [side for solid in parsed.brushes for side in solid.sides
+             if side.disp_power and side.mat == "wagtail_kotun/terrain"]
     assert len(tiles) == TILES_X * TILES_Y
     edges = {}
     for tile in tiles:
@@ -556,8 +616,11 @@ def pack():
         for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
             output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        output.write(ROOT / "docs" / "kotun-terrain.md", "docs/kotun-terrain.md")
-        for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py"):
+        for path in (CAMERA_PATH, ATLAS_PATH, ROOT / "docs" / "kotun-terrain.md",
+                     ROOT / "docs" / "kotun-v07.md", ROOT / "docs" / "kotun-compile.log"):
+            output.write(path, path.relative_to(ROOT))
+        for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py",
+                       "kotun_props.py", "kotun_architecture.py", "check-kotun-bsp.py"):
             output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 
@@ -570,4 +633,5 @@ if __name__ == "__main__":
     build_sky_materials()
     build_plan(grid[2], routes)
     validate(*grid, deck)
+    export_atlas()
     pack()

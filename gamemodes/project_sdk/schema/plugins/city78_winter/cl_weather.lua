@@ -16,7 +16,7 @@ local styles = {
 	squall = {wind = 160, fall = -87, density = 0.54, tint = Color(156, 176, 195)},
 	ground = {wind = 228, fall = -12, density = 0.55, tint = Color(169, 187, 200)},
 	drift = {wind = 86, fall = -40, density = 0.37, tint = Color(157, 181, 200)},
-	overcast = {wind = 40, fall = -60, density = 0.82, tint = Color(140, 156, 168)},
+	overcast = {wind = 40, fall = -60, density = 0.88, fogStart = 3000, tint = Color(163, 177, 186)},
 	snowfall = {wind = 74, fall = -73, density = 0.70, tint = Color(166, 185, 202)},
 	coldWave = {wind = 105, fall = -49, density = 0.50, tint = Color(173, 194, 215)},
 	whiteWall = {wind = 310, fall = -22, density = 0.95, tint = Color(201, 214, 224)}
@@ -202,7 +202,7 @@ end
 local function fog(scale)
 	if not state.playing or state.outside < 0.025 then return end
 	render.FogMode(MATERIAL_FOG_LINEAR)
-	render.FogStart(Lerp(state.outside, 700, 55) * scale)
+	render.FogStart(Lerp(state.outside, 700, state.style.fogStart or 55) * scale)
 	render.FogEnd(Lerp(state.outside, 4700, state.distance) * scale)
 	render.FogMaxDensity(state.density * state.outside)
 	render.FogColor(state.r, state.g, state.b)

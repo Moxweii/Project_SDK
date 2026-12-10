@@ -1,0 +1,9 @@
+"LightmappedGeneric"
+{
+	"$basetexture" "wagtail_kotun/glass"
+	"$surfaceprop" "glass"
+	"$translucent" "1"
+	"%compileTranslucent" "1"
+	"$alpha" "0.38"
+	"$nocull" "1"
+}

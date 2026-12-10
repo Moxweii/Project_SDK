@@ -1,18 +1,26 @@
 """Геометрия инфраструктуры, первых зданий и отдельного горизонта."""
-from math import cos, radians, sin
+from math import cos, radians, sin, tan
 from random import Random
 
 import numpy as np
 from srctools import Vec
-from srctools.vmf import Side, Solid, UVAxis
+from srctools.vmf import DispFlag, Side, Solid, UVAxis
 
+from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, Opening,
+                                front_openings, glazing, openings_wall, rooms)
 from kotun_layout import LANDMARKS, LOTS, WALLS, atlas_bounds
+from kotun_props import (BUILDINGS, C17, CHAIR, CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST, TABLE,
+                         OUTSIDE_BENCH, TREES, TRUCK, interior_layout, prop)
 
 PREFIX = "wagtail_kotun/"
 SKY = "tools/toolsskybox"
 NO_DRAW = "tools/toolsnodraw"
 SKY_ORIGIN = Vec(14500, 0, 0)
 SKY_SCALE = 16
+FOG_COLOR = "163 177 186"
+FOG_START = 3000
+FOG_END = 22000
+FOG_DENSITY = .88
 
 
 def convex(vmf, polygons):
@@ -29,19 +37,19 @@ def convex(vmf, polygons):
             u, v = Vec(1, 0, 0), Vec(0, -1, 0)
         else:
             u, v = Vec(-normal.y, normal.x, 0).norm(), Vec(0, 0, -1)
-        scale = .16 if mat == PREFIX + "brick" else 1
+        scale = .16 if mat in (PREFIX + "brick", PREFIX + "silicate") else 1
         sides.append(Side(vmf, [a, b, c], mat=mat, lightmap=32,
                           uaxis=UVAxis(*u, scale=scale), vaxis=UVAxis(*v, scale=scale)))
     return Solid(vmf, sides=sides)
 
 
-def prism(vmf, top, depth, material, visible=False):
+def prism(vmf, top, depth, material, visible=False, skirt=None):
     bottom = [point - Vec(0, 0, depth) for point in top]
     side_mat = PREFIX + material if visible else NO_DRAW
     faces = [(top, PREFIX + material), (bottom, side_mat)]
     for i, current in enumerate(top):
         j = (i + 1) % len(top)
-        faces.append(([current, bottom[i], bottom[j], top[j]], side_mat))
+        faces.append(([current, bottom[i], bottom[j], top[j]], PREFIX + skirt if skirt else side_mat))
     return convex(vmf, faces)
 
 
@@ -52,6 +60,28 @@ def mark(vmf, name, xy, z, angle=0):
 
 def rect(vmf, x0, y0, x1, y1, low, high, material):
     return vmf.make_prism(Vec(x0, y0, low), Vec(x1, y1, high), PREFIX + material).solid
+
+
+def displacement(vmf, x, y, base, heights, material, power, blend=None):
+    low, high = Vec(x[0], y[0], base - 16), Vec(x[-1], y[-1], base)
+    terrain = vmf.make_prism(low, high)
+    top = Side(vmf, terrain.top.planes, mat=PREFIX + material, lightmap=64,
+               uaxis=UVAxis(1, 0, 0, scale=1), vaxis=UVAxis(0, -1, 0, scale=1),
+               disp_power=power)
+    top.disp_pos = Vec(low.x, low.y, base)
+    # От юго-западного угла каждая строка идёт на восток, строки — на север.
+    for row, values in enumerate(heights):
+        for column, z in enumerate(values):
+            vertex = top[column, row]
+            vertex.normal = Vec(0, 0, 1)
+            vertex.offset_norm = Vec(0, 0, 1)
+            vertex.distance = float(z - base)
+            if blend is not None:
+                vertex.alpha = float(blend[row, column])
+    if blend is None:
+        top.disp_flags = DispFlag.COLL_NONE
+    terrain.solid.sides[terrain.solid.sides.index(terrain.top)] = top
+    vmf.add_brush(terrain.solid)
 
 
 def road_surfaces(routes, ground):
@@ -119,13 +149,18 @@ def render_roads(vmf, routes, ground):
             c, d = Vec(*right[index + 1], deck[index + 1]), Vec(*left[index + 1], deck[index + 1])
             is_bridge = span and span[0] <= index < span[1]
             pavement = "concrete" if is_bridge else "asphalt" if road.urban else "gravel"
-            depth = 22 if is_bridge else 32
+            corners = np.array([(p.x, p.y) for p in (a, b, c, d)])
+            # Сплошное основание до грунта по всему поперечнику. Пролёт остаётся пустым.
+            across = (corners[[0, 3]] + corners[[1, 2]]) / 2
+            probes = np.concatenate([corners, across, (corners + corners[[3, 2, 1, 0]]) / 2])
+            depth = 22 if is_bridge else max(36, max(p.z for p in (a, b, c, d)) - min(ground(*probes.T)) + 24)
+            crust = "concrete" if is_bridge else "gravel"
             normal = (b - a).cross(c - a).norm()
             if abs(normal.dot(d - a)) < .01:
-                detail.solids.append(prism(vmf, [a, b, c, d], depth, pavement))
+                detail.solids.append(prism(vmf, [a, b, c, d], depth, pavement, skirt=crust))
             else:
-                detail.solids.extend([prism(vmf, [a, b, c], depth, pavement),
-                                      prism(vmf, [a, c, d], depth, pavement)])
+                detail.solids.extend([prism(vmf, [a, b, c], depth, pavement, skirt=crust),
+                                      prism(vmf, [a, c, d], depth, pavement, skirt=crust)])
         yield road, offsets, deck
 
 
@@ -144,8 +179,9 @@ def render_wall(vmf, world, ground):
             length = np.linalg.norm(ends[1] - ends[0])
             sections = np.linspace(*ends, round(length / 160) + 1)
             for a, b in zip(sections, sections[1:]):
-                low = round(min(ground(*a), ground(*b)) / 4) * 4 - 14
-                detail.solids.append(beam(vmf, a, b, low, 14, 142, "wall"))
+                top = round(max(ground(*a), ground(*b)) / 4) * 4 + 128
+                low = min(ground(*a), ground(*(a + b) / 2), ground(*b)) - 24
+                detail.solids.append(beam(vmf, a, b, low, 14, top - low, "wall"))
         point = np.array(world(*chain[-1]))
         low = ground(*point) - 12
         detail.solids.append(rect(vmf, point[0] - 12, point[1] - 12, point[0] + 12, point[1] + 12,
@@ -169,8 +205,8 @@ def building_frame(lot, draft_size, world):
 
 FACADES = {
     # Стены, окантовка, крыша, высота этажа в HU, число оконных осей.
-    "civic": ("plaster", "concrete", "metal", 134, 11),
-    "kvd": ("brick", "plaster", "metal", 132, 11),
+    "civic": ("silicate", "frame", "metal", 136, 11),
+    "kvd": ("silicate", "frame", "metal", 136, 11),
     "gsr": ("brick", "plaster", "maroon", 130, 5),
     "clinic": ("plaster", "blue", "metal", 130, 7),
     "pr": ("plaster", "blue", "maroon", 115, 6),
@@ -178,17 +214,61 @@ FACADES = {
     "station": ("plaster", "blue", "metal", 155, 6),
     "utility": ("plaster", "concrete", "metal", 126, 6),
     "workshop": ("brick", "concrete", "metal", 224, 6),
+    "factoryworks": ("brick", "concrete", "metal", 211, 6),
+    "canteen": ("silicate", "blue", "metal", 148, 5),
     "wood": ("wood", "metal", "maroon", 145, 4),
 }
 SIGNS = {
-    "01": "РАСПРЕДЕЛИТЕЛЬ ОРС", "05": "БИРЖА ТРУДА", "09": "КПГБ",
+    "01": "РАСПРЕДЕЛИТЕЛЬ ОРС", "05": "НКТ / БИРЖА ТРУДА", "09": "КПГБ",
     "10": "ИСПОЛКОМ ГИК", "11": "СОВХОЗМАГ", "13": "АВТОВОКЗАЛ",
     "16": "КОМИССАРИАТ КВД", "17": "ПОЛИКЛИНИКА НКЗ",
     "18": "ГРАЖДАНСКИЙ СОЮЗ РАБОЧИХ", "19": "РЕМОНТНЫЙ ЦЕХ ГПХ",
-    "20": "КОТЕЛЬНАЯ ГПХ",
+    "20": "КОТЕЛЬНАЯ ГПХ", "22": "ГПХ · ЦЕХ ГРАЖДАНСКИХ ИЗДЕЛИЙ", "23": "СТОЛОВАЯ №1",
 }
 REGISTRIES = {"01": "ors", "05": "nkt", "10": "gik", "16": "kvd", "17": "nkz", "18": "gsr", "19": "gph",
               "st02": "pack", "vdk01": "vdk"}
+
+
+def stairwell(w, d, story, centered=False):
+    # Два марша с разворотом занимают одну и ту же шахту на этажах.
+    left = -123 if centered else -w + 78
+    right = left + max(132, story * .91)
+    landing = right + 56
+    front, back = d - 164, d - 14
+    if landing >= w - 25 or front <= -d + 104:
+        return None
+    return left, right, landing, front, back
+
+
+def build_stairs(box, stair, level, story):
+    left, right, landing, front, back = stair
+    middle = (front + back) / 2
+    h = level * story
+    half = story / 2
+    steps = max(6, int(np.ceil(half / 9)))
+    stride = (right - left) / steps
+    for step in range(steps):
+        x0 = left + step * stride
+        top = h + (step + 1) * half / steps
+        box(x0, front, x0 + stride, middle - 2, top - 12, top, "concrete")
+        x1 = right - step * stride
+        back_top = top + half
+        box(x1 - stride, middle + 2, x1, back, back_top - 12, back_top, "concrete")
+    box(right, front, landing, back, h + half - 12, h + half, "concrete")
+    box(right + 1, front, landing - 1, front + 4, h + half, h + half + 32, "metal")
+    box(right + 1, back - 4, landing - 1, back, h + half, h + half + 32, "metal")
+
+
+def cut_floor(box, stair, w, d, h, material):
+    left, _, landing, front, back = stair
+    cuts = ((-w + 8, -d + 8, w - 8, front), (-w + 8, back, w - 8, d - 8),
+            (-w + 8, front, left, back), (landing, front, w - 8, back))
+    for x0, y0, x1, y1 in cuts:
+        box(x0, y0, x1, y1, h - 9, h, material)
+    rail = 33
+    box(left, front - 4, landing, front, h, h + rail, "metal")
+    box(landing, front, landing + 4, back, h, h + rail, "metal")
+    box(left - 4, front + 3, left, (front + back) / 2 - 2, h, h + rail, "metal")
 
 
 def render_buildings(vmf, world, ground, draft_size):
@@ -201,11 +281,18 @@ def render_buildings(vmf, world, ground, draft_size):
             continue
         detail = vmf.create_ent("func_detail")
         front = center - normal * (d + 12)
-        floor = max(ground(*front), height) + 10
+        local_x, local_y = np.meshgrid(np.linspace(-w + 6, w - 6, 9), np.linspace(-d + 6, d - 6, 7))
+        footprint = center + local_x[..., None] * tangent + local_y[..., None] * normal
+        terrain = np.asarray(ground(footprint[..., 0], footprint[..., 1]))
+        floor = max(ground(*front), terrain.max()) + 8
         base = min(floor - 18, ground(*(center + normal * d)), ground(*(center - normal * d)),
                    ground(*(center + tangent * w)), ground(*(center - tangent * w))) - 12
         mark(vmf, "lot_" + lot.id, front, floor + 12)
         wall, band, roof, story, bays = FACADES[lot.kind]
+        art = lot.id in ART_LOTS
+        if lot.id in ("04a", "05"):
+            wall, band = "silicate", "frame"
+        thickness = 14 if art else 9
         top = lot.floors * story
         door = 66 if lot.kind == "workshop" else 45
         door_top = 124 if lot.kind == "workshop" else 100
@@ -213,49 +300,174 @@ def render_buildings(vmf, world, ground, draft_size):
         def point(u, v, h):
             return Vec(*(center + tangent * u + normal * v), floor + h)
 
-        def box(x0, y0, x1, y1, low, high, material):
+        def box(x0, y0, x1, y1, low, high, material, *, owner=detail):
             points = [point(u, v, high) for u, v in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
             solid = prism(vmf, points, high - low, material, visible=True)
-            detail.solids.append(solid)
+            owner.solids.append(solid)
             return solid
 
+        def sliding(u, width, height, *, rear=False, index=1, loading=False):
+            angle = np.degrees(np.arctan2(tangent[1], tangent[0]))
+            direction = "-90 0 0" if loading else f"0 {angle:g} 0"
+            suffix = "" if index == 1 and not rear else f"_r{index}" if rear else f"_{index}"
+            leaf = vmf.create_ent("func_door", targetname="kotun_entry_" + lot.id + suffix, speed=128,
+                                  wait=4, lip=-3, movedir=direction, spawnflags=1024)
+            a, b = (-d + 2, -d + 7) if not rear else (d - 7, d - 2)
+            if loading:
+                # Подъёмная секция уходит внутрь высокой кровли. Ход ограничен низом перемычки.
+                leaf["lip"] = "18"
+            box(u - width / 2 + 2, a, u + width / 2 - 2, b, 1.3, height - 2, "door", owner=leaf)
+            return leaf
+
         box(-w, -d, w, d, base - floor, 0, "concrete")
-        box(-w, d - 9, w, d, 0, top, wall)
-        box(-w, -d + 9, -w + 9, d - 9, 0, top, wall)
-        box(w - 9, -d + 9, w, d - 9, 0, top, wall)
-        box(-w, -d, -door, -d + 9, 0, top, wall)
-        box(door, -d, w, -d + 9, 0, top, wall)
-        box(-door, -d, door, -d + 9, door_top, top, wall)
+        finish = "tile" if lot.kind in ("clinic", "station", "civic", "canteen") or lot.id == "12" else (
+            "wood" if lot.kind in ("pr", "wood") or lot.id.startswith("04") else "concrete"
+        )
+        box(-w + 8, -d + 8, w - 8, d - 8, -.3, 1, finish)
+        rear = [Opening(0, 0, 52, 89, "door")] if lot.id in ("16", "22", "23") else []
+        if rear:
+            openings_wall(box, w, d, top, wall, rear, rear=True)
+            sliding(0, 52, 89, rear=True)
+        else:
+            box(-w, d - thickness, w, d, 0, top, wall)
+        box(-w, -d + thickness, -w + thickness, d - thickness, 0, top, wall)
+        box(w - thickness, -d + thickness, w, d - thickness, 0, top, wall)
+        if art:
+            openings = front_openings(lot, w, story)
+            openings_wall(box, w, d, top, wall, openings)
+            entries = [gap for gap in openings if gap.kind in ("door", "loading")]
+            door_top = min(gap.height for gap in entries)
+        else:
+            box(-w, -d, -door, -d + 9, 0, top, wall)
+            box(door, -d, w, -d + 9, 0, top, wall)
+            box(-door, -d, door, -d + 9, door_top, top, wall)
+            entries = [Opening(0, 0, door * 2, door_top, "door")]
         # Низкий пандус выводит на открытый, освещённый первый этаж.
-        ramp_ground = min(ground(*(center - normal * (d + 80))), floor - 1)
-        ramp = [point(-door, -d - 80, ramp_ground - floor), point(door, -d - 80, ramp_ground - floor),
-                point(door, -d, 0), point(-door, -d, 0)]
-        detail.solids.extend([prism(vmf, ramp[:3], 32, "concrete"), prism(vmf, [ramp[0], ramp[2], ramp[3]], 32, "concrete")])
+        for index, gap in enumerate(entries, 1):
+            span = gap.width / 2 + (9 if art else 0)
+            ramp_distance = 58 if lot.id == "05" else 88
+            left, right = gap.x - span, gap.x + span
+            ramp_tips = [center - normal * (d + ramp_distance) + tangent * u for u in (left, right)]
+            tip_a, tip_b = (min(floor - .5, ground(*tip) + 1) - floor for tip in ramp_tips)
+            ramp = [point(left, -d - ramp_distance, tip_a), point(right, -d - ramp_distance, tip_b),
+                    point(right, -d, 0), point(left, -d, 0)]
+            depth = max(32, floor - terrain.min() + 24)
+            detail.solids.extend([prism(vmf, ramp[:3], depth, "concrete", skirt="concrete"),
+                                  prism(vmf, [ramp[0], ramp[2], ramp[3]], depth, "concrete", skirt="concrete")])
+            for u in (gap.left - 3, gap.right + 3):
+                box(u - 3, -d - 3, u + 3, -d + thickness, 0, gap.height, band)
+            if lot.kind != "workshop":
+                leaf = sliding(gap.x, gap.width, gap.height, index=index, loading=gap.kind == "loading")
+                box(gap.right - 19, -d, gap.right - 9, -d + 2, 39, 43, "metal", owner=leaf)
+            if art and gap.kind != "loading":
+                canopy = 57 if lot.id != "05" else 43
+                box(left - 17, -d - canopy, right + 17, -d + 1, gap.height + 8, gap.height + 15, band)
+            if art and lot.id in ("05", "10", "16", "23") and gap.kind == "door":
+                # Тамбур с боковыми стенками и свободным внутренним выходом.
+                for u in (left - 3, right + 3):
+                    box(u - 3, -d + thickness, u + 3, -d + 79, 0, gap.height + 5, "plaster")
+        for gap in rear:
+            far = center + normal * (d + 75)
+            at = min(ground(*far) + 1, floor - .5) - floor
+            ramp = [point(gap.left, d, 0), point(gap.right, d, 0),
+                    point(gap.right, d + 75, at), point(gap.left, d + 75, at)]
+            detail.solids.extend([prism(vmf, ramp[:3], 40, "concrete", skirt="concrete"),
+                                  prism(vmf, [ramp[0], ramp[2], ramp[3]], 40, "concrete", skirt="concrete")])
+            box(-39, d - 2, 39, d + 49, 99, 105, "metal")
+        stair = stairwell(w, d, story, lot.id in ("05", "10", "16")) if lot.floors > 1 else None
+        if lot.floors > 1:
+            assert stair is not None, lot.id
         box(-w - 5, -d - 5, w + 5, d + 5, top - 8, top, roof)
-        if roof == "maroon" or lot.kind in ("kvd", "wood"):
+        roof_angle = ROOF_ANGLE.get(lot.id, 0)
+        if roof == "maroon" or lot.kind == "wood" or roof_angle:
             hip = [point(-w - 7, -d - 6, top), point(w + 7, -d - 6, top),
                    point(w + 7, d + 6, top), point(-w - 7, d + 6, top)]
-            ridge_a, ridge_b = point(-w - 7, 0, top + d * .12), point(w + 7, 0, top + d * .12)
+            height = d * (tan(radians(roof_angle)) if roof_angle else .12)
+            ridge_a, ridge_b = point(-w - 7, 0, top + height), point(w + 7, 0, top + height)
             faces = [(hip, NO_DRAW), ([hip[0], hip[1], ridge_b, ridge_a], PREFIX + roof),
                      ([hip[3], hip[2], ridge_b, ridge_a], PREFIX + roof),
                      ([hip[0], hip[3], ridge_a], PREFIX + wall),
                      ([hip[1], hip[2], ridge_b], PREFIX + wall)]
             detail.solids.append(convex(vmf, faces))
+            if roof_angle:
+                for x0, x1, edge in ((-w * .9, -w * .36, -1), (-w * .20, w * .06, -1), (w * .16, w * .88, 1)):
+                    at0, at1 = sorted((edge * d * .65, edge * d * .96))
+                    snow = [point(u, v, top + height * (1 - abs(v) / (d + 6)) + 4)
+                            for u, v in ((x0, at0), (x1, at0), (x1, at1), (x0, at1))]
+                    detail.solids.append(prism(vmf, snow, 6, "roof_snow"))
+        elif art:
+            for v in (-d - 5, d - 1):
+                box(-w - 5, v, w + 5, v + 6, top - 1, top + 14, band)
+            for u in (-w - 5, w - 1):
+                box(u, -d + 1, u + 6, d - 1, top - 1, top + 14, band)
+            box(-w * .91, d * .29, -w * .36, d - 7, top - 1, top + 5, "roof_snow")
+        if art:
+            for u in (-w + 38, w - 38):
+                box(u - 2, -d - 6, u + 2, -d - 1, 4, top - 4, "metal")
+            for gap in openings:
+                if gap.kind not in ("door", "loading"):
+                    glazing(box, gap, d, band)
+            for u in (-w * .61, w * .54):
+                box(u - 17, d * .43, u + 17, d * .43 + 29, top, top + 16, "metal")
+            rooms(box, lot.id, w, d, story)
         for level in range(lot.floors):
             h = level * story
             box(-w - 2, -d - 2, w + 2, -d + 1, h + story - 13, h + story - 7, band)
             if level:
-                box(-w + 8, -d + 8, w - 8, d - 8, h - 9, h, "concrete")
+                cut_floor(box, stair, w, d, h, finish)
+            if level + 1 < lot.floors:
+                build_stairs(box, stair, level, story)
             span = min((w - 25) / bays, 36)
-            for u in np.linspace(-w + span * 1.5, w - span * 1.5, bays):
+            for u in np.linspace(-w + span * 1.5, w - span * 1.5, bays) if not art else ():
                 if not level and abs(u) < door + span + 9:
                     continue
-                box(u - span, -d - 3, u + span, -d - 1, h + 40, h + story - 24, band)
-                box(u - span + 4, -d - 4, u + span - 4, -d - 3, h + 44, h + story - 28, "window")
-                box(u - 1.5, -d - 5, u + 1.5, -d - 4, h + 44, h + story - 28, band)
-        box(-door - 8, -d - 31, door + 8, -d + 2, door_top + 9, door_top + 15, band)
+                box(u - span, -d - 2.2, u + span, -d + .8, h + 40, h + story - 24, band)
+                box(u - span + 4, -d - 3.2, u + span - 4, -d - 2, h + 44, h + story - 28, "window")
+                box(u - 1.5, -d - 4.3, u + 1.5, -d - 3.1, h + 44, h + story - 28, band)
+                box(u - span - 3, -d - 5, u + span + 3, -d + 1, h + 36, h + 40, "concrete")
+            if not art:
+                # На задней стороне сплошной переплёт в одном элементе вместо двух наложенных рам.
+                for u in np.linspace(-w + span * 2, w - span * 2, min(3, max(2, bays // 2))):
+                    box(u - span, d - .8, u + span, d + 2.2, h + 43, h + story - 28, "window")
+            if d > 148 and lot.id in ("04b", "04v", "04g", "04d", "13", "17"):
+                for u, sign in ((-w, -1), (w, 1)):
+                    x0, x1 = sorted((u - sign, u + 3 * sign))
+                    box(x0, -d * .36, x1, -d * .05, h + 44, h + story - 29, "window")
+            # Светильники и обстановка у стен, вне шахты лестницы.
+            for u, v in ((-w * .46, -d * .27), (w * .46, d * .14)):
+                box(u - 19, v - 7, u + 19, v + 7, h + story - 17, h + story - 12, "fixture")
+                lamp = vmf.create_ent("light", origin=point(u, v, h + story - 21),
+                                      _light="240 194 147 200" if lot.id == "23" else "228 220 202 156",
+                                      _distance=460, _lightHDR="-1 -1 -1 1")
+                if lot.id in LIGHTS:
+                    lamp["targetname"] = "kotun_light_" + LIGHTS[lot.id]
+            angle = np.degrees(np.arctan2(tangent[1], tangent[0]))
+            furnishings = () if lot.id in ("22", "23") else interior_layout(lot.kind, lot.id)
+            for model, x, y, yaw, *lift in furnishings:
+                u, v = np.clip(w * x, -w + 34, w - 34), np.clip(d * y, -d + 40, d - 40)
+                if stair and stair[0] - 25 < u < stair[2] + 25 and stair[3] - 28 < v < stair[4] + 18:
+                    continue
+                origin = point(u, v, h + (lift[0] if lift else 1))
+                prop(vmf, model, origin, angle + yaw, collision=not lift)
+        if lot.id == "23":
+            # Столы стоят двумя группами по сторонам прохода от входа к кухне.
+            for u in (-w * .72, -w * .34):
+                for v in (-d * .55, d * .48):
+                    prop(vmf, TABLE, point(u, v, 1), angle, collision=True)
+                    for dx, dy, yaw in ((-42, 0, 0), (42, 0, 180), (0, -35, 90), (0, 35, -90)):
+                        prop(vmf, CHAIR, point(u + dx, v + dy, 1), angle + yaw, collision=True)
+            prop(vmf, C17 + "furniturefridge001a.mdl", point(w - 43, -d * .52, 1), angle + 90, collision=True)
+            prop(vmf, TABLE, point(w - 88, d * .61, 1), angle, collision=True)
+        elif lot.id == "22":
+            for u in (-w * .50, -w * .34, w * .51):
+                prop(vmf, CRATE, point(u, d - 39, 1), angle, collision=True)
+            for v in (-d * .14, d * .27):
+                box(-w + 35, v, w * .43, v + 3, 1, 1.4, "safety")
+        if not art:
+            box(-door - 8, -d - 31, door + 8, -d + 2, door_top + 9, door_top + 15, band)
         if lot.id in SIGNS:
-            sign_half, sign_low, sign_high = min(w - 18, 123), door_top + 19, door_top + 45
+            width, sign_height = SIGN_SIZE.get(lot.id, (246, 26))
+            sign_half, sign_low, sign_high = min(w - 18, width / 2), door_top + 19, door_top + 19 + sign_height
             if sign_high + 4 > story:
                 # У одноэтажных зданий табличка под карнизом, у остальных — между рядами окон.
                 sign_high = min(top - 3, sign_high) if lot.floors == 1 else sign_high
@@ -266,18 +478,18 @@ def render_buildings(vmf, world, ground, draft_size):
             sign.uaxis = UVAxis(*tangent, 0, -(center @ tangent - sign_half) / sx, sx)
             sign.vaxis = UVAxis(0, 0, -1, (floor + sign_high) / sy, sy)
         # Перегородки выделяют служебные карманы, оставляя центральный проход сквозным.
-        if lot.kind not in ("pr", "wood"):
+        if not art and lot.kind not in ("pr", "wood") and w > 166:
             cut = min(w * .52, w - 95)
-            box(-w + 9, d * .26, -cut, d * .26 + 8, 0, min(story - 10, 112), "plaster")
+            if stair is None or d * .26 < stair[3] - 20:
+                box(-w + 9, d * .26, -cut, d * .26 + 8, 0, min(story - 10, 112), "plaster")
             box(cut, d * .26, w - 9, d * .26 + 8, 0, min(story - 10, 112), "plaster")
-        for u in (-w * .42, w * .42):
-            vmf.create_ent("light", origin=point(u, 0, story - 38),
-                           _light="226 218 196 168", _distance=460,
-                           _lightHDR="-1 -1 -1 1")
         if lot.service:
-            terminal = point(min(w * .46, 155), d * .13, 1)
+            terminal = point(min(w * .46, 155), d * .13 if lot.id not in ("22", "23") else -d * .55, 1)
             angle = np.degrees(np.arctan2(-normal[1], -normal[0]))
             mark(vmf, "service_" + lot.service, (terminal.x, terminal.y), terminal.z, angle)
+        if lot.id in ("22", "23"):
+            marker = "m09" if lot.id == "22" else "m10"
+            mark(vmf, "node_" + marker, (front[0], front[1]), floor + 24)
         if lot.id in REGISTRIES:
             terminal = point(-min(w * .54, 220), d * .24, 1)
             angle = np.degrees(np.arctan2(-normal[1], -normal[0]))
@@ -302,6 +514,20 @@ def render_buildings(vmf, world, ground, draft_size):
 
 def render_landmarks(vmf, world, ground):
     detail = vmf.create_ent("func_detail")
+    # Северная ограда двора 4А с проходом между секциями.
+    for u in (521, 525, 529, 533, 545, 549, 553, 557):
+        x, y = world(u, 162)
+        z = ground(x, y)
+        detail.solids.append(rect(vmf, x - 2, y - 2, x + 2, y + 2, z - 7, z + 42, "blue"))
+    for a, b in ((521, 533), (545, 557)):
+        x, y = world(a, 162)
+        end, _ = world(b, 162)
+        z = ground(x, y)
+        for h in (12, 35):
+            detail.solids.append(rect(vmf, x - 2, y - 2, end + 2, y + 2, z + h, z + h + 4, "blue"))
+    for u, v, model in ((532, 174, TREES[0]), (554, 227, TREES[2]), (557, 244, OUTSIDE_BENCH)):
+        x, y = world(u, v)
+        prop(vmf, model, Vec(x, y, ground(x, y)), 90, collision=True)
     for landmark, _, point in LANDMARKS:
         x, y = world(*point)
         z = ground(x, y)
@@ -312,13 +538,14 @@ def render_landmarks(vmf, world, ground):
             for h in (13, 43):
                 detail.solids.append(rect(vmf, x - 5, y - 2, x + 245, y + 2, z + h, z + h + 4, "blue"))
         elif landmark == "m02":
-            for offset in (-29, 29):
-                detail.solids.append(rect(vmf, x + offset - 2, y - 11, x + offset + 2, y + 12, z - 7, z + 30, "metal"))
-            detail.solids.append(rect(vmf, x - 37, y - 10, x + 37, y + 10, z + 16, z + 21, "wood"))
-            detail.solids.append(rect(vmf, x - 37, y + 8, x + 37, y + 12, z + 26, z + 34, "blue"))
+            prop(vmf, OUTSIDE_BENCH, Vec(x, y, z + 1), 0, collision=True)
+            prop(vmf, DRUM, Vec(x - 70, y + 12, ground(x - 70, y + 12)), 15,
+                 scale=.72, tint="152 172 179")
         elif landmark == "m04":
             detail.solids.append(rect(vmf, x - 37, y - 37, x + 37, y + 37, z - 10, z + 8, "concrete"))
             detail.solids.append(rect(vmf, x - 16, y - 16, x + 16, y + 16, z + 8, z + 97, "wall"))
+            for dx in (-84, 84):
+                prop(vmf, OUTSIDE_BENCH, Vec(x + dx, y, ground(x + dx, y)), 90, collision=True)
         elif landmark == "m05":
             for offset in (-24, 24):
                 detail.solids.append(rect(vmf, x + offset - 6, y - 6, x + offset + 6, y + 6, z - 10, z + 41, "metal"))
@@ -328,27 +555,24 @@ def render_landmarks(vmf, world, ground):
             detail.solids.append(rect(vmf, x + 53, y - 24, x + 90, y + 12, z - 7, z + 17, "wall"))
     for i, point in enumerate(((192, 304), (250, 480), (470, 506), (688, 491), (274, 781), (1541, 727)), 1):
         x, y = world(*point)
-        mark(vmf, f"winter_lamp_{i}", (x, y), ground(x, y))
+        z = ground(x, y)
+        mark(vmf, f"winter_lamp_{i}", (x, y), z)
+        prop(vmf, LAMPPOST, Vec(x, y, z), 0)
 
-
-def cone(vmf, center, radius, height, material, count=6):
-    bottom = [center + Vec(cos(radians(i * 360 / count)) * radius,
-                           sin(radians(i * 360 / count)) * radius, 0) for i in range(count)]
-    apex = center + Vec(0, 0, height)
-    faces = [(bottom, PREFIX + material)]
-    faces += [([bottom[i - 1], bottom[i], apex], PREFIX + material) for i in range(count)]
-    return convex(vmf, faces)
-
-
-def fir(vmf, detail, x, y, z, size):
-    detail.solids.append(rect(vmf, x - size * .022, y - size * .022,
-                              x + size * .022, y + size * .022, z - size * .06, z + size * .52, "wood"))
-    detail.solids.append(cone(vmf, Vec(x, y, z + size * .32), size * .18, size * .60, "pine"))
-    detail.solids.append(cone(vmf, Vec(x, y, z + size * .56), size * .127, size * .45, "pine_snow"))
+    # Отдельные дворы вместо равномерной россыпи предметов по улицам.
+    for location, model, yaw in (
+        ((109, 639), TRUCK, -10), ((136, 657), CRATE, -13), ((141, 658), CRATE, 22),
+        ((610, 375), OUTSIDE_BENCH, 90), ((614, 380), DRUM, 15),
+        ((555, 613), OUTSIDE_BENCH, -42), ((550, 618), DRUM, -14),
+        ((1465, 1146), TRUCK, 45), ((1504, 1172), CONTAINER_DARK, -13), ((1491, 1170), CONTAINER, -13),
+        ((1516, 1171), DRUM, 10), ((1508, 1184), CRATE, -5),
+        ((1472, 173), CRATE, 20), ((1480, 174), CRATE, -12),
+    ):
+        x, y = world(*location)
+        prop(vmf, model, Vec(x, y, ground(x, y)), yaw, collision=True)
 
 
 def render_forest(vmf, world, ground, routes, draft_size, water_z):
-    detail = vmf.create_ent("func_detail")
     rng = Random(7833)
     road_points = np.concatenate([route[1] for route in routes])
     reserves = [atlas_bounds(lot, draft_size) for lot in LOTS]
@@ -367,14 +591,64 @@ def render_forest(vmf, world, ground, routes, draft_size, water_z):
             if any(np.linalg.norm(xy - p) < 198 for p in accepted):
                 continue
             accepted.append(xy)
-            fir(vmf, detail, *xy, height - 5, size)
+            tree = rng.choice(TREES)
+            prop(vmf, tree, Vec(*xy, height - 4), rng.uniform(0, 360),
+                 scale=size / 380, collision=True, tint="194 205 208")
 
 
-def render_skybox(vmf):
-    """Отдельный герметичный объём. Игровая оболочка остаётся самостоятельной."""
-    # Размер миниатюры 3360 × 3440 HU, центр восточнее игрового объёма.
-    west, east = 12780, 16220
-    south, north = -1720, 1720
+def horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z):
+    """Продолжение кромок карты в масштабе sky_camera."""
+    edge = np.array([x_limit, y_limit]) / SKY_SCALE
+    offsets = [(np.array(a) / SKY_SCALE, np.array(b), width) for a, b, width in rivers]
+
+    def heights(xy):
+        x, y = np.asarray(xy).T
+        local = np.array([x, y])
+        reach = np.max(np.abs(local / edge[:, None]), axis=0)
+        boundary = local * SKY_SCALE
+        boundary[0] = np.clip(boundary[0], -x_limit, x_limit)
+        boundary[1] = np.clip(boundary[1], -y_limit, y_limit)
+        real = ground(*boundary) / SKY_SCALE
+        mix = np.clip((reach - 1) / .59, 0, 1)
+        mix = mix * mix * (3 - 2 * mix)
+        rolling = -5 + 13 * np.sin(x / 175 + y / 313) + 10 * np.cos(x / 227 - y / 190)
+        rolling += 34 * np.exp(-((x - 1540) / 370) ** 2 - ((y - 520) / 750) ** 2)
+        result = real * (1 - mix) + rolling * mix
+        for start, finish, width in offsets:
+            delta = finish - start
+            q = np.clip((np.asarray(xy) - start) @ delta / (delta @ delta), 0, 1)
+            distance = np.linalg.norm(np.asarray(xy) - start - q[:, None] * delta, axis=1)
+            bank = np.clip((distance - width * .32) / (width * .67), 0, 1)
+            riverbed = water_z / SKY_SCALE - 5.2
+            valley = riverbed + (result - riverbed) * bank
+            result = np.minimum(result, valley * mix + result * (1 - mix))
+        return result - 1.6
+
+    def boundaries(half_extent):
+        near = half_extent * .977
+        inside = np.linspace(-near, near, 7)
+        outside = np.linspace(half_extent * 1.22, 1683, 5)
+        return np.r_[-outside[::-1], inside, outside]
+
+    xs, ys = (boundaries(size) for size in edge)
+    for y0, y1 in zip(ys, ys[1:]):
+        for x0, x1 in zip(xs, xs[1:]):
+            if max(abs(x0), abs(x1)) < edge[0] and max(abs(y0), abs(y1)) < edge[1]:
+                continue
+            x, y = np.linspace(x0, x1, 9), np.linspace(y0, y1, 9)
+            grid = np.column_stack([axis.ravel() for axis in np.meshgrid(x, y)])
+            height = heights(grid).reshape(9, 9)
+            displacement(vmf, x + SKY_ORIGIN.x, y, -80, height, "horizon", 3)
+    detail = vmf.create_ent("func_detail")
+    for start, finish, width in offsets:
+        a, b = start + np.array([SKY_ORIGIN.x, 0]), finish + np.array([SKY_ORIGIN.x, 0])
+        detail.solids.append(beam(vmf, a, b, water_z / SKY_SCALE - .8, width, .8, "horizon_water"))
+    return heights
+
+
+def render_skybox(vmf, ground, x_limit, y_limit, rivers, water_z):
+    """Отдельная камера с лесом, кварталами и промышленной окраиной."""
+    west, east, south, north = 12780, 16220, -1720, 1720
     for low, high in (
         ((west - 32, south - 32, 238), (east + 32, north + 32, 270)),
         ((west - 32, south - 32, -130), (east + 32, north + 32, -98)),
@@ -385,45 +659,50 @@ def render_skybox(vmf):
     ):
         vmf.add_brush(vmf.make_prism(Vec(*low), Vec(*high), SKY).solid)
     vmf.create_ent("sky_camera", origin=SKY_ORIGIN, scale=SKY_SCALE, fogenable=1, fogblend=0,
-                   fogcolor="140 156 168", fogcolor2="140 156 168", fogstart=120,
-                   fogend=1400, fogmaxdensity=.89)
-    detail = vmf.create_ent("func_detail")
-
-    def backdrop(x, y, w, d, z, h, material):
-        detail.solids.append(rect(vmf, SKY_ORIGIN.x + x - w / 2, y - d / 2,
-                                  SKY_ORIGIN.x + x + w / 2, y + d / 2, z, z + h, material))
-
-    backdrop(0, 0, 3436, 3436, -52, 19, "horizon")
+                   fogcolor=FOG_COLOR, fogcolor2=FOG_COLOR, fogstart=FOG_START / SKY_SCALE,
+                   fogend=FOG_END / SKY_SCALE, fogmaxdensity=FOG_DENSITY)
+    backdrop = horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z)
     rng = Random(7817)
-    for count, axis, offset in ((16, "north", 695), (13, "west", -927), (12, "south", -837)):
+
+    def skyline(model, x, y, yaw, scale, *, tint="200 212 215"):
+        z = backdrop(np.array([[x, y]]))[0]
+        if z <= water_z / SKY_SCALE + .2:
+            return
+        origin = SKY_ORIGIN + Vec(x, y, z - 1.6)
+        entity = prop(vmf, model, origin, yaw, scale=scale / SKY_SCALE, tint=tint)
+        entity["targetname"] = "kotun_horizon"
+
+    # Нерегулярные группы домов по двум сторонам, с улицами и разной глубиной.
+    buildings = (BUILDINGS + "project_building01.mdl", BUILDINGS + "building_002a.mdl")
+    clusters = ((-690, 810, 0), (-355, 930, 0), (90, 753, 90), (414, 920, 180), (660, 1140, 90),
+                (-1020, -235, 90), (-1135, 95, 0), (-1040, 453, 90), (-1175, 656, 180))
+    for index, (cx, cy, angle) in enumerate(clusters):
+        for i, (ox, oy) in enumerate(((-94, -83), (39, -31), (-34, 96), (118, 102))):
+            skyline(buildings[(index + i) % 2], cx + ox, cy + oy, angle + (i % 2) * 90,
+                    rng.uniform(.72, 1.04))
+
+    # Площадка у промзоны читается как контейнерный двор с техникой и трубами.
+    for index, x in enumerate((-795, -490, -115, 224, 505, 777)):
+        y = rng.uniform(-1140, -902)
+        skyline(buildings[index % 2], x, y, index % 2 * 90, rng.uniform(.74, .94),
+                tint="159 172 175")
+        for j in range(3):
+            skyline((CONTAINER, CONTAINER_DARK)[j % 2], x + j * 28 - 28, y + 100 + j * 9, 0,
+                    rng.uniform(.8, 1.18), tint="151 174 175")
+        skyline(TRUCK, x + 24, y + 122, 85, 1.08)
+    industry = vmf.create_ent("func_detail")
+    for x, y, height in ((-411, -1060, 61), (360, -1120, 74), (545, -1150, 49)):
+        z = backdrop(np.array([[x, y]]))[0]
+        cx = SKY_ORIGIN.x + x
+        industry.solids.append(rect(vmf, cx - 3, y - 3, cx + 3, y + 3, z - 3, z + height, "horizon_industry"))
+        industry.solids.append(rect(vmf, cx - 3.8, y - 3.8, cx + 3.8, y + 3.8,
+                                    z + height - 6, z + height, "horizon"))
+
+    groves = ((1070, -480, 28), (1110, 90, 28), (1100, 700, 32), (1440, -520, 20),
+              (1490, 510, 21), (-1000, 825, 19), (-1250, -610, 21), (325, -801, 23))
+    for cx, cy, count in groves:
         for i in range(count):
-            across = (i - count / 2) * 112 + rng.uniform(-20, 20)
-            along = offset + rng.uniform(-45, 70)
-            x, y = (across, along) if axis != "west" else (along, across)
-            width, depth = rng.uniform(28, 65), rng.uniform(22, 39)
-            h = rng.uniform(25, 54) if axis == "south" else rng.uniform(18, 30)
-            backdrop(x, y, width, depth, -33, h, "horizon_industry" if axis == "south" else "horizon_building")
-            backdrop(x, y, width + 5, depth + 5, h - 33, 5, "horizon_roof")
-    for x, y, height in ((-390, -977, 103), (380, -995, 88), (330, 874, 63)):
-        detail.solids.append(cone(vmf, Vec(SKY_ORIGIN.x + x, y, -33), 13, height, "horizon_industry"))
-        backdrop(x, y, 14, 14, -33, int(height * .76), "horizon_industry")
-    for a, b in ((782, 1550), (955, 1620)):
-        for _ in range(50):
-            x, y = rng.uniform(a, b), rng.uniform(-1580, 1580)
-            if abs(y + 250) < 120 and rng.random() < .9:
-                continue
-            size = rng.uniform(30, 66)
-            detail.solids.append(cone(vmf, Vec(SKY_ORIGIN.x + x, y, -33), size * .30, size, "horizon_trees"))
-    for x, y, width, depth, h in ((1330, 1100, 735, 690, 106), (1430, -708, 545, 710, 81),
-                                   (-1290, -990, 755, 854, 58), (140, 1380, 949, 591, 92)):
-        center = Vec(SKY_ORIGIN.x + x, y, -33)
-        ring = [center + Vec(width * cos(radians(i * 45)) / 2, depth * sin(radians(i * 45)) / 2, 0)
-                for i in range(8)]
-        peak = center + Vec(width * .13, -depth * .11, h)
-        detail.solids.append(convex(vmf, [(ring, PREFIX + "horizon")] +
-                                     [([ring[i - 1], ring[i], peak], PREFIX + "horizon") for i in range(8)]))
-    # В миниатюре продолжения воды располагаются под кромкой основной карты.
-    for a, b, width in (((91, 537), (390, 1680), 47), ((-765, -435), (-1680, -1060), 57),
-                        ((762, -157), (1690, -205), 51)):
-        detail.solids.append(beam(vmf, np.array([SKY_ORIGIN.x + a[0], a[1]]),
-                                  np.array([SKY_ORIGIN.x + b[0], b[1]]), -34, width, 19, "horizon_water"))
+            x = cx + rng.uniform(-129, 129)
+            y = cy + rng.uniform(-203, 203)
+            skyline(TREES[i % len(TREES)], x, y, rng.uniform(0, 360),
+                    rng.uniform(.92, 1.56), tint="170 190 185")

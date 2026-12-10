@@ -30,6 +30,13 @@ function city.TerminalChoices(char, station, actions)
 		if key == "officeRoute" then return routes end
 		if key == "priority" then return priorities end
 		if key == "deliver" then return cargo end
+		if key == "canteenBuy" then
+			local menu = {}
+			for _, dish in ipairs(cfg.kotun.canteen.menu) do
+				menu[#menu + 1] = {dish[1], dish[2] .. " · " .. ix.currency.Get(dish[3])}
+			end
+			return menu
+		end
 		if key == "buyVoucher" then
 			return {{"bath", "Баня · " .. ix.currency.Get(1.80)}, {"meal", "Обед · " .. ix.currency.Get(23.50)}}
 		end

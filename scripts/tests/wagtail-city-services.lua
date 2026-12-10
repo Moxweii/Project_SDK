@@ -897,3 +897,43 @@ assert(created == 1 and clinicFixture.wagtailMapFixture and clinicFixture:GetPos
 plugin:SaveData()
 for _, entry in ipairs(saved.stations) do assert(entry.id ~= "clinic") end
 print("Котунь: служебная стойка появляется один раз по маркеру BSP — OK")
+
+-- Две одновременные работы по одной заявке не выдают вторую партию и не списывают склад дважды.
+local smith, smithChar, smithInv = character(95, "human", "gph")
+local assistant, workerChar, workerInv = character(96, "tailed", "gph")
+local diner, dinerChar, dinerInv = character(97, "human")
+city.state.districtPower.centre = true
+city.state.stock.utility, city.state.stock.food = 10, 10
+local factory = station("factoryworks", smith.pos)
+local factorySession = {station = "factoryworks", district = "centre", entity = factory}
+for _, person in ipairs({smithChar, workerChar}) do
+	city.Person(person).shift = {department = "gph", start = os.time(), stage = 0}
+end
+assert(not city.actions.factoryBatch.check(diner, dinerChar))
+assert(city.actions.factoryOrder.run(smith, smithChar, "", factorySession):find("Открыта", 1, true))
+local orderID = city.state.kotunSites.m09.order
+assert(city.actions.factoryBatch.run(smith, smithChar, "", factorySession):find("Готовлю", 1, true))
+assert(city.actions.factoryBatch.run(assistant, workerChar, "", factorySession):find("Готовлю", 1, true))
+currentTime = currentTime + city.config.kotun.factory.duration + 1
+plugin:Think()
+assert(not city.state.kotunSites.m09.order and city.state.stock.utility == 9)
+local batch = smithInv:HasItem("wagtail_fasteners") or workerInv:HasItem("wagtail_fasteners")
+assert(batch and batch:GetData("wagtailBatch") == orderID)
+assert(not smithInv:HasItem("wagtail_fasteners") or not workerInv:HasItem("wagtail_fasteners"))
+
+local canteenSession = {station = "canteen", district = "centre"}
+city.state.districtPower.centre = false
+assert(city.actions.canteenBuy.run(diner, dinerChar, "wagtail_compote", canteenSession):find("закрыта", 1, true))
+city.state.districtPower.centre = true
+dinerInv.full = true
+local stockBefore, moneyBefore = city.state.stock.food, dinerChar.money
+assert(city.actions.canteenBuy.run(diner, dinerChar, "wagtail_compote", canteenSession):find("Освободите", 1, true))
+assert(city.state.stock.food == stockBefore and dinerChar.money == moneyBefore)
+dinerInv.full = false
+for _ = 1, city.config.kotun.canteen.reserveLimit do
+	assert(city.actions.canteenBuy.run(diner, dinerChar, "wagtail_compote", canteenSession):find("Компот", 1, true))
+end
+assert(city.actions.canteenBuy.run(diner, dinerChar, "wagtail_compote", canteenSession):find("больше нет", 1, true))
+assert(city.state.stock.food == stockBefore - 3 and math.abs(dinerChar.money - (moneyBefore - 4.35)) < .001)
+assert(city.TerminalChoices(dinerChar, "canteen", {{"canteenBuy"}}).canteenBuy[1][2]:find("₽", 1, true))
+print("Котунь: параллельные работы, питание, остатки и продажа блюд — OK")
