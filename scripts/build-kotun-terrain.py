@@ -177,7 +177,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.7"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R1"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -609,18 +609,22 @@ def validate(x, y, z, blend, road_results):
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-v08-r1-source.zip"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
         for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
             output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        for path in (CAMERA_PATH, ATLAS_PATH, ROOT / "docs" / "kotun-terrain.md",
-                     ROOT / "docs" / "kotun-v07.md", ROOT / "docs" / "kotun-compile.log"):
+        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r1*"))):
             output.write(path, path.relative_to(ROOT))
+        autorun = Path("lua/autorun/server/sv_wagtail_kotun_mounts.lua")
+        source = ROOT / autorun
+        if not source.is_file():
+            source = ROOT / "garrysmod" / autorun
+        output.write(source, f"garrysmod/{autorun}")
         for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py",
-                       "kotun_props.py", "kotun_architecture.py", "check-kotun-bsp.py"):
+                       "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "check-kotun-bsp.py"):
             output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 

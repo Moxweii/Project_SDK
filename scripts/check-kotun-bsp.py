@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """Проверяет BSP по данным сборки, включая коллизии и привязки."""
 from collections import Counter
+from argparse import ArgumentParser
+import csv
 from pathlib import Path
-from sys import argv
 from struct import iter_unpack, unpack_from
 import numpy as np
+import re
 import runpy
 
 from srctools import Vec
 from srctools.bsp import BSP, BSP_LUMPS as L, BrushContents as C, VisLeaf
 from kotun_layout import LOTS
-from kotun_structures import FACADES, building_frame, road_surfaces, stairwell
+from kotun_storeys import Storeys
+from kotun_structures import FACADES, building_frame, foundation, road_surfaces, stairwell
 
 m = runpy.run_path(str(Path(__file__).with_name('build-kotun-terrain.py')))
 routes = m['road_layout']()
@@ -21,9 +24,11 @@ def ground(a, b):
     return m['sample_mesh'](z, *m['draft'](a, b))
 
 
-if len(argv) != 2:
-    raise SystemExit("Использование: python scripts/check-kotun-bsp.py путь/к/карте.bsp")
-bsp = BSP(argv[1])
+parser = ArgumentParser(description=__doc__)
+parser.add_argument("bsp", type=Path)
+parser.add_argument("--reports", type=Path, help="Сохранить реестры моделей и опор в этот каталог")
+args = parser.parse_args()
+bsp = BSP(args.bsp)
 assert bsp.version.value == 20
 raw = {k: bsp.lumps[k].data for k in (L.DISPINFO, L.DISP_VERTS, L.DISP_TRIS, L.LIGHTING_HDR,
                                       L.LIGHTING, L.PHYSDISP, L.PHYSCOLLIDE, L.LEAFWATERDATA, L.VISIBILITY)}
@@ -134,6 +139,57 @@ print('roads', samples,'blocked',len(route_errors),route_errors[:22], 'unsupport
 
 for u,v in ((850,320),(531,868),(1405,774),(685,686)):
     assert leaf(Vec(*m['world'](u,v),-270)).contents&C.WATER
+
+mounted = [e for e in props if e["targetname"].startswith("kotun_mount_")]
+assert mounted and len({e["targetname"] for e in mounted}) == len(mounted)
+placement_rows = []
+mount_errors = []
+for entity in mounted:
+    name = entity["targetname"]
+    name_parts = name.split("_", 3)
+    mount, key = name_parts[2], name_parts[3]
+    zone, level = re.match(r"(.+?)_f([0-9]{2})_", key).groups()
+    point = Vec.from_str(entity["origin"])
+    if mount == "surface":
+        upstream = key.split("__", 1)[1]
+        assert "kotun_mount_floor_" + upstream in ents, name
+        expected = "Модель столешницы"
+    else:
+        expected = point.z
+        if zone != "rad_yard":
+            floor_marker = Vec.from_str(ents[f"kotun_floor_{zone}_f{level}"]["origin"])
+            assert abs(floor_marker.z - point.z) < .02, name
+        if not embedded(point - Vec(0, 0, .35), False) or embedded(point + Vec(0, 0, .35), False):
+            mount_errors.append((name, point))
+    placement_rows.append((name, entity["model"], zone, level, mount, point.x, point.y, expected,
+                           "UNTESTED", "scripts/kotun_structures.py"))
+print("Опоры моделей:", len(placement_rows), "ошибок:", mount_errors, flush=True)
+
+for name, entity in ents.items():
+    if name.startswith("kotun_fixture_"):
+        point = Vec.from_str(entity["origin"])
+        if not embedded(point + Vec(0, 0, .35), False) or embedded(point - Vec(0, 0, 6), False):
+            mount_errors.append((name, point))
+        zone, level, _ = name.removeprefix("kotun_fixture_").split("_", 2)
+        placement_rows.append((name, "wagtail_kotun/fixture", zone, level[1:], "ceiling",
+                               point.x, point.y, point.z, "PASS (геометрия BSP)", "scripts/kotun_structures.py"))
+
+if args.reports:
+    args.reports.mkdir(parents=True, exist_ok=True)
+    with (args.reports / "kotun-placement.csv").open("w", encoding="utf-8", newline="") as file:
+        rows = csv.writer(file, lineterminator="\n")
+        rows.writerow(("ID", "Модель", "Здание или двор", "Этаж", "Опора", "X", "Y",
+                       "Ожидаемая Z в HU", "Проверка модели в игре", "Источник"))
+        rows.writerows(sorted(placement_rows))
+    with (args.reports / "kotun-assets.csv").open("w", encoding="utf-8", newline="") as file:
+        rows = csv.writer(file, lineterminator="\n")
+        rows.writerow(("Модель", "Класс", "Окраска", "Масштаб", "Solid", "Количество", "Габариты и pivot"))
+        manifest = Counter((e["model"], e["classname"], e["skin"], e["modelscale"], e["solid"]) for e in props)
+        for descriptor, quantity in sorted(manifest.items()):
+            rows.writerow((*descriptor, quantity, "По смонтированной MDL при запуске"))
+
+assert Storeys(0, 120, 8, 2).flight(0)[1] == 9
+assert Storeys(0, 120, 8, 2).ceiling(0) == 112
 stairs = []
 stair_points = 0
 for lot in LOTS:
@@ -143,26 +199,29 @@ for lot in LOTS:
     normal=np.array([-tangent[1],tangent[0]])
     story=FACADES[lot.kind][3]
     left,right,landing,front,back=stairwell(w,d,story,lot.id in ('05','10','16'))
-    rim_x,rim_y=np.meshgrid(np.linspace(-w+6,w-6,9),np.linspace(-d+6,d-6,7))
-    footprint=center+rim_x[...,None]*tangent+rim_y[...,None]*normal
-    floor=max(ground(*(center-normal*(d+12))),ground(footprint[...,0],footprint[...,1]).max())+8
+    floor, _ = foundation(center, tangent, w, d, ground)
+    storeys = Storeys(floor, story, 8, lot.floors)
     for i in range(lot.floors-1):
-        half=story/2
-        steps=max(6,int(np.ceil(half/9)))
-        stride=(right-left)/steps
+        base, steps, riser = storeys.flight(i)
+        half = story / 2
+        stride = (right - left) / steps
+        assert 6 <= riser <= 8 and stride >= 11
         for flight in (0,1):
             v=front+(back-front)*(.75 if flight else .25)
             for s in range(steps):
-                u=right-(s+.5)*stride if flight else left+(s+.5)*stride
-                h=floor+i*story+flight*half+(s+1)*half/steps
-                xy=center+u*tangent+v*normal
-                stair_points += 1
-                if embedded(Vec(*xy, h + 68)):
-                    stairs.append((lot.id, i, flight, s))
+                u = right - (s + .5) * stride if flight else left + (s + .5) * stride
+                h = floor + base + flight * half + (s + 1) * riser
+                for lateral in (-16, 0, 16):
+                    xy = center + u * tangent + (v + lateral) * normal
+                    stair_points += 1
+                    if not embedded(Vec(*xy, h - .35), False) or any(
+                        embedded(Vec(*xy, h + clearance)) for clearance in (.35, 18, 36, 54, 72, 88)
+                    ):
+                        stairs.append((lot.id, i, flight, s, lateral))
         for fraction in (.25,.75):
             xy=center+(right+28)*tangent+(front+(back-front)*fraction)*normal
             stair_points += 1
-            if embedded(Vec(*xy, floor + i * story + half + 68)):
+            if embedded(Vec(*xy, floor + base + half + 88)):
                 stairs.append((lot.id, i, 'landing', fraction))
 print('Лестницы:', stair_points, 'точек, препятствий:', len(stairs), stairs[:30], flush=True)
-assert not route_errors and not unsupported and not stairs
+assert not route_errors and not unsupported and not stairs and not mount_errors, mount_errors

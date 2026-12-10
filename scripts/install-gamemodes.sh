@@ -33,6 +33,7 @@ intro_audio="$repo_root/sound/project_sdk/entry.mp3"
 audio_destination="$1/garrysmod/sound/project_sdk"
 terminal_audio=("$repo_root/sound/project_sdk/scavhud/hum.wav" "$repo_root/sound/project_sdk/scavhud/tape.wav" "$repo_root/sound/project_sdk/scavhud/heartbeat.wav")
 radio_audio=("$repo_root/sound/project_sdk/radio/"*.wav)
+kotun_mounts="lua/autorun/server/sv_wagtail_kotun_mounts.lua"
 
 for path in helix.txt LICENSE.txt gamemode/init.lua gamemode/cl_init.lua gamemode/shared.lua \
     gamemode/core/sh_util.lua gamemode/core/sh_data.lua gamemode/core/derma/cl_character.lua; do
@@ -122,5 +123,6 @@ cp -- "${menu_font[@]}" "$fonts_destination/"
 cp -- "$intro_audio" "$audio_destination/"
 cp -- "${terminal_audio[@]}" "$audio_destination/scavhud/"
 cp -- "${radio_audio[@]}" "$audio_destination/radio/"
+install -D -m 644 -- "$repo_root/$kotun_mounts" "$1/garrysmod/$kotun_mounts"
 
 printf 'Режим project_sdk и Helix установлены в %s\n' "$destination"
