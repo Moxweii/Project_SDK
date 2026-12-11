@@ -6,7 +6,7 @@ import numpy as np
 from srctools import Vec
 from srctools.vmf import DispFlag, Side, Solid, UVAxis
 
-from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, Opening,
+from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, SLOBODA_HOMES, Opening,
                                 front_openings, glazing, openings_wall, rear_openings)
 from kotun_departments import DEPARTMENT_PLANS, DEPARTMENT_SIGNS
 from kotun_layout import JUNCTION_APRON, LANDMARKS, LOTS, WALLS, atlas_bounds
@@ -272,16 +272,32 @@ def render_wall(vmf, world, ground):
         mark(vmf, name, xy, ground(*xy) + 26)
 
 
+# Уточнённые отступы внутри кварталов, в HU. Оси улиц и контуры участков задаёт атлас.
+BUILDING_SETBACKS = {
+    # Сдвиг по X/Y, уменьшение половины ширины фасада и глубины.
+    "01": (0, -70, 0, 0), "02": (-32, 0, 0, 0), "03": (0, -70, 0, 0),
+    "04d": (0, -11, 0, 60), "04e": (0, -178, 0, 0), "04zh": (0, -178, 0, 0), "04z": (0, -178, 0, 0),
+    "05": (-26, 43, 26, 0), "07": (-42, -22, 22, 78), "08": (48, 22, 22, 0),
+    "11": (0, 32, 0, 0), "15": (-32, 0, 0, 0), "18": (-57, 0, 0, 0), "19": (0, 0, 0, 32),
+}
+
+
 def building_frame(lot, draft_size, world):
     x0, y0, x1, y1 = atlas_bounds(lot, draft_size)
     x, y = world((x0 + x1) / 2, (y0 + y1) / 2)
     a, b = world(x0, y0)
     ex, ey = x - a - 7, b - y - 7
     if lot.angle:
-        return np.array([x, y]), np.array([cos(radians(lot.angle)), -sin(radians(lot.angle))]), ex * 1.1, ey * .42
-    if lot.facade in ("W", "E"):
-        return np.array([x, y]), np.array([0, 1 if lot.facade == "E" else -1]), ey, ex
-    return np.array([x, y]), np.array([1 if lot.facade == "S" else -1, 0]), ex, ey
+        axis = (cos(radians(lot.angle)), -sin(radians(lot.angle)))
+        width, depth = ex * 1.1, ey * .42
+    elif lot.facade in ("W", "E"):
+        axis = (0, 1 if lot.facade == "E" else -1)
+        width, depth = ey, ex
+    else:
+        axis = (1 if lot.facade == "S" else -1, 0)
+        width, depth = ex, ey
+    dx, dy, trim_w, trim_d = BUILDING_SETBACKS.get(lot.id, (0, 0, 0, 0))
+    return np.array([x + dx, y + dy]), np.array(axis), width - trim_w, depth - trim_d
 
 
 FACADES = {
@@ -300,7 +316,8 @@ FACADES = {
     "wood": ("wood", "metal", "maroon", 145, 4),
 }
 SIGNS = {
-    "01": "РАСПРЕДЕЛИТЕЛЬ ОРС", "05": "НКТ / БИРЖА ТРУДА", "09": "КПГБ",
+    "01": "РАСПРЕДЕЛИТЕЛЬ ОРС", "04e": "ОБЩЕЖИТИЕ № 1", "04zh": "СЕМЕЙНОЕ ОБЩЕЖИТИЕ",
+    "04z": "ДОМ КОММУНАЛЬНЫХ СЛУЖБ", "05": "НКТ / БИРЖА ТРУДА", "09": "КПГБ",
     "10": "ИСПОЛКОМ ГИК", "11": "СОВХОЗМАГ", "13": "АВТОВОКЗАЛ",
     "16": "КОМИССАРИАТ КВД", "17": "ПОЛИКЛИНИКА НКЗ",
     "18": "ГРАЖДАНСКИЙ СОЮЗ РАБОЧИХ", "19": "РЕМОНТНЫЙ ЦЕХ ГПХ",
@@ -524,6 +541,10 @@ def render_buildings(vmf, world, ground, draft_size):
         roof_slab = box(-w - 5, -d - 5, w + 5, d + 5, storeys.ceiling(storeys.count - 1), top, roof)
         roof_slab.sides[1].mat = PREFIX + "plaster"
         roof_angle = ROOF_ANGLE.get(lot.id, 0)
+        # Снег входит в материал поверхности. Масштаб вдоль ската определяется его реальной глубиной.
+        along = center @ tangent
+        across = center @ normal
+        phase = sum(lot.id.encode("ascii")) * 37 % 256
         if roof == "maroon" or lot.kind == "wood" or roof_angle:
             overhang = 18 if lot.id == "04a" else 6
             edge = d + overhang
@@ -535,7 +556,15 @@ def render_buildings(vmf, world, ground, draft_size):
                      ([hip[3], hip[2], ridge_b, ridge_a], PREFIX + roof),
                      ([hip[0], hip[3], ridge_a], PREFIX + wall),
                      ([hip[1], hip[2], ridge_b], PREFIX + wall)]
-            detail.solids.append(convex(vmf, faces))
+            solid = convex(vmf, faces)
+            detail.solids.append(solid)
+            surface = {"04zh": "roof_slope_slate", "04z": "roof_slope_slate"}.get(lot.id, {
+                "maroon": "roof_slope_maroon", "roof_clinic": "roof_slope_clinic", "metal": "roof_slope_slate",
+            }[roof])
+            for side, face in ((-1, solid.sides[1]), (1, solid.sides[2])):
+                face.mat = PREFIX + surface
+                face.uaxis = UVAxis(*tangent, 0, phase + side * 47 - along / .8, .8)
+                face.vaxis = UVAxis(*(-normal * side), 0, 1 + (across * side + edge) * 254 / edge, edge / 254)
             if lot.id == "04a":
                 crown = top + height
                 box(-w - 9, -5, w + 9, 5, crown - 2, crown + 3, "maroon")
@@ -544,29 +573,29 @@ def render_buildings(vmf, world, ground, draft_size):
                     box(-w - 6, eave - 2, w + 6, eave + 2, top - 4, top + 2, "metal")
                     for x in (-w + 18, w - 18):
                         box(x - 2, eave - 2, x + 2, eave + 2, 20, top - 3, "metal")
-                    for start, end, lower, upper in ((-.95, -.33, .61, .94), (-.22, .21, .71, .98),
-                                                    (.30, .93, .64, .92)):
-                        outline = ((start + .055, lower + .07), (end - .08, lower),
-                                   (end, lower + .09), (end - .025, upper - .04),
-                                   (end - .16, upper), (start + .04, upper - .045), (start, lower + .18))
-                        snow = [point(u * w, side * edge * v, top + height * (1 - v) + 2.2)
-                                for u, v in outline]
-                        detail.solids.append(prism(vmf, snow, 3, "roof_snow"))
                 for u in (-w * .68, w * .51):
                     box(u - 15, -29, u + 15, -7, crown - 32, crown + 13, "brick")
                     box(u - 18, -32, u + 18, -4, crown + 13, crown + 17, "metal")
-            elif roof_angle:
-                for x0, x1, edge in ((-w * .9, -w * .36, -1), (-w * .20, w * .06, -1), (w * .16, w * .88, 1)):
-                    at0, at1 = sorted((edge * d * .65, edge * d * .96))
-                    snow = [point(u, v, top + height * (1 - abs(v) / (d + 6)) + 4)
-                            for u, v in ((x0, at0), (x1, at0), (x1, at1), (x0, at1))]
-                    detail.solids.append(prism(vmf, snow, 6, "roof_snow"))
-        elif art:
-            for v in (-d - 5, d - 1):
-                box(-w - 5, v, w + 5, v + 6, top - 1, top + 14, band)
-            for u in (-w - 5, w - 1):
-                box(u, -d + 1, u + 6, d - 1, top - 1, top + 14, band)
-            box(-w * .91, d * .29, -w * .36, d - 7, top - 1, top + 5, "roof_snow")
+            elif lot.angle:
+                box(-w - 7, -3, w + 7, 3, top + height - 1, top + height + 2, roof)
+                for v in (-edge, edge):
+                    box(-w - 6, v - 2, w + 6, v + 2, top - 3, top + 2, "metal")
+                    u = (-1 if lot.id == "04zh" else 1) * (w - 18)
+                    box(u - 2, v - 2, u + 2, v + 2, 20, top, "metal")
+                u = w * (-.55 if lot.id == "04zh" else .43)
+                box(u - 10, -13, u + 10, 7, top + height - 6, top + height + 21, wall)
+                box(u - 12, -15, u + 12, 9, top + height + 21, top + height + 25, "metal")
+        else:
+            face = roof_slab.sides[0]
+            sx, sy = (w + 5) * 2 / 254, (d + 5) * 2 / 254
+            face.mat = PREFIX + "roof_flat_snow"
+            face.uaxis = UVAxis(*tangent, 0, 1 + (w + 5 - along) / sx, sx)
+            face.vaxis = UVAxis(*(-normal), 0, 1 + (d + 5 + across) / sy, sy)
+            if art:
+                for v in (-d - 5, d - 1):
+                    box(-w - 5, v, w + 5, v + 6, top - 1, top + 14, band)
+                for u in (-w - 5, w - 1):
+                    box(u, -d + 1, u + 6, d - 1, top - 1, top + 14, band)
         if art:
             for u in (-w + 38, w - 38):
                 box(u - 2, -d - 6, u + 2, -d - 1, 4, top - 4, "metal")
@@ -774,22 +803,47 @@ def render_buildings(vmf, world, ground, draft_size):
             mark(vmf, "winter_radiator_" + lot.id, (radiator.x, radiator.y), radiator.z)
 
 
-def render_landmarks(vmf, world, ground):
+def render_landmarks(vmf, world, ground, routes, draft_size):
     detail = vmf.create_ent("func_detail")
-    # Расчищенные подходы от обоих порогов 4А к дворовой улице.
-    for start, finish in HOME_PATHS:
-        a, b = np.array(world(*start)), np.array(world(*finish))
+
+    def footpath(a, b, width, material):
         axis = b - a
-        width = 28
         side = axis[::-1] * np.array([-1, 1]) / np.linalg.norm(axis) * width
         nodes = np.linspace(a, b, int(np.ceil(np.linalg.norm(axis) / 75)) + 1)
-        for start, end in zip(nodes, nodes[1:]):
+        sections = []
+        for start, end in zip(nodes[:-1], nodes[1:]):
             footprint = np.array([start + side, end + side, end - side, start - side])
             heights = ground(*footprint.T) + 2
             edge = [Vec(*xy, z) for xy, z in zip(footprint, heights)]
             for triangle in (edge[:3], (edge[0], edge[2], edge[3])):
                 detail.solids.append(prism(vmf, triangle, heights.max() - heights.min() + 16,
-                                           "concrete", skirt="concrete"))
+                                           material, skirt="concrete"))
+            sections.append((start + end) / 2)
+        return sections
+
+    # Расчищенные подходы от обоих порогов 4А к дворовой улице.
+    for start, finish in HOME_PATHS:
+        footpath(np.array(world(*start)), np.array(world(*finish)), 28, "concrete")
+
+    path_x, path_y = world(238, 625)
+    connectors = []
+    for lot in LOTS:
+        if lot.id not in SLOBODA_HOMES:
+            continue
+        center, tangent, _, d = building_frame(lot, draft_size, world)
+        normal = np.array([-tangent[1], tangent[0]])
+        start = center - normal * (d + 88)
+        end = np.array([start[0], path_y])
+        connectors.append(end)
+        for index, position in enumerate(footpath(start, end + (0, 23), 25, "snow_compacted"), 1):
+            mark(vmf, f"r5walk_{lot.id}_{index}", position, ground(*position) + 4)
+        # Скамья и урна стоят сбоку от спуска, оставляя проход от двери широким.
+        for model, x, yaw in ((OUTSIDE_BENCH, -113, 42), (DRUM, -158, 16)):
+            q = start + (x, -71)
+            prop(vmf, model, Vec(*q, ground(*q)), yaw, collision=True)
+    finish = connectors[-1] + (58, 0)
+    for index, position in enumerate(footpath(np.array([path_x, path_y]), finish, 24, "snow_compacted"), 1):
+        mark(vmf, f"r5walk_court_{index}", position, ground(*position) + 4)
     # Северная ограда двора 4А с проходом между секциями.
     for u in (521, 525, 529, 533, 545, 549, 553, 557):
         x, y = world(u, 162)
@@ -816,7 +870,7 @@ def render_landmarks(vmf, world, ground):
             # Дворовая ракета опирается на расчищенную площадку.
             rx, ry = x - 22, y - 105
             rz = ground(rx, ry)
-            detail.solids.append(rect(vmf, rx - 58, ry - 39, rx + 59, ry + 43, rz - 13, rz + 2, "road_packed"))
+            detail.solids.append(rect(vmf, rx - 58, ry - 39, rx + 59, ry + 43, rz - 13, rz + 2, "snow_compacted"))
             ring = [Vec(rx + 15 * cos(i * 6.283 / 8), ry + 15 * sin(i * 6.283 / 8), rz + 57)
                     for i in range(8)]
             detail.solids.append(prism(vmf, ring, 43, "blue", visible=True))
@@ -852,11 +906,28 @@ def render_landmarks(vmf, world, ground):
         elif landmark == "m07":
             mark(vmf, "winter_m07", (x, y), z)
             detail.solids.append(rect(vmf, x + 53, y - 24, x + 90, y + 12, z - 7, z + 17, "wall"))
-    for i, point in enumerate(((192, 304), (250, 480), (470, 506), (688, 491), (274, 781), (1541, 727)), 1):
+    for i, point in enumerate(((192, 304), (250, 480), (470, 506), (688, 491), (261, 783), (1541, 727)), 1):
         x, y = world(*point)
-        z = ground(x, y)
-        mark(vmf, f"winter_lamp_{i}", (x, y), z)
-        prop(vmf, LAMPPOST, Vec(x, y, z), 0)
+        p = np.array([x, y])
+        lanes = []
+        for road, nodes, *_ in routes:
+            starts, deltas = nodes[:-1], np.diff(nodes, axis=0)
+            fraction = np.clip(np.sum((p - starts) * deltas, axis=1) / np.sum(deltas * deltas, axis=1), 0, 1)
+            onto = starts + deltas * fraction[:, None]
+            distances = np.linalg.norm(onto - p, axis=1)
+            nearest = distances.argmin()
+            lanes.append((distances[nearest] - road.width / 2, onto[nearest]))
+        clearance, closest = min(lanes, key=lambda lane: lane[0])
+        assert clearance > 18, (i, clearance)
+        face = closest - p
+        yaw = float(np.degrees(np.arctan2(face[1], face[0])))
+        offsets = np.array((-15, 15))
+        z = float(ground(x + offsets[:, None], y + offsets[None, :]).max()) + 1
+        detail.solids.append(rect(vmf, x - 15, y - 15, x + 15, y + 15, z - 22, z, "concrete"))
+        mark(vmf, f"winter_lamp_{i}", p, z, yaw)
+        zone = f"streetlamp_{i}"
+        mark(vmf, f"floor_{zone}_f01", p, z)
+        mounted_prop(vmf, LAMPPOST, Vec(x, y, z), yaw, zone, 0, "base")
 
     # Отдельные дворы вместо равномерной россыпи предметов по улицам.
     for location, model, yaw in (

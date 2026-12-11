@@ -22,7 +22,8 @@ class Opening:
 
 
 # №10 — публичный исполком, №16 — служебный КВД. Палитра общая, ритм и входы разные.
-ART_LOTS = {"04a", "05", "09", "10", "13", "16", "17", "18", "22", "23"}
+SLOBODA_HOMES = {"04e", "04zh", "04z"}
+ART_LOTS = {"04a", "05", "09", "10", "13", "16", "17", "18", "22", "23"} | SLOBODA_HOMES
 LIGHTS = {"10": "gik", "16": "kvd", "17": "nkz", "22": "factory", "23": "canteen"}
 ROOF_ANGLE = {"04a": 28, "17": 24, "22": 17, "23": 22}
 SIGN_SIZE = {"05": (128, 18), "10": (115, 18), "16": (96, 18), "22": (184, 20), "23": (96, 20)}
@@ -52,6 +53,13 @@ def front_openings(lot, half_width, story):
             openings.extend(Opening(float(u), k * story + 32, 48, 57, "home")
                             for i, u in enumerate(axes) if k > 0 or i not in entry)
         return openings
+    if lot.id in SLOBODA_HOMES:
+        wing = np.r_[np.linspace(-half + 81, -121, 3), np.linspace(121, half - 81, 3)]
+        width = 46 if lot.id == "04e" else 55
+        return [Opening(0, 0, 90, 100, "door"), Opening(0, story + 30, 45, 54, "window"),
+                *(Opening(float(u), k * story + 32, width, 54,
+                          "warm" if k == 0 and (i == 2 or (i == 4 and lot.id == "04zh")) else "home")
+                  for k in range(lot.floors) for i, u in enumerate(wing))]
     if lot.id == "09":
         axes = np.linspace(-half + 70, half - 70, 8)
         return [Opening(-214, 0, 60, 90, "door"),
@@ -74,6 +82,9 @@ def front_openings(lot, half_width, story):
 
 
 def rear_openings(lot, w, story):
+    if lot.id in SLOBODA_HOMES:
+        return [Opening(w * u, k * story + 38, 48, 52, "home")
+                for k in range(lot.floors) for u in (-.77, -.43, .22, .58, .81)]
     if lot.id not in ("10", "13", "16", "17", "22", "23"):
         return []
     door_x = 126 if lot.id == "10" else 0

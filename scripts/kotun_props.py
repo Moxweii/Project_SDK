@@ -49,6 +49,8 @@ def mounted_prop(vmf, model, support, yaw, zone, level, slot, *, tabletop=None):
 INTERIORS = {
     "office": ((TABLE, -.66, -.03, 0), (CHAIR, -.66, .16, 180), (CABINET, .87, .70, 90),
                (BENCH, .62, -.77, 0), (LOCKERS, .85, -.25, 90)),
+    "police": ((TABLE, -.66, -.17, 0), (CHAIR, -.66, .04, 180), (CABINET, .87, .70, 90),
+               (BENCH, .62, -.77, 0), (LOCKERS, .85, -.25, 90)),
     "archive": ((TABLE, -.66, -.03, 0), (CHAIR, -.66, .16, 180), (CABINET, .54, .62, 90),
                 (BENCH, .35, -.7, 0), (LOCKERS, -.3, .72, 90)),
     "station": ((BENCH, -.66, -.47, 0), (BENCH, .66, -.47, 0), (BENCH, .7, .45, 180),
@@ -65,6 +67,8 @@ INTERIORS = {
 
 
 def interior_layout(kind, lot_id):
+    if lot_id == "07":
+        return INTERIORS["police"]
     if lot_id == "08":
         return INTERIORS["archive"]
     if lot_id == "11" or lot_id == "14":

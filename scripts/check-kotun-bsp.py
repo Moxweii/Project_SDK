@@ -3,14 +3,18 @@
 from collections import Counter
 from argparse import ArgumentParser
 import csv
+from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 from struct import iter_unpack, unpack_from
 import numpy as np
 import re
 import runpy
+import wave
 
 from srctools import Vec
 from srctools.bsp import BSP, BSP_LUMPS as L, BrushContents as C, VisLeaf
+from kotun_architecture import SLOBODA_HOMES, front_openings, rear_openings
 from kotun_interiors import HOME_PATHS
 from kotun_landscape import HILL_TRAIL
 from kotun_layout import LOTS
@@ -44,7 +48,7 @@ assert counts['lot'] == 45 and counts['reserve'] == 1 and counts['bridge'] == 3 
 assert counts['service'] == 14 and counts['registry'] == 9
 assert {'kotun_node_m09', 'kotun_node_m10', 'kotun_service_factoryworks', 'kotun_service_canteen'} <= ents.keys()
 assert counts['entry'] == 45
-assert sum(name.startswith('kotun_camera_') for name in ents) == 39
+assert sum(name.startswith('kotun_camera_') for name in ents) == 41
 assert sum(name.startswith('kotun_r2door_') for name in ents) == 17
 assert sum(name.startswith('kotun_r3door_') for name in ents) == 38
 assert {"kotun_entry_10_r1", "kotun_entry_16_r1", "kotun_entry_17_r1",
@@ -62,6 +66,14 @@ if not material_dir.is_dir():
     material_dir = material_dir.parent / "garrysmod" / "materials"
 paths = [*(material_dir / "wagtail_kotun").iterdir(), *(material_dir / "skybox").glob("wagtail_kotun*")]
 assert {"materials/" + path.relative_to(material_dir).as_posix().casefold() for path in paths} <= contents
+river_audio = bsp.pakfile.read("sound/" + m["RIVER_SOUND"])
+with wave.open(BytesIO(river_audio)) as sound:
+    assert sound.getparams()[:4] == (1, 2, 22050, 176400)
+assert river_audio[36:44] == b"cue \x1c\x00\x00\x00"
+roof_faces = Counter(face.texinfo.mat for face in bsp.faces if face.texinfo)
+assert roof_faces["wagtail_kotun/roof_snow"] == 0
+assert all(roof_faces[f"wagtail_kotun/roof_{suffix}"] > 0 for suffix in
+           ("flat_snow", "slope_maroon", "slope_slate", "slope_clinic"))
 
 coords=list(iter_unpack('<5f',raw[L.DISP_VERTS]))
 tiles = 0
@@ -144,7 +156,7 @@ print("Задник:", len(silhouettes), "корпусов", round(min(silhouett
       "м. Фрагменты наледи:", len(ice), flush=True)
 for e in bsp.ents.entities:
     if e['classname'].startswith('info_player_') or e['targetname'].startswith(
-        ('kotun_service_', 'kotun_registry_', 'kotun_winter_', 'kotun_camera_')
+        ('kotun_service_', 'kotun_registry_', 'kotun_winter_', 'kotun_camera_', 'kotun_river_sound_')
     ):
         if embedded(Vec.from_str(e['origin'])+Vec(0,0,2)):
             raise AssertionError(('Маркер внутри препятствия', e['targetname'] or e['origin']))
@@ -153,6 +165,70 @@ samples=0
 route_errors=[]
 unsupported=[]
 surface = road_surfaces(routes, ground)
+
+
+def overlap(first, second):
+    """Проверяем пересечение внутренних областей двух выпуклых контуров."""
+    if np.any(first.min(axis=0) >= second.max(axis=0)) or np.any(second.min(axis=0) >= first.max(axis=0)):
+        return False
+    edges = np.concatenate((np.roll(first, -1, axis=0) - first, np.roll(second, -1, axis=0) - second))
+    normals = edges[:, ::-1] * (-1, 1)
+    normals /= np.linalg.norm(normals, axis=1)[:, None]
+    a, b = first @ normals.T, second @ normals.T
+    return bool(np.all(np.minimum(a.max(axis=0), b.max(axis=0)) - np.maximum(a.min(axis=0), b.min(axis=0)) > .1))
+
+
+footprints = []
+for lot in LOTS:
+    if lot.kind:
+        center, tangent, w, d = building_frame(lot, (m["DRAFT_WIDTH"], m["DRAFT_HEIGHT"]), m["world"])
+        normal = np.array([-tangent[1], tangent[0]])
+        footprints.append((lot.id, np.array([center + tangent * u + normal * v
+                            for u, v in ((-w, -d), (w, -d), (w, d), (-w, d))])))
+assert len(footprints) == 45
+for (first_id, first), (second_id, second) in combinations(footprints, 2):
+    assert not overlap(first, second), ("Сопряжение фундаментов", first_id, second_id)
+urban_edges = []
+for (road, *_), (left, right, deck) in zip(routes, surface):
+    polygons = np.array(list(zip(left[:-1], right[:-1], right[1:], left[1:])))
+    for lot_id, polygon in footprints:
+        assert not any(overlap(polygon, section) for section in polygons), ("Здание на дороге", lot_id, road.name)
+    if road.urban:
+        urban_edges.extend(deck - ground(*left.T))
+        urban_edges.extend(deck - ground(*right.T))
+assert np.percentile(urban_edges, 90) < 10
+print("Контуры:", len(footprints), "зданий и", len(routes), "дорог без пересечений. Медиана кромки:",
+      round(float(np.median(urban_edges)), 1), "HU", flush=True)
+
+paths = [Vec.from_str(e["origin"]) for name, e in ents.items() if name.startswith("kotun_r5walk_")]
+assert len(paths) >= 55
+for point in paths:
+    assert embedded(point - Vec(0, 0, 5), False) and not embedded(point + Vec(0, 0, 64), False), point
+for i in range(1, 7):
+    anchor = Vec.from_str(ents[f"kotun_winter_lamp_{i}"]["origin"])
+    model = ents[f"kotun_mount_floor_streetlamp_{i}_f01_base"]
+    assert Vec.from_str(model["origin"]) == anchor
+    assert embedded(anchor - Vec(0, 0, .35), False) and not embedded(anchor + Vec(0, 0, 2), False)
+print("Подходы Слободы:", len(paths), "точек. Опоры фонарей: 6", flush=True)
+window_probes = 0
+for lot in LOTS:
+    if lot.id not in SLOBODA_HOMES:
+        continue
+    center, tangent, w, d = building_frame(lot, (m["DRAFT_WIDTH"], m["DRAFT_HEIGHT"]), m["world"])
+    normal = np.array([-tangent[1], tangent[0]])
+    floor, _ = foundation(center, tangent, w, d, ground)
+    story = FACADES[lot.kind][3]
+    for side, openings in ((-1, front_openings(lot, w, story)), (1, rear_openings(lot, w, story))):
+        for opening in openings:
+            if opening.kind == "door":
+                continue
+            sample = center + normal * side * (d - 2) + tangent * (opening.x + 10)
+            assert not embedded(Vec(*sample, floor + opening.z + opening.height / 2), False), (lot.id, opening)
+            window_probes += 1
+print("Оконные проёмы Слободы:", window_probes, flush=True)
+emitters = [e for e in bsp.ents.by_class["ambient_generic"] if e["message"] == m["RIVER_SOUND"]]
+assert len(emitters) == 3 and all(e["spawnflags"] == "0" and float(e["radius"]) == 880 for e in emitters)
+
 bands = list(junction_bands(routes))
 join_errors = [np.ptp(np.concatenate([surface[route_id][2][indices] for route_id, indices in points]))
                for points in bands]
