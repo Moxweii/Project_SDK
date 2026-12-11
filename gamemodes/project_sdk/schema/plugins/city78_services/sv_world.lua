@@ -38,12 +38,12 @@ end
 
 function city.Busy(client) return jobs[client] ~= nil end
 
-function city.Perform(client, char, duration, finish, message, requirements)
+function city.Perform(client, char, duration, finish, message, requirements, options)
 	if not available(client, char) then return "Сначала завершите текущее действие." end
 	if requirements and not city.FindMaterials(char, requirements) then return "Не хватает инструментов или материалов." end
-	jobs[client] = {character = char, finish = CurTime() + duration, pos = client:GetPos(), work = finish}
+	jobs[client] = {character = char, finish = CurTime() + duration, pos = client:GetPos(), work = finish, options = options}
 	client:SetAction(message, duration)
-	return message
+	return message, true
 end
 
 function city.Rest(client, char, mode)
@@ -54,9 +54,11 @@ function city.Rest(client, char, mode)
 	return true
 end
 
-local function stopJob(client)
+local function stopJob(client, completed)
+	local options = jobs[client].options
 	jobs[client] = nil
 	if IsValid(client) then client:SetAction() end
+	if options and options.cancel and not completed then options.cancel() end
 end
 
 function city.ClearPlayer(client)
@@ -67,10 +69,11 @@ end
 local function work(now)
 	for client, job in pairs(jobs) do
 		local char = city.Actor(client)
-		if char ~= job.character or client:GetPos():DistToSqr(job.pos) > 76 ^ 2 then
+		if char ~= job.character or client:GetPos():DistToSqr(job.pos) > 76 ^ 2
+			or job.options and job.options.check and not job.options.check() then
 			stopJob(client)
 		elseif now >= job.finish then
-			stopJob(client)
+			stopJob(client, true)
 			client:Notify(job.work(char))
 		end
 	end
@@ -607,7 +610,7 @@ function PLUGIN:WagtailCitySnowCleared(client, entity, shovel)
 end
 
 local loot = {"wagtail_scrap", "wagtail_wire", "wagtail_fabric", "wagtail_blueprint", "wagtail_sample"}
-local function searchTime(char, seconds)
+function city.SearchTime(char, seconds)
 	local traits = ix.wagtailTraits
 	return seconds * (traits and 1 - 0.08 * traits.Offset(char, "attention") or 1)
 end
@@ -616,7 +619,7 @@ city.Action("search", "Осмотреть заброшенный объект", 
 	local p, now = city.Person(char), city.Now()
 	local field = "salvaged_" .. session.station
 	if p[field] == city.Day(now) then return "Этот участок уже осматривали сегодня." end
-	return city.Perform(client, char, searchTime(char, 18), function(current)
+	return city.Perform(client, char, city.SearchTime(char, 18), function(current)
 		local reward = loot[math.random(#loot)]
 		if not city.Give(current, reward) then return "Освободите место в инвентаре." end
 		p[field] = city.Day()
@@ -642,7 +645,7 @@ end)
 city.Action("forage", "Собрать лесные запасы", nil, function(client, char)
 	local person, day = city.Person(char), city.Day()
 	if person.forageDay == day then return "В этом месте сегодня уже собирали." end
-	return city.Perform(client, char, searchTime(char, 10), function(current)
+	return city.Perform(client, char, city.SearchTime(char, 10), function(current)
 		local item = city.state.season == "winter" and "wagtail_lumber" or "wagtail_berries"
 		if not city.Give(current, item) then return "Освободите место в инвентаре." end
 		person.forageDay = day

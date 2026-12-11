@@ -9,7 +9,7 @@ from srctools.vmf import DispFlag, Side, Solid, UVAxis
 from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, SLOBODA_HOMES, Opening,
                                 front_openings, glazing, openings_wall, rear_openings)
 from kotun_departments import DEPARTMENT_PLANS, DEPARTMENT_SIGNS
-from kotun_layout import JUNCTION_APRON, LANDMARKS, LOTS, WALLS, atlas_bounds
+from kotun_layout import JUNCTION_APRON, LANDMARKS, LOTS, SEARCH_SITES, WALLS, atlas_bounds
 from kotun_landscape import HILL_TRAIL, outside_convex, segment_distances, shore_sections
 from kotun_interiors import HOME_PATHS, REFERENCE_LOTS, ROOM_SIGNS, floor_patches, render_home, render_office
 from kotun_props import (CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST,
@@ -958,11 +958,33 @@ def render_landmarks(vmf, world, ground, routes, draft_size):
         mounted_prop(vmf, model, Vec(x, y, top), yaw, "rad_yard", 0, f"pad{index}")
 
 
+def render_search_sites(vmf, world, ground, water_z):
+    detail = vmf.create_ent("func_detail")
+    for id, location, yaw in SEARCH_SITES:
+        x, y = world(*location)
+        offsets = np.array((-36, 0, 36))
+        heights = ground(x + offsets[:, None], y + offsets[None, :])
+        assert heights.min() > water_z + 48 and np.ptp(heights) < 14, (id, heights)
+        top = heights.max() + 2
+        material = "wood" if id in ("forest", "river", "ridge") else "concrete"
+        detail.solids.append(rect(vmf, x - 36, y - 36, x + 36, y + 36, heights.min() - 12, top, material))
+        mark(vmf, "search_" + id, (x, y), top, yaw)
+        if id == "ridge":
+            for dx, dy, height in ((-59, 20, 32), (57, -22, 23)):
+                a, b = x + dx, y + dy
+                z = ground(a, b)
+                ring = [Vec(a + u, b + v, z + peak) for u, v, peak in
+                        ((-15, -12, height - 11), (16, -14, height + 1), (12, 12, height - 3), (-19, 9, height - 11))]
+                for facet in (ring[:3], (ring[0], ring[2], ring[3])):
+                    detail.solids.append(prism(vmf, facet, height + 7, "granite", visible=True))
+
+
 def render_forest(vmf, world, ground, routes, draft_size, water_z):
     rng = Random(7833)
     reserves = [atlas_bounds(lot, draft_size) for lot in LOTS]
     lanes = [(path, road.width) for road, path, *_ in routes]
     trail = np.array([world(*point) for point in HILL_TRAIL])
+    searches = np.array([world(*point) for _, point, _ in SEARCH_SITES])
     accepted = []
 
     def plant(u, v, size):
@@ -971,6 +993,8 @@ def render_forest(vmf, world, ground, routes, draft_size, water_z):
         xy = np.array(world(u, v))
         height = ground(*xy)
         if height < water_z + 66 or segment_distances(*xy, trail) < 121:
+            return
+        if np.any(np.linalg.norm(searches - xy, axis=1) < 140):
             return
         if any(segment_distances(*xy, path) < width / 2 + 105 for path, width in lanes):
             return

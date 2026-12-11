@@ -16,8 +16,8 @@ from srctools import Vec
 from srctools.bsp import BSP, BSP_LUMPS as L, BrushContents as C, VisLeaf
 from kotun_architecture import SLOBODA_HOMES, front_openings, rear_openings
 from kotun_interiors import HOME_PATHS
-from kotun_landscape import HILL_TRAIL
-from kotun_layout import LOTS
+from kotun_landscape import HILL_TRAIL, segment_distances
+from kotun_layout import LOTS, SEARCH_SITES
 from kotun_storeys import Storeys
 from kotun_structures import (FACADES, FOG_DENSITY, FOG_END, FOG_START, SKY_SCALE, building_frame,
                               building_stairs, foundation, junction_bands, road_surfaces)
@@ -48,7 +48,7 @@ assert counts['lot'] == 45 and counts['reserve'] == 1 and counts['bridge'] == 3 
 assert counts['service'] == 14 and counts['registry'] == 9
 assert {'kotun_node_m09', 'kotun_node_m10', 'kotun_service_factoryworks', 'kotun_service_canteen'} <= ents.keys()
 assert counts['entry'] == 45
-assert sum(name.startswith('kotun_camera_') for name in ents) == 41
+assert sum(name.startswith('kotun_camera_') for name in ents) == 43
 assert sum(name.startswith('kotun_r2door_') for name in ents) == 17
 assert sum(name.startswith('kotun_r3door_') for name in ents) == 38
 assert {"kotun_entry_10_r1", "kotun_entry_16_r1", "kotun_entry_17_r1",
@@ -160,6 +160,22 @@ for e in bsp.ents.entities:
     ):
         if embedded(Vec.from_str(e['origin'])+Vec(0,0,2)):
             raise AssertionError(('Маркер внутри препятствия', e['targetname'] or e['origin']))
+
+searches = {name.removeprefix("kotun_search_"): entity for name, entity in ents.items()
+            if name.startswith("kotun_search_")}
+assert len(searches) == 11 and searches.keys() == {id for id, _, _ in SEARCH_SITES}
+for id, location, yaw in SEARCH_SITES:
+    marker = Vec.from_str(searches[id]["origin"])
+    assert np.allclose((marker.x, marker.y), m["world"](*location), atol=.02, rtol=0)
+    assert float(searches[id]["angles"].split()[1]) == yaw
+    assert min(float(segment_distances(marker.x, marker.y, xy)) - road.width / 2
+               for road, xy, *_ in routes) >= 112
+    for dx in (-30, 0, 30):
+        for dy in (-30, 0, 30):
+            assert embedded(marker + Vec(dx, dy, -.35), False), id
+            assert not embedded(marker + Vec(dx, dy, 3)), id
+            assert not embedded(marker + Vec(dx, dy, 64)), id
+print("Обыскиваемые объекты:", len(searches), "опор вне проезжей части", flush=True)
 
 samples=0
 route_errors=[]

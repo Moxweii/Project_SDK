@@ -15,7 +15,7 @@ from srctools.vtf import ImageFormats, VTF, VTFFlags
 from kotun_layout import LANDMARKS, LOTS, ROADS, WALLS, atlas_bounds, stations
 from kotun_landscape import HILL_TRAIL, hill_relief, segment_distances
 from kotun_structures import (FACADES, FOG_COLOR, FOG_DENSITY, FOG_END, FOG_START, SIGNS, building_frame, displacement, foundation,
-                              render_buildings, render_forest, render_landmarks, render_roads,
+                              render_buildings, render_forest, render_landmarks, render_roads, render_search_sites,
                               render_shore_ice, render_skybox, render_wall, road_surfaces)
 
 
@@ -185,7 +185,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R5"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R6"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -230,6 +230,7 @@ def build_vmf(x, y, z, blend, routes):
     render_wall(vmf, world, ground)
     render_buildings(vmf, world, ground, (DRAFT_WIDTH, DRAFT_HEIGHT))
     render_landmarks(vmf, world, ground, routes, (DRAFT_WIDTH, DRAFT_HEIGHT))
+    render_search_sites(vmf, world, ground, WATER_Z)
     render_forest(vmf, world, ground, routes, (DRAFT_WIDTH, DRAFT_HEIGHT), WATER_Z)
     render_cameras(vmf, ground, routes)
     outgoing_rivers = ((world(*RIVER[0][0]), (449, 1688), 49),
@@ -331,6 +332,8 @@ def render_cameras(vmf, ground, routes):
         ("R4F", "У столовой", at(139, 662), at(79, 592, 67)),
         ("R5A", "Слобода · подходы к трём домам", at(409, 635), at(407, 567, 141)),
         ("R5B", "Слободская · северный фасад общежитий", at(444, 488), at(466, 570, 106)),
+        ("R6A", "Двор ПР-92 · ящик у подхода", at(540, 213), at(550, 203, 30)),
+        ("R6B", "Подход к Восточному мосту · сумка", at(860, 565), at(868, 557, 19)),
     ]
     with CAMERA_PATH.open("w", encoding="utf-8", newline="") as file:
         rows = csv.writer(file, lineterminator="\n")
@@ -601,7 +604,7 @@ def build_plan(z, routes):
     ink, sand, faint = "#eee9d9", "#d9c292", "#a9b5b1"
     draw.text((margin, 24), "КОМСОМОЛЬСК-НА-КОТУНЕ", font=title, fill=ink)
     draw.text((margin, 72), "ГОРОДСКИЕ КВАРТАЛЫ И ОКРАИНЫ", font=small, fill=faint)
-    draw.text((width + margin, 70), "614 × 434 м   /   v0.8 R5", font=medium, fill=sand, anchor="ra")
+    draw.text((width + margin, 70), "614 × 434 м   /   v0.8 R6", font=medium, fill=sand, anchor="ra")
     draw.rectangle((margin - 1, top - 1, width + margin, top + height), outline="#6d7972")
 
     def canvas(u, v):
@@ -741,7 +744,7 @@ def validate(x, y, z, blend, road_results):
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-v08-r5-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-v08-r6-source.zip"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
@@ -750,7 +753,7 @@ def pack():
         sound_path = Path("sound") / RIVER_SOUND
         output.write(ROOT / sound_path, f"garrysmod/{sound_path}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r5*"))):
+        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r6*"))):
             output.write(path, path.relative_to(ROOT))
         autorun = Path("lua/autorun/server/sv_wagtail_kotun_mounts.lua")
         source = ROOT / autorun

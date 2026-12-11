@@ -954,3 +954,116 @@ city.state.districtPower.centre = false
 city.UpdateKotunLights()
 assert(switches.regular == "TurnOff" and switches.emergency == nil)
 print("Котунь: аварийный свет НКЗ отделён от районной группы — OK")
+
+-- Обыск идёт через тот же серверный таймер действий, что смены и ремонт.
+local function checkKotunSearch()
+	local cacheEntities, searchAnchors = {}, {}
+	local position = Vector(-6000, 2500, 32)
+	for index, id in ipairs({"courtyard", "river"}) do
+		local origin = position + Vector(index * 280, 0, 0)
+		searchAnchors["kotun_search_" .. id] = {GetPos = function() return origin end, GetAngles = function() return {} end}
+	end
+	function ents.FindByName(name) return searchAnchors[name] and {searchAnchors[name]} or {} end
+	function ents.Create(class)
+		if class == "wagtail_city_find" then return end
+		assert(class == "wagtail_city_search", class)
+		local entity = setmetatable({}, {__index = definitions[class]})
+		function entity:SetPos(pos) self.pos = pos end
+		function entity:GetPos() return self.pos end
+		function entity:WorldSpaceCenter() return self.pos end
+		function entity:SetAngles() end
+		function entity:SetSearchID(id) self.id = id end
+		function entity:GetSearchID() return self.id end
+		function entity:SetSearchBusy(value) self.busy = value end
+		function entity:SetSearchReadyAt(time) self.ready = time end
+		function entity:SetModel(model) self.model = model end
+		function entity:GetModelBounds() return Vector(-20, -20, -5), Vector(20, 20, 28) end
+		function entity:PhysicsInit() end
+		function entity:SetMoveType() end
+		function entity:SetSolid() end
+		function entity:SetCollisionBounds() end
+		function entity:SetUseType() end
+		function entity:GetPhysicsObject() return nil end
+		function entity:Spawn() self:Initialize() cacheEntities[self.id] = self end
+		function entity:CallOnRemove(_, callback) self.callback = callback end
+		function entity:Remove() self.invalid = true self.callback(self) end
+		return entity
+	end
+	function L(key) return key end
+	local function setSearchRoll(pick)
+		math.random = function(...)
+			if select("#", ...) == 1 and ... == 100 then return pick end
+			return random(...)
+		end
+	end
+	plugin:PostLoadData()
+	local box, satchel = cacheEntities.courtyard, cacheEntities.river
+	assert(box.pos.z == position.z + 5 and not definitions.wagtail_city_search.Spawnable)
+	plugin:PostLoadData()
+	assert(box == cacheEntities.courtyard and satchel == cacheEntities.river)
+
+	local finder, finderChar, finderInv = character(98, "human")
+	local visitor, _, visitorInv = character(99, "tailed")
+	box:Use(finder)
+	assert(not city.Busy(finder))
+	finder.pos, visitor.pos = box.pos, box.pos
+	traceBlocked = true
+	box:Use(finder)
+	assert(not city.Busy(finder))
+	traceBlocked = false
+	box:Use(finder)
+	box:Use(visitor)
+	assert(box.busy and city.Busy(finder) and not city.Busy(visitor))
+	plugin:PostEntityTakeDamage(finder, nil, true)
+	assert(not box.busy and not city.Busy(finder) and finderInv.count == 0)
+
+	local function searchStep(seconds)
+		currentTime, realTime = currentTime + seconds, realTime + seconds
+		plugin:Think()
+	end
+	searchStep(1)
+	box:Use(finder)
+	traceBlocked = true
+	searchStep(5)
+	assert(not box.busy and finderInv.count == 0)
+	traceBlocked = false
+	setSearchRoll(1)
+	finderInv.full = true
+	box:Use(finder)
+	searchStep(5)
+	assert(finderInv.count == 0 and not box.busy and saved.state.kotunSearch.courtyard.item == "wagtail_fabric")
+	setSearchRoll(100)
+	box:Use(visitor)
+	searchStep(5)
+	assert(visitorInv.acquired.wagtail_fabric == 1 and not box.busy and box.ready > currentTime)
+	assert(city.Person(finderChar).log[1] == nil)
+	box:Use(finder)
+	assert(not city.Busy(finder))
+
+	-- Загруженный сервер сохраняет срок пополнения, а прежняя сущность удаляется.
+	plugin:SaveData()
+	local untilRefill = saved.state.kotunSearch.courtyard.ready
+	saved.stations = {}
+	plugin:LoadData()
+	plugin:PostLoadData()
+	assert(box.invalid and cacheEntities.courtyard.ready > currentTime and city.state.kotunSearch.courtyard.ready == untilRefill)
+	box = cacheEntities.courtyard
+	finder.pos = box.pos
+	searchStep(420)
+	finderInv.full = false
+	box:Use(finder)
+	searchStep(5)
+	assert(finderInv.count == 0 and city.state.kotunSearch.courtyard.ready == realTime + 150)
+
+	setSearchRoll(85)
+	satchel = cacheEntities.river
+	finder.pos = satchel.pos
+	satchel:Use(finder)
+	searchStep(6)
+	math.random = random
+	local note = finderInv:HasItem("wagtail_fieldnotes")
+	assert(note and note:GetData("letter"):find("гряду 132,2", 1, true))
+	assert(city.Person(finderChar).log[1].detail:find("Полевые записи", 1, true))
+	print("Котунь: обыск по E, дистанция, преграда, конкуренция, полный инвентарь, сохранение и записка — OK")
+end
+checkKotunSearch()

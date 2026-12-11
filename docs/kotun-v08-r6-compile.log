@@ -1,0 +1,276 @@
+Hammer Pro map compiler (hp-bspc 2.5.0)
+Command line: -game <game> -vis -threads 4 -culltjunc -cullverts -embed <ресурсы> rp_komsomolsk_kotun.vmf
+4 threads
+Loading rp_komsomolsk_kotun.vmf
+Target: Kotun terrain validation (BSP version 20, static props v10 (Source 2013), Garry's Mod limits)
+Mounting game content...
+Game content ready: 1 sources in 0.002 s
+Mounting search path: <ресурсы>
+Loading materials for 2230 entities and 8297 brushes
+Resolving 125 unique materials
+Loading brush geometry...
+7693 brushes, 66624 brush sides, 56898 planes
+Processing world model...
+Processing areas...
+3 areas, 1 areaportals
+-cullverts: 59 world vertices on straight edges removed, faces cut for their lightmaps at 125 luxels
+world: 6421 nodes, 33598 faces, 695 clusters
+-cullverts: 662 vertices no face uses removed
+Visibility 0%: 695 clusters, 1695 portals, 0 s elapsed
+Visibility 73%: 695 clusters, 1695 portals, 2 s elapsed
+Visibility 100%: 695 clusters, 1695 portals, 3 s elapsed
+Full visibility: 695 clusters, 1695 portals, average 693.0 visible clusters, 2.61 s
+525 leaves see water
+Water found with no water_lod_control entity, creating a default one.
+0 static props
+0 detail props (0 models, 0 sprites) on 0 faces (0 displacements)
+Creating default LDR cubemaps for env_cubemap using skybox materials:
+   skybox/wagtail_kotun*.vmt
+ ! Run buildcubemaps in the engine to get the correct cube maps.
+Creating default HDR cubemaps for env_cubemap using skybox materials:
+   skybox/wagtail_kotun*.vmt
+ ! Run buildcubemaps in the engine to get the correct cube maps.
+BSP checked: every index and range is valid
+---- Map statistics ----
+Object names            Objects/Maxobjs       Memory / Maxmem   Fullness
+models                          142/4096           6816/196608  (  3.5%)
+brushes                       7693/65535          92316/786420  ( 11.7%)
+brushsides                  66672/655350        533376/5242800  ( 10.2%)
+planes                       56952/65536       1139040/1310720  ( 86.9%)
+vertexes                     58140/65536         697680/786432  ( 88.7%)
+nodes                         3682/65536        117824/2097152  (  5.6%)
+texinfo                       1024/32768         73728/2359296  (  3.1%)
+texdata                         125/8192           4000/262144  (  1.5%)
+dispinfo                       604/16384        106304/2883584  (  3.7%)
+disp_verts                 48924/4734976       978480/94699520  (  1.0%)
+disp_tris                  77312/8388608       154624/16777216  (  0.9%)
+faces                        34517/65536       1932952/3670016  ( 52.7%)
+origfaces                    30651/65536       1716456/3670016  ( 46.8%)
+leaves                        3825/65536        122400/2097152  (  5.8%)
+leaffaces                    38292/65536          76584/131072  ( 58.4%)
+leafbrushes                  10588/65536          21176/131072  ( 16.2%)
+areas                             3/1024               24/8192  (  0.3%)
+areaportals                       1/1024              12/12288  (  0.1%)
+surfedges                  289682/512000       1158728/2048000  ( 56.6%)
+edges                      112752/256000        451008/1024000  ( 44.0%)
+leafwaterdata                    1/32768             12/393216  (  0.0%)
+cubemapsamples                    0/1024               0/16384  (  0.0%)
+overlays                          0/8192             0/2883584  (  0.0%)
+occluders                            0/0                  12/0  (  0.0%)
+entities                      2162/65535              504734/0  (  3.3%)
+visdata                       [variable]       126330/16777216  (  0.8%)
+entdata                       [variable]        504734/4194304  ( 12.0%)
+static props                     0/16384                  12/0  (  0.0%)
+detail props                         0/0                  12/0  (  0.0%)
+pakfile                              3/0               91017/0  (  0.0%)
+physics                       [variable]             2887844/0  (  0.0%)
+physics terrain               [variable]              175718/0  (  0.0%)
+---- Geometry details ----
+Brushes: 7693 total, 12 structural, 7124 detail, 35 water, 0 tool, 522 in brush entities
+Entities: 2229 in the map, 2162 in the entity lump, 210 brush entities, 2019 point entities
+Faces: 32949 world, 1568 in brush entities, 604 displacements, 171154 triangles
+Displacements: 604 (power 2: 0, power 3: 604, power 4: 0)
+Map size: 28604 x 17504 x 2896 units
+BSP file: 14744464 bytes
+Lightmaps (estimate): 965486 luxels, 15970176 bytes per pass of 2147483647 (0.7%)
+Materials by faces (top 15 of 124):
+#1  8909 faces  25.8%  wagtail_kotun/concrete
+#2  3297 faces  9.6%  wagtail_kotun/frame
+#3  3290 faces  9.5%  wagtail_kotun/metal
+#4  2431 faces  7.0%  wagtail_kotun/blue
+#5  1804 faces  5.2%  wagtail_kotun/window
+#6  1623 faces  4.7%  wagtail_kotun/gravel
+#7  1550 faces  4.5%  wagtail_kotun/plaster
+#8  1368 faces  4.0%  wagtail_kotun/silicate
+#9  1169 faces  3.4%  wagtail_kotun/fixture
+#10  1107 faces  3.2%  tools/toolsskybox
+#11  981 faces  2.8%  wagtail_kotun/glass
+#12  879 faces  2.5%  wagtail_kotun/door
+#13  743 faces  2.2%  wagtail_kotun/wall
+#14  737 faces  2.1%  wagtail_kotun/brick
+#15  586 faces  1.7%  wagtail_kotun/wood
+Entities by class (top 12 of 12):
+#1  900  prop_dynamic_override
+#2  851  info_target
+#3  256  light
+#4  100  func_door
+#5  69  func_detail
+#6  41  func_brush
+#7  5  info_player_deathmatch
+#8  3  ambient_generic
+#9  1  env_fog_controller
+#10  1  info_player_start
+#11  1  light_environment
+#12  1  sky_camera
+Brush entities by class (top 3 of 3):
+#1  100  func_door  194 brushes
+#2  69  func_detail  7124 brushes
+#3  41  func_brush  328 brushes
+Areas by faces (top 2 of 2):
+#1  area 1  694 leaves  694 clusters  31872 faces  at (11776 7680 920)
+#2  area 2  16 leaves  1 clusters  473 faces  at (14848 512 70)
+Small structural brushes (top 0 of 0):
+Static props without fade distance (top 0 of 0 props):
+Stage times (geometry):
+#1  0.454 s  read brushes
+#2  0.032 s  texture passes
+#3  0.012 s  displacement allowed vertices
+#4  0.078 s  first tree
+#5  0.016 s  first portals
+#6  0.002 s  flood, visible sides
+#7  0.032 s  final tree
+#8  0.015 s  final portals
+#9  0.001 s  areas
+#10  0.009 s  faces
+#11  0.615 s  detail
+#12  0.339 s  tjuncs
+#13  0.007 s  occluders, clusters, water
+#14  0.065 s  brush entities
+#15  0.210 s  emit models
+#16  0.572 s  physics
+#17  0.035 s  overlays, finish
+#18  2.615 s  visibility
+#19  0.025 s  water fog, entities
+#20  0.025 s  props
+#21  0.021 s  cubemaps
+#22  0.108 s  write, validate
+Total  5.290 s
+Geometry 2.675 s, visibility 2.615 s
+---- Visibility statistics ----
+   695 portalclusters
+  1695 numportals
+Clusters: 695, portals: 1695, leaves: 3825 (2189 empty)
+Vis mode: full
+Vis radius: none
+Vis times: base 0.034 s, flow 2.578 s, pas 0.002 s, total 2.614 s
+Visible clusters: average 693.0 (99.7%), max 694 (99.9%) in cluster 0
+Clusters that see the most (top 15 of 695):
+#1  cluster 0  sees 694 clusters (99.9%)  31872 faces  at (11776 8440 920)
+#2  cluster 1  sees 694 clusters (99.9%)  31872 faces  at (10752 8440 920)
+#3  cluster 2  sees 694 clusters (99.9%)  31872 faces  at (11776 7680 920)
+#4  cluster 3  sees 694 clusters (99.9%)  31872 faces  at (10752 7680 920)
+#5  cluster 4  sees 694 clusters (99.9%)  31872 faces  at (11776 6656 920)
+#6  cluster 5  sees 694 clusters (99.9%)  31872 faces  at (10752 6656 920)
+#7  cluster 6  sees 694 clusters (99.9%)  31872 faces  at (11776 5632 920)
+#8  cluster 7  sees 694 clusters (99.9%)  31872 faces  at (10752 5632 920)
+#9  cluster 9  sees 694 clusters (99.9%)  31872 faces  at (11776 4608 920)
+#10  cluster 10  sees 694 clusters (99.9%)  31872 faces  at (10752 4608 920)
+#11  cluster 11  sees 694 clusters (99.9%)  31872 faces  at (11776 3584 920)
+#12  cluster 12  sees 694 clusters (99.9%)  31872 faces  at (10752 3584 920)
+#13  cluster 13  sees 694 clusters (99.9%)  31872 faces  at (11776 2560 920)
+#14  cluster 14  sees 694 clusters (99.9%)  31872 faces  at (10752 2560 920)
+#15  cluster 15  sees 694 clusters (99.9%)  31872 faces  at (11776 1536 920)
+34517 faces, 3825 leaves, 14.1 MB, 5.34 s elapsed
+---- Optimization hints ----
+Hint: Cluster 0 sees 100% of the map (31872 faces drawn from there): hint brushes, areaportals or turning the open details into func_detail there cut what is drawn. (at 11776 8440 920)
+Hint: Cluster 1 sees 100% of the map (31872 faces drawn from there): hint brushes, areaportals or turning the open details into func_detail there cut what is drawn. (at 10752 8440 920)
+Hint: Cluster 2 sees 100% of the map (31872 faces drawn from there): hint brushes, areaportals or turning the open details into func_detail there cut what is drawn. (at 11776 7680 920)
+Hint: Each cluster sees 100% of the map on average: the visibility hides little; split the map with walls, corners, hint brushes and areaportals.
+Hint: planes uses 86.9% of the engine limit (MAX_MAP_PLANES): reduce it before it stops the compile.
+Hint: vertexes uses 88.7% of the engine limit (MAX_MAP_VERTS): reduce it before it stops the compile.
+Hint: 695 clusters and no areaportal: func_areaportal in the doorways close off whole rooms.
+262 files embedded (-embed)
+Wrote rp_komsomolsk_kotun.bsp
+
+Hammer Pro lighting (hp-bspc 2.5.0)
+Target: Kotun terrain validation (BSP version 20, static props v10 (Source 2013), Garry's Mod limits)
+[Reading texlights from '<game>\lights.rad']
+[1 texlights parsed from '<game>\lights.rad']
+[Reading texlights from '<game>\lights.rad']
+[1 texlights parsed from '<game>\lights.rad']
+0 texture light faces: 0 surface lights in 0 ms
+34517 faces, 32650 with lightmaps (965486 luxels), 258 lights, 144825 shadow triangles, passes: LDR, HDR
+scene built in 343 ms
+Lighting stages: direct lighting, bounce rays, bounced light, leaf ambient, writing
+3D skybox: it hides the sun from 0% of the sunlit surfaces (2176 samples)
+Lighting 6%: direct lighting 4% (stage 2 of 6), 1 s elapsed, estimating the time left
+Lighting 10%: direct lighting 10% (stage 2 of 6), 2 s elapsed, about 18 s left
+Lighting 13%: direct lighting 15% (stage 2 of 6), 3 s elapsed, about 18 s left
+Lighting 16%: direct lighting 20% (stage 2 of 6), 4 s elapsed, about 17 s left
+Lighting 20%: direct lighting 25% (stage 2 of 6), 5 s elapsed, about 16 s left
+Lighting 23%: direct lighting 30% (stage 2 of 6), 7 s elapsed, about 15 s left
+Lighting 27%: direct lighting 35% (stage 2 of 6), 8 s elapsed, about 14 s left
+Lighting 30%: direct lighting 40% (stage 2 of 6), 9 s elapsed, about 13 s left
+Lighting 33%: direct lighting 45% (stage 2 of 6), 10 s elapsed, about 12 s left
+Lighting 36%: direct lighting 50% (stage 2 of 6), 11 s elapsed, about 11 s left
+Lighting 39%: direct lighting 55% (stage 2 of 6), 12 s elapsed, about 10 s left
+Lighting 43%: direct lighting 61% (stage 2 of 6), 13 s elapsed, about 8 s left
+Lighting 47%: direct lighting 67% (stage 2 of 6), 14 s elapsed, about 7 s left
+Lighting 51%: direct lighting 72% (stage 2 of 6), 15 s elapsed, about 5 s left
+Lighting 54%: direct lighting 78% (stage 2 of 6), 16 s elapsed, about 4 s left
+Lighting 58%: direct lighting 84% (stage 2 of 6), 17 s elapsed, about 3 s left
+Lighting 62%: direct lighting 90% (stage 2 of 6), 18 s elapsed, about 1 s left
+Lighting 68%: direct lighting 98% (stage 2 of 6), 19 s elapsed, about 0 s left
+direct light in 20220 ms
+Lighting 71%: bounce rays 25% (stage 3 of 6), 1 s elapsed, estimating the time left
+Lighting 73%: bounce rays 50% (stage 3 of 6), 2 s elapsed, about 2 s left
+Lighting 75%: bounce rays 72% (stage 3 of 6), 3 s elapsed, about 1 s left
+Lighting 78%: bounce rays 95% (stage 3 of 6), 4 s elapsed, about 0 s left
+Lighting 80%: bounced light 25% (stage 4 of 6), 1 s elapsed, estimating the time left
+bounce ray cache: 128 MB in memory, 62 MB in temporary tiles
+bounce: 389585 gather points, 64 rays each, traced in 4662 ms
+Bounce #1: added up to 0.000
+bounced the light of 8 switchable styles onto 6866 faces
+bounced light in 6188 ms
+leaf ambient: 2189 samples in 81 ms
+Light phase times: setup 0.03 s, faces 0.04 s, static prop models 0.00 s, shadow tree 0.14 s, surface tree 0.12 s, blocker tree 0.00 s, direct light 20.04 s, displacement blend 0.23 s, displacement bounce blend 0.10 s, bounce rays 4.66 s, bounce passes 1.43 s, seams 0.08 s, leaf ambient 0.08 s, write 0.22 s
+lighting: 4989028 bytes per pass, done in 27173 ms
+---- Lighting statistics ----
+Object names            Objects/Maxobjs       Memory / Maxmem   Fullness
+LDR worldlights                 258/8192          22704/720896  (  3.1%)
+HDR worldlights                 258/8192          22704/720896  (  3.1%)
+LDR lightdata                 [variable]    4989028/2147483647  (  0.2%)
+HDR lightdata                 [variable]    4989028/2147483647  (  0.2%)
+LDR leaf ambient              2189/65536         61292/1835008  (  3.3%)
+HDR leaf ambient              2189/65536         61292/1835008  (  3.3%)
+Faces: 34517 faces, 32650 with lightmaps, 965486 luxels
+Lightmap bytes: LDR 4989028 of 2147483647 (0.2%)
+Lightmap bytes: HDR 4989028 of 2147483647 (0.2%)
+Lights: 258 total, 256 point, 0 spot, 1 sun, 1 sky ambient, 0 surface
+Light styles: 8 switchable of 96, 9 styles used
+Static props: 0, 0 with vertex lighting
+Detail props: 0, 0 lit
+Bounces: 1
+Passes: LDR, HDR
+Leaf ambient: 2189 samples in 2189 leaves
+Stage times (lighting):
+#1  0.000 s  texture lights
+#2  0.344 s  scene
+#3  20.220 s  direct light
+#4  6.188 s  bounced light
+#5  0.081 s  leaf ambient
+#6  0.218 s  write
+Total  27.052 s
+Faces with the most luxels (top 15 of 29969):
+#1  3186 luxels  scale 32  side 44667  1834 x 1666 x 0 units  wagtail_kotun/concrete  at (6084 -7656 -27)
+#2  3186 luxels  scale 32  side 44672  1834 x 1666 x 0 units  wagtail_kotun/concrete  at (6084 -7656 71)
+#3  3186 luxels  scale 32  side 44736  1844 x 1676 x 0 units  wagtail_kotun/roof_flat_snow  at (6084 -7656 295)
+#4  3186 luxels  scale 32  side 44737  1844 x 1676 x 0 units  wagtail_kotun/plaster  at (6084 -7656 287)
+#5  2760 luxels  scale 32  side 28386  658 x 1906 x 0 units  wagtail_kotun/terrazzo  at (-9768 3468 44)
+#6  2668 luxels  scale 32  side 44031  2864 x 884 x 0 units  wagtail_kotun/plaster  at (810 -7908 471)
+#7  2639 luxels  scale 32  side 43961  2854 x 874 x 0 units  wagtail_kotun/concrete  at (810 -7908 -27)
+#8  2639 luxels  scale 32  side 43966  2854 x 874 x 0 units  wagtail_kotun/concrete  at (810 -7908 31)
+#9  2639 luxels  scale 32  side 44030  2864 x 884 x 0 units  wagtail_kotun/roof_flat_snow  at (810 -7908 479)
+#10  2424 luxels  scale 32  side 33476  2146 x 694 x 0 units  wagtail_kotun/terrazzo  at (-7644 5094 62)
+#11  2320 luxels  scale 32  side 21575  1092 x 984 x 0 units  wagtail_kotun/concrete  at (-5631 1228 122)
+#12  2320 luxels  scale 32  side 21576  1092 x 984 x 0 units  wagtail_kotun/concrete  at (-5631 1228 116)
+#13  2184 luxels  scale 32  side 44432  2836 x 701 x 0 units  wagtail_kotun/concrete  at (810 -7830 255)
+#14  2184 luxels  scale 32  side 44433  2836 x 701 x 0 units  wagtail_kotun/plaster  at (810 -7830 247)
+#15  2115 luxels  scale 32  side 20953  1431 x 1359 x 0 units  wagtail_kotun/plaster  at (-5796 1412 239)
+Materials with the most luxels (top 15 of 117):
+#1  183985 luxels  19.1%  8909 faces  wagtail_kotun/concrete
+#2  124416 luxels  12.9%  384 faces  wagtail_kotun/terrain
+#3  120711 luxels  12.5%  1550 faces  wagtail_kotun/plaster
+#4  55460 luxels  5.7%  737 faces  wagtail_kotun/brick
+#5  54801 luxels  5.7%  3290 faces  wagtail_kotun/metal
+#6  48068 luxels  5.0%  586 faces  wagtail_kotun/wood
+#7  44899 luxels  4.7%  1623 faces  wagtail_kotun/gravel
+#8  36306 luxels  3.8%  1368 faces  wagtail_kotun/silicate
+#9  34463 luxels  3.6%  3297 faces  wagtail_kotun/frame
+#10  31301 luxels  3.2%  2431 faces  wagtail_kotun/blue
+#11  28568 luxels  3.0%  408 faces  wagtail_kotun/road_packed
+#12  25333 luxels  2.6%  22 faces  wagtail_kotun/roof_flat_snow
+#13  21530 luxels  2.2%  743 faces  wagtail_kotun/wall
+#14  19072 luxels  2.0%  1804 faces  wagtail_kotun/window
+#15  16814 luxels  1.7%  122 faces  wagtail_kotun/terrazzo
+Wrote rp_komsomolsk_kotun.bsp

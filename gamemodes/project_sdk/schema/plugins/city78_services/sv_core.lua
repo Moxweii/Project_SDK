@@ -36,7 +36,7 @@ function city.NewState()
 		stock = table.Copy(cfg.stock), district = {}, journal = {}, orders = {}, tickets = {}, applications = {}, posts = {},
 		tasks = {}, infrastructure = {power = 100, water = 100}, nextID = 0, homes = {}, housing = {holds = {}}, plants = {},
 		letters = {}, lost = {}, weekStats = {}, districtPower = {}, ward = {}, priority = "", season = "winter", gazette = {},
-		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {},
+		expeditions = {rumors = {}, finds = {}}, officeDispatch = {}, officeMail = {}, officeOrders = {}, kotunSearch = {},
 		publicQueues = {}, coldWave = {}, radio = {history = {}}, stationNews = {}, kotunSites = {}}
 	for id in pairs(cfg.districts) do
 		result.district[id] = {trust = 50, trash = 0, snow = 0, illnesses = 0}
@@ -411,6 +411,7 @@ function PLUGIN:LoadData()
 	local saved = self:GetData({})
 	city.ResetBroadcast()
 	if city.ClearFinds then city.ClearFinds() end
+	if city.ClearKotunSearch then city.ClearKotunSearch() end
 	local data = city.NewState()
 	for k, value in pairs(saved.state or {}) do if data[k] ~= nil or k == "event" or k == "calendar" or k == "train" then data[k] = value end end
 	city.NormalizeHousingIDs(data)
@@ -448,6 +449,7 @@ function PLUGIN:PostLoadData()
 				end
 			end
 		end
+		if city.PlaceKotunSearch then city.PlaceKotunSearch() end
 		return
 	end
 	if revision >= cfg.stationSeedRevision or game.GetMap() ~= "rp_nizhnelesograviysk" then return end
@@ -491,6 +493,7 @@ function PLUGIN:OnUnload()
 	SetGlobalInt("wagtailCityVisual", 0)
 	timer.Remove(nextSave)
 	if city.ClearFinds then city.ClearFinds() end
+	if city.ClearKotunSearch then city.ClearKotunSearch() end
 	for entity in pairs(stations) do if IsValid(entity) then entity:Remove() end end
 end
 
