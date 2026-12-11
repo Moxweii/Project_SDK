@@ -11,9 +11,10 @@ import runpy
 
 from srctools import Vec
 from srctools.bsp import BSP, BSP_LUMPS as L, BrushContents as C, VisLeaf
+from kotun_interiors import HOME_PATHS
 from kotun_layout import LOTS
 from kotun_storeys import Storeys
-from kotun_structures import FACADES, building_frame, foundation, road_surfaces, stairwell
+from kotun_structures import FACADES, building_frame, building_stairs, foundation, road_surfaces
 
 m = runpy.run_path(str(Path(__file__).with_name('build-kotun-terrain.py')))
 routes = m['road_layout']()
@@ -41,7 +42,8 @@ assert counts['lot'] == 45 and counts['reserve'] == 1 and counts['bridge'] == 3 
 assert counts['service'] == 14 and counts['registry'] == 9
 assert {'kotun_node_m09', 'kotun_node_m10', 'kotun_service_factoryworks', 'kotun_service_canteen'} <= ents.keys()
 assert counts['entry'] == 42
-assert sum(name.startswith('kotun_camera_') for name in ents) == 17
+assert sum(name.startswith('kotun_camera_') for name in ents) == 23
+assert sum(name.startswith('kotun_r2door_') for name in ents) == 17
 props = list(bsp.ents.by_class['prop_dynamic_override'])
 print('Моделей HL2:', len(props), flush=True)
 assert len(props) > 400 and all(e['model'].startswith('models/props_') for e in props)
@@ -137,6 +139,25 @@ for (road,xy,offsets,transverse,_,span),(_,_,deck) in zip(routes,road_surfaces(r
                 samples+=1
 print('roads', samples,'blocked',len(route_errors),route_errors[:22], 'unsupported', len(unsupported),unsupported[:12],flush=True)
 
+interior_errors = []
+paths = [entity for name, entity in ents.items() if name.startswith("kotun_r2path_")]
+assert len(paths) >= 45
+for entity in paths:
+    center = Vec.from_str(entity["origin"])
+    if any(embedded(center + Vec(0, 0, dz), False) for dz in (-47, -28, 0, 23, 36)):
+        interior_errors.append(entity["targetname"])
+print("Контрольные точки помещений R2:", len(paths), "препятствия:", interior_errors, flush=True)
+yard_errors = []
+yard_points = 0
+for first, last in HOME_PATHS:
+    for u, v in np.linspace(first, last, 16):
+        x, y = m["world"](u, v)
+        height = ground(x, y)
+        yard_points += 1
+        if not embedded(Vec(x, y, height + .3), False) or embedded(Vec(x, y, height + 72), False):
+            yard_errors.append((u, v))
+print("Подходы 4А:", yard_points, "точек, ошибки:", yard_errors, flush=True)
+
 for u,v in ((850,320),(531,868),(1405,774),(685,686)):
     assert leaf(Vec(*m['world'](u,v),-270)).contents&C.WATER
 
@@ -198,30 +219,30 @@ for lot in LOTS:
     center,tangent,w,d=building_frame(lot,(m['DRAFT_WIDTH'],m['DRAFT_HEIGHT']),m['world'])
     normal=np.array([-tangent[1],tangent[0]])
     story=FACADES[lot.kind][3]
-    left,right,landing,front,back=stairwell(w,d,story,lot.id in ('05','10','16'))
     floor, _ = foundation(center, tangent, w, d, ground)
     storeys = Storeys(floor, story, 8, lot.floors)
-    for i in range(lot.floors-1):
-        base, steps, riser = storeys.flight(i)
-        half = story / 2
-        stride = (right - left) / steps
-        assert 6 <= riser <= 8 and stride >= 11
-        for flight in (0,1):
-            v=front+(back-front)*(.75 if flight else .25)
-            for s in range(steps):
-                u = right - (s + .5) * stride if flight else left + (s + .5) * stride
-                h = floor + base + flight * half + (s + 1) * riser
-                for lateral in (-16, 0, 16):
-                    xy = center + u * tangent + (v + lateral) * normal
-                    stair_points += 1
-                    if not embedded(Vec(*xy, h - .35), False) or any(
-                        embedded(Vec(*xy, h + clearance)) for clearance in (.35, 18, 36, 54, 72, 88)
-                    ):
-                        stairs.append((lot.id, i, flight, s, lateral))
-        for fraction in (.25,.75):
-            xy=center+(right+28)*tangent+(front+(back-front)*fraction)*normal
-            stair_points += 1
-            if embedded(Vec(*xy, floor + base + half + 88)):
-                stairs.append((lot.id, i, 'landing', fraction))
+    for shaft, (left, right, landing, front, back) in enumerate(building_stairs(lot.id, w, d, story), 1):
+        for i in range(lot.floors - 1):
+            base, steps, riser = storeys.flight(i)
+            half = story / 2
+            stride = (right - left) / steps
+            assert 6 <= riser <= 8 and stride >= 11
+            for flight in (0, 1):
+                v = front + (back - front) * (.75 if flight else .25)
+                for s in range(steps):
+                    u = right - (s + .5) * stride if flight else left + (s + .5) * stride
+                    h = floor + base + flight * half + (s + 1) * riser
+                    for lateral in (-16, 0, 16):
+                        xy = center + u * tangent + (v + lateral) * normal
+                        stair_points += 1
+                        if not embedded(Vec(*xy, h - .35), False) or any(
+                            embedded(Vec(*xy, h + clearance)) for clearance in (.35, 18, 36, 54, 72, 88)
+                        ):
+                            stairs.append((lot.id, shaft, i, flight, s, lateral))
+            for fraction in (.25, .75):
+                xy = center + (right + 28) * tangent + (front + (back - front) * fraction) * normal
+                stair_points += 1
+                if embedded(Vec(*xy, floor + base + half + 88)):
+                    stairs.append((lot.id, shaft, i, 'landing', fraction))
 print('Лестницы:', stair_points, 'точек, препятствий:', len(stairs), stairs[:30], flush=True)
-assert not route_errors and not unsupported and not stairs and not mount_errors, mount_errors
+assert not any((route_errors, unsupported, stairs, mount_errors, interior_errors, yard_errors)), mount_errors

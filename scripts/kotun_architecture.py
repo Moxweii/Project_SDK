@@ -98,7 +98,7 @@ def glazing(box, gap, d, trim, *, rear=False):
 
 def rooms(box, lot_id, w, d, story):
     """Неподвижные перегородки с дверными просветами и свободным главным проходом."""
-    if lot_id in ("05", "10", "16"):
+    if lot_id in ("10", "16"):
         for level in range(2):
             base = level * story
             # Коридор проходит вдоль фасада. Дверные просветы ведут в кабинеты за ним.
@@ -108,11 +108,6 @@ def rooms(box, lot_id, w, d, story):
                     box(x0, d * .12, x1, d * .12 + 6, base, base + story - 9, "plaster")
             for u in (-w * .47, w * .47):
                 box(u - 3, d * .12, u + 3, d - 14, base, base + story - 9, "plaster")
-    elif lot_id == "04a":
-        for level in range(2):
-            base = level * story
-            for u in (-w * .28, w * .28):
-                box(u - 3, -d + 14, u + 3, -38, base, base + story - 9, "plaster")
     elif lot_id in ("22", "23"):
         tail = w * (.57 if lot_id == "22" else .48)
         box(tail, -d + 14, tail + 6, -33, 0, story - 12, "plaster")

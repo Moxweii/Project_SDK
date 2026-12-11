@@ -9,6 +9,7 @@ from srctools.vmf import DispFlag, Side, Solid, UVAxis
 from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, Opening,
                                 front_openings, glazing, openings_wall, rooms)
 from kotun_layout import LANDMARKS, LOTS, WALLS, atlas_bounds
+from kotun_interiors import HOME_PATHS, REFERENCE_LOTS, ROOM_SIGNS, floor_patches, render_home, render_office
 from kotun_props import (BUILDINGS, C17, CHAIR, CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST, TABLE,
                          OUTSIDE_BENCH, TREES, TRUCK, interior_layout, mounted_prop, prop)
 from kotun_storeys import Storeys
@@ -226,6 +227,7 @@ SIGNS = {
     "18": "ГРАЖДАНСКИЙ СОЮЗ РАБОЧИХ", "19": "РЕМОНТНЫЙ ЦЕХ ГПХ",
     "20": "КОТЕЛЬНАЯ ГПХ", "22": "ГПХ · ЦЕХ ГРАЖДАНСКИХ ИЗДЕЛИЙ", "23": "СТОЛОВАЯ №1",
 }
+SIGNS.update(ROOM_SIGNS)
 REGISTRIES = {"01": "ors", "05": "nkt", "10": "gik", "16": "kvd", "17": "nkz", "18": "gsr", "19": "gph",
               "st02": "pack", "vdk01": "vdk"}
 
@@ -259,18 +261,41 @@ def build_stairs(box, stair, level, storeys):
     box(right + 1, back - 4, landing - 1, back, h + half, h + half + 36, "metal")
 
 
-def cut_floor(box, stair, w, d, level, storeys, material):
-    left, _, landing, front, back = stair
+def floor_panel(box, x0, y0, x1, y1, low, high, material, patches, ceiling):
+    touched = [(max(x0, a), max(y0, b), min(x1, c), min(y1, e), finish)
+               for a, b, c, e, finish in patches if a < x1 and c > x0 and b < y1 and e > y0]
+    xs = sorted({x0, x1, *(x for a, _, b, _, _ in touched for x in (a, b))})
+    ys = sorted({y0, y1, *(y for _, a, _, b, _ in touched for y in (a, b))})
+    for left, right in zip(xs, xs[1:]):
+        for front, back in zip(ys, ys[1:]):
+            finish = next((name for a, b, c, e, name in touched
+                           if a <= left and c >= right and b <= front and e >= back), material)
+            slab = box(left, front, right, back, low, high, finish)
+            if ceiling:
+                slab.sides[1].mat = PREFIX + "plaster"
+
+
+def building_stairs(lot_id, w, d, story):
+    if lot_id == "04a":
+        return tuple((u - 72, u + 60, u + 116, d - 164, d - 14) for u in (-228, 228))
+    stair = stairwell(w, d, story, lot_id in ("05", "10", "16"))
+    assert stair is not None, lot_id
+    return (stair,)
+
+
+def cut_floor(box, stairs, w, d, level, storeys, material, patches):
+    _, _, _, front, back = stairs[0]
     h = storeys.floor(level)
-    cuts = ((-w + 8, -d + 8, w - 8, front), (-w + 8, back, w - 8, d - 8),
-            (-w + 8, front, left, back), (landing, front, w - 8, back))
+    spans = [-w + 8, *(x for left, _, landing, _, _ in stairs for x in (left, landing)), w - 8]
+    cuts = [(-w + 8, -d + 8, w - 8, front), (-w + 8, back, w - 8, d - 8),
+            *((left, front, right, back) for left, right in zip(spans[::2], spans[1::2]))]
     for x0, y0, x1, y1 in cuts:
-        slab = box(x0, y0, x1, y1, storeys.ceiling(level - 1), h, material)
-        slab.sides[1].mat = PREFIX + "plaster"
+        floor_panel(box, x0, y0, x1, y1, storeys.ceiling(level - 1), h, material, patches, True)
     rail = 36
-    box(left, front - 4, landing, front, h, h + rail, "metal")
-    box(landing, front, landing + 4, back, h, h + rail, "metal")
-    box(left - 4, front + 3, left, (front + back) / 2 - 2, h, h + rail, "metal")
+    for left, _, landing, _, _ in stairs:
+        box(left, front - 4, landing, front, h, h + rail, "metal")
+        box(landing, front, landing + 4, back, h, h + rail, "metal")
+        box(left - 4, front + 3, left, (front + back) / 2 - 2, h, h + rail, "metal")
 
 
 def foundation(center, tangent, w, d, ground):
@@ -298,6 +323,7 @@ def render_buildings(vmf, world, ground, draft_size):
         mark(vmf, "lot_" + lot.id, front, floor + 12)
         wall, band, roof, story, bays = FACADES[lot.kind]
         art = lot.id in ART_LOTS
+        reference = lot.id in REFERENCE_LOTS
         if lot.id in ("04a", "05"):
             wall, band = "silicate", "frame"
         thickness = 14 if art else 9
@@ -314,6 +340,14 @@ def render_buildings(vmf, world, ground, draft_size):
             solid = prism(vmf, points, high - low, material, visible=True)
             owner.solids.append(solid)
             return solid
+
+        def plaque(u, v, z, key, width, height=16):
+            left = u - width / 2
+            sign = box(left, v - 1.5, left + width, v, z, z + height, "frame").sides[2]
+            sx, sy = width / 512, height / 128
+            sign.mat = PREFIX + "sign_" + key
+            sign.uaxis = UVAxis(*tangent, 0, -(center @ tangent + left) / sx, sx)
+            sign.vaxis = UVAxis(0, 0, -1, (floor + z + height) / sy, sy)
 
         def sliding(u, width, height, *, rear=False, index=1, loading=False):
             angle = np.degrees(np.arctan2(tangent[1], tangent[0]))
@@ -332,7 +366,10 @@ def render_buildings(vmf, world, ground, draft_size):
         finish = "tile" if lot.kind in ("clinic", "station", "civic", "canteen") or lot.id == "12" else (
             "wood" if lot.kind in ("pr", "wood") or lot.id.startswith("04") else "concrete"
         )
-        box(-w, -d, w, d, -2, 0, finish)
+        patches = floor_patches(lot.id, w, d)
+        if reference:
+            finish = "terrazzo"
+        floor_panel(box, -w, -d, w, d, -2, 0, finish, patches, False)
         rear = [Opening(0, 0, 52, 89, "door")] if lot.id in ("16", "22", "23") else []
         if rear:
             openings_wall(box, w, d, top, wall, rear, rear=True)
@@ -370,7 +407,10 @@ def render_buildings(vmf, world, ground, draft_size):
                 box(gap.right - 19, -d, gap.right - 9, -d + 2, 39, 43, "metal", owner=leaf)
             if art and gap.kind != "loading":
                 canopy = 57 if lot.id != "05" else 43
-                box(left - 17, -d - canopy, right + 17, -d + 1, gap.height + 8, gap.height + 15, band)
+                trim = "metal" if lot.id == "04a" and index == 2 else band
+                box(left - 17, -d - canopy, right + 17, -d + 1, gap.height + 8, gap.height + 15, trim)
+                if lot.id == "04a":
+                    plaque(gap.x, -d - canopy, gap.height + 8, f"house{index}", 76, 8)
             if art and lot.id in ("05", "10", "16", "23") and gap.kind == "door":
                 # Тамбур с боковыми стенками и свободным внутренним выходом.
                 for u in (left - 3, right + 3):
@@ -383,23 +423,43 @@ def render_buildings(vmf, world, ground, draft_size):
             detail.solids.extend([prism(vmf, ramp[:3], 40, "concrete", skirt="concrete"),
                                   prism(vmf, [ramp[0], ramp[2], ramp[3]], 40, "concrete", skirt="concrete")])
             box(-39, d - 2, 39, d + 49, 99, 105, "metal")
-        stair = stairwell(w, d, story, lot.id in ("05", "10", "16")) if lot.floors > 1 else None
-        if lot.floors > 1:
-            assert stair is not None, lot.id
+        stairs = building_stairs(lot.id, w, d, story) if lot.floors > 1 else ()
+        stair = stairs[0] if stairs else None
         roof_slab = box(-w - 5, -d - 5, w + 5, d + 5, storeys.ceiling(storeys.count - 1), top, roof)
         roof_slab.sides[1].mat = PREFIX + "plaster"
         roof_angle = ROOF_ANGLE.get(lot.id, 0)
         if roof == "maroon" or lot.kind == "wood" or roof_angle:
-            hip = [point(-w - 7, -d - 6, top), point(w + 7, -d - 6, top),
-                   point(w + 7, d + 6, top), point(-w - 7, d + 6, top)]
-            height = d * (tan(radians(roof_angle)) if roof_angle else .12)
+            overhang = 18 if lot.id == "04a" else 6
+            edge = d + overhang
+            hip = [point(u, v, top) for u, v in ((-w - 7, -edge), (w + 7, -edge),
+                                                (w + 7, edge), (-w - 7, edge))]
+            height = (edge if lot.id == "04a" else d) * tan(radians(roof_angle)) if roof_angle else d * .12
             ridge_a, ridge_b = point(-w - 7, 0, top + height), point(w + 7, 0, top + height)
             faces = [(hip, NO_DRAW), ([hip[0], hip[1], ridge_b, ridge_a], PREFIX + roof),
                      ([hip[3], hip[2], ridge_b, ridge_a], PREFIX + roof),
                      ([hip[0], hip[3], ridge_a], PREFIX + wall),
                      ([hip[1], hip[2], ridge_b], PREFIX + wall)]
             detail.solids.append(convex(vmf, faces))
-            if roof_angle:
+            if lot.id == "04a":
+                crown = top + height
+                box(-w - 9, -5, w + 9, 5, crown - 2, crown + 3, "maroon")
+                for side in (-1, 1):
+                    eave = side * edge
+                    box(-w - 6, eave - 2, w + 6, eave + 2, top - 4, top + 2, "metal")
+                    for x in (-w + 18, w - 18):
+                        box(x - 2, eave - 2, x + 2, eave + 2, 20, top - 3, "metal")
+                    for start, end, lower, upper in ((-.95, -.33, .61, .94), (-.22, .21, .71, .98),
+                                                    (.30, .93, .64, .92)):
+                        outline = ((start + .055, lower + .07), (end - .08, lower),
+                                   (end, lower + .09), (end - .025, upper - .04),
+                                   (end - .16, upper), (start + .04, upper - .045), (start, lower + .18))
+                        snow = [point(u * w, side * edge * v, top + height * (1 - v) + 2.2)
+                                for u, v in outline]
+                        detail.solids.append(prism(vmf, snow, 3, "roof_snow"))
+                for u in (-w * .68, w * .51):
+                    box(u - 15, -29, u + 15, -7, crown - 32, crown + 13, "brick")
+                    box(u - 18, -32, u + 18, -4, crown + 13, crown + 17, "metal")
+            elif roof_angle:
                 for x0, x1, edge in ((-w * .9, -w * .36, -1), (-w * .20, w * .06, -1), (w * .16, w * .88, 1)):
                     at0, at1 = sorted((edge * d * .65, edge * d * .96))
                     snow = [point(u, v, top + height * (1 - abs(v) / (d + 6)) + 4)
@@ -417,20 +477,47 @@ def render_buildings(vmf, world, ground, draft_size):
             for gap in openings:
                 if gap.kind not in ("door", "loading"):
                     glazing(box, gap, d, band)
+                    if lot.id == "04a" and gap.z > story and abs(gap.x) > w - 75:
+                        u, h = gap.x, gap.z - 10
+                        box(u - 34, -d - 37, u + 34, -d, h - 5, h, "concrete")
+                        box(u - 33, -d - 36, u + 33, -d - 33, h, h + 26, "blue")
+                        box(u - 32, -d - 35, u + 32, -d - 34, h + 26, h + 70, "glass_warm" if u < 0 else "glass")
+                        for x in (u - 34, u, u + 32):
+                            box(x, -d - 37, x + 2, -d - 31, h + 25, h + 72, "wood" if u < 0 else "metal")
+                        for x in (u - 34, u + 31):
+                            box(x, -d - 33, x + 3, -d, h, h + 26, "blue")
+                            box(x, -d - 33, x + 1, -d - 3, h + 26, h + 69, "glass")
+                        box(u - 34, -d - 37, u + 34, -d, h + 72, h + 75, "frame")
             for u in (-w * .61, w * .54):
                 box(u - 17, d * .43, u + 17, d * .43 + 29, top, top + 16, "metal")
-            rooms(box, lot.id, w, d, story)
+            if not reference:
+                rooms(box, lot.id, w, d, story)
         for level in range(storeys.count):
             h = storeys.floor(level)
             ceiling = storeys.ceiling(level)
             box(-w - 2, -d - 2, w + 2, -d + 1, h + story - 13, h + story - 7, band)
             if level:
-                cut_floor(box, stair, w, d, level, storeys, finish)
+                cut_floor(box, stairs, w, d, level, storeys, finish, patches)
             if level + 1 < storeys.count:
-                build_stairs(box, stair, level, storeys)
-                _, right, landing, _, back = stair
-                vmf.create_ent("light", origin=point((right + landing) / 2, back - 31, h + story + 44),
-                               _light="226 218 192 115", _distance=310)
+                for shaft in stairs:
+                    build_stairs(box, shaft, level, storeys)
+                    left, right, landing, front, back = shaft
+                    if reference:
+                        _, steps, rise = storeys.flight(level)
+                        stride = (right - left) / steps
+                        half = story / 2
+                        for v, up, start in ((front + 7, 1, h), (back - 7, -1, h + half)):
+                            ends = (left, right) if up == 1 else (right, left)
+                            rail = [point(u, y, start + dz + 36) for u, y, dz in
+                                    ((ends[0], v - 2, 0), (ends[1], v - 2, half),
+                                     (ends[1], v + 2, half), (ends[0], v + 2, 0))]
+                            detail.solids.append(prism(vmf, rail, 3, "metal", visible=True))
+                            for step in (1, steps // 2, steps - 1):
+                                u = ends[0] + up * (step + .5) * stride
+                                bottom = start + (step + 1) * rise
+                                box(u - 1.5, v - 1.5, u + 1.5, v + 1.5, bottom, bottom + 32, "metal")
+                    vmf.create_ent("light", origin=point((right + landing) / 2, back - 31, h + story + 44),
+                                   _light="226 218 192 115", _distance=310)
             mark(vmf, f"floor_{lot.id}_f{level + 1:02d}", center, storeys.world_floor(level))
             span = min((w - 25) / bays, 36)
             for u in np.linspace(-w + span * 1.5, w - span * 1.5, bays) if not art else ():
@@ -449,16 +536,69 @@ def render_buildings(vmf, world, ground, draft_size):
                     x0, x1 = sorted((u - sign, u + 3 * sign))
                     box(x0, -d * .36, x1, -d * .05, h + 44, h + story - 29, "window")
             # Светильники и обстановка у стен, вне шахты лестницы.
-            for fixture, (u, v) in enumerate(((-w * .46, -d * .27), (w * .46, d * .38)), 1):
+            def lamp(u, v, name, tint):
                 box(u - 19, v - 7, u + 19, v + 7, ceiling - 5, ceiling, "fixture")
                 placement = point(u, v, ceiling)
-                mark(vmf, f"fixture_{lot.id}_f{level + 1:02d}_c{fixture}", (placement.x, placement.y), placement.z)
+                mark(vmf, f"fixture_{lot.id}_f{level + 1:02d}_{name}", (placement.x, placement.y), placement.z)
                 lamp = vmf.create_ent("light", origin=point(u, v, ceiling - 10),
-                                      _light="240 194 147 200" if lot.id == "23" else "228 220 202 156",
-                                      _distance=460, _lightHDR="-1 -1 -1 1")
+                                      _light=tint, _distance=380 if reference else 460, _lightHDR="-1 -1 -1 1")
                 if lot.id in LIGHTS:
                     lamp["targetname"] = "kotun_light_" + LIGHTS[lot.id]
+                elif lot.id == "05":
+                    group = "corridor" if name.startswith("corridor") else "rooms"
+                    lamp["targetname"] = "kotun_light_nkt_" + group
             angle = np.degrees(np.arctan2(tangent[1], tangent[0]))
+            if reference:
+                def partition(axis, at, lo, hi, gates, paint):
+                    vertical = axis == "y"
+
+                    def segment(start, end, bottom, top, material, *, owner=detail, offset=0, depth=3):
+                        if end <= start or top <= bottom:
+                            return
+                        a, b = at + offset - depth, at + offset + depth
+                        bounds = (a, start, b, end) if vertical else (start, a, end, b)
+                        box(*bounds, h + bottom, h + top, material, owner=owner)
+
+                    def wall(start, end, bottom, top):
+                        segment(start, end, bottom, min(top, 4), "frame")
+                        segment(start, end, max(bottom, 4), min(top, 47), paint)
+                        segment(start, end, max(bottom, 47), top, "plaster")
+
+                    cursor = lo
+                    clear_top = ceiling - h
+                    for location, width, bottom, height, id in sorted(gates):
+                        left, right = location - width / 2, location + width / 2
+                        assert cursor <= left < right <= hi, (lot.id, id, left, cursor, hi)
+                        wall(cursor, left, 0, clear_top)
+                        wall(left, right, 0, bottom)
+                        wall(left, right, bottom + height, clear_top)
+                        if id:
+                            motion = angle + (90 if vertical else 0)
+                            name = f"kotun_r2door_{lot.id}_f{level + 1:02d}_{id}"
+                            # Створка движется вдоль поверхности перегородки.
+                            leaf = vmf.create_ent("func_door", targetname=name, speed=94, wait=5, lip=-3,
+                                                  movedir=f"0 {motion:g} 0", spawnflags=1024)
+                            segment(left - 2, left, 0, height, "frame", offset=-4, depth=1)
+                            segment(right, right + 2, 0, height, "frame", offset=-4, depth=1)
+                            segment(left - 2, right + 2, height, height + 2, "frame", offset=-4, depth=1)
+                            segment(left + 1, right - 1, 1, height - 1, "door", owner=leaf, offset=-6, depth=2)
+                            segment(right - 12, right - 5, 37, 40, "metal", owner=leaf, offset=-9, depth=1)
+                        cursor = right
+                    wall(cursor, hi, 0, clear_top)
+
+                def furnish(model, u, v, yaw, id):
+                    mounted_prop(vmf, model, point(u, v, h), angle + yaw, lot.id, level, id)
+
+                def sample(id, u, v):
+                    p = point(u, v, h + 48)
+                    mark(vmf, f"r2path_{lot.id}_f{level + 1:02d}_{id}", (p.x, p.y), p.z)
+
+                design = render_home if lot.id == "04a" else render_office
+                design(box, partition, lambda u, v, z, key, width: plaque(u, v, h + z, key, width),
+                       furnish, lamp, sample, w, d, h, level)
+                continue
+            for index, (u, v) in enumerate(((-w * .46, -d * .27), (w * .46, d * .38)), 1):
+                lamp(u, v, f"c{index}", "240 194 147 200" if lot.id == "23" else "228 220 202 156")
             furnishings = () if lot.id in ("22", "23") else interior_layout(lot.kind, lot.id)
             for slot, (model, x, y, yaw, *tabletop) in enumerate(furnishings, 1):
                 u, v = np.clip(w * x, -w + 34, w - 34), np.clip(d * y, -d + 40, d - 40)
@@ -510,7 +650,7 @@ def render_buildings(vmf, world, ground, draft_size):
             marker = "m09" if lot.id == "22" else "m10"
             mark(vmf, "node_" + marker, (front[0], front[1]), floor + 24)
         if lot.id in REGISTRIES:
-            terminal = point(-min(w * .54, 220), d * .24, 1)
+            terminal = point(-min(w * .54, 220), -d * .47 if lot.id == "05" else d * .24, 1)
             angle = np.degrees(np.arctan2(-normal[1], -normal[0]))
             mark(vmf, "registry_" + REGISTRIES[lot.id], (terminal.x, terminal.y), terminal.z, angle)
         if lot.id == "19":
@@ -533,6 +673,20 @@ def render_buildings(vmf, world, ground, draft_size):
 
 def render_landmarks(vmf, world, ground):
     detail = vmf.create_ent("func_detail")
+    # Расчищенные подходы от обоих порогов 4А к дворовой улице.
+    for start, finish in HOME_PATHS:
+        a, b = np.array(world(*start)), np.array(world(*finish))
+        axis = b - a
+        width = 28
+        side = axis[::-1] * np.array([-1, 1]) / np.linalg.norm(axis) * width
+        nodes = np.linspace(a, b, int(np.ceil(np.linalg.norm(axis) / 75)) + 1)
+        for start, end in zip(nodes, nodes[1:]):
+            footprint = np.array([start + side, end + side, end - side, start - side])
+            heights = ground(*footprint.T) + 2
+            edge = [Vec(*xy, z) for xy, z in zip(footprint, heights)]
+            for triangle in (edge[:3], (edge[0], edge[2], edge[3])):
+                detail.solids.append(prism(vmf, triangle, heights.max() - heights.min() + 16,
+                                           "concrete", skirt="concrete"))
     # Северная ограда двора 4А с проходом между секциями.
     for u in (521, 525, 529, 533, 545, 549, 553, 557):
         x, y = world(u, 162)

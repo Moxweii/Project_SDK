@@ -12,7 +12,7 @@ from srctools.vmf import VMF
 from srctools.vtf import ImageFormats, VTF, VTFFlags
 
 from kotun_layout import LANDMARKS, LOTS, ROADS, WALLS, atlas_bounds, stations
-from kotun_structures import (FOG_COLOR, FOG_DENSITY, FOG_END, FOG_START, SIGNS, building_frame, displacement,
+from kotun_structures import (FACADES, FOG_COLOR, FOG_DENSITY, FOG_END, FOG_START, SIGNS, building_frame, displacement, foundation,
                               render_buildings, render_forest, render_landmarks, render_roads,
                               render_skybox, render_wall)
 
@@ -177,7 +177,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R1"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R2"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -251,6 +251,7 @@ def build_vmf(x, y, z, blend, routes):
 
 def render_cameras(vmf, ground):
     outline = {lot.id: building_frame(lot, (DRAFT_WIDTH, DRAFT_HEIGHT), world) for lot in LOTS}
+    kinds = {lot.id: lot.kind for lot in LOTS}
 
     def at(u, v, h=64):
         x, y = world(u, v)
@@ -262,6 +263,14 @@ def render_cameras(vmf, ground):
         x, y = center + tangent * across - normal * (d + approach)
         u, v = center - normal * d
         return Vec(x, y, ground(x, y) + height), Vec(u, v, ground(u, v) + 108)
+
+    def room(lot_id, level, u, v, look_u, look_v):
+        center, tangent, w, d = outline[lot_id]
+        normal = np.array([-tangent[1], tangent[0]])
+        z, _ = foundation(center, tangent, w, d, ground)
+        floor = z + FACADES[kinds[lot_id]][3] * level
+        return (Vec(*(center + tangent * u + normal * v), floor + 62),
+                Vec(*(center + tangent * look_u + normal * look_v), floor + 57))
 
     cameras = [
         ("K01", "Биржа труда", *facade("05", across=154, approach=165)),
@@ -281,6 +290,12 @@ def render_cameras(vmf, ground):
         ("K15", "Подход к столовой в сумерках", *facade("23", across=360, approach=295)),
         ("K16", "АД-92 · ГИК", *facade("10", across=-220, approach=424)),
         ("K16б", "АД-92 · КВД", *facade("16", across=-220, approach=424)),
+        ("K01a", "Биржа · три окна выдачи", *room("05", 0, -690, -110, -947, 22)),
+        ("K01b", "Биржа · коридор второго этажа", *room("05", 1, 200, -61, -433, -20)),
+        ("K01c", "Биржа · вход в архив", *room("05", 1, 422, -87, 433, 119)),
+        ("K02a", "Дом 4А · тамбур и почтовые ящики", *room("04a", 0, -270, -114, -314, -211)),
+        ("K02b", "Дом 4А · выход с лестницы", *room("04a", 1, -353, 187, -247, 151)),
+        ("K02c", "Дом 4А · кухня", *room("04a", 1, -467, -149, -545, -195)),
     ]
     with CAMERA_PATH.open("w", encoding="utf-8", newline="") as file:
         rows = csv.writer(file, lineterminator="\n")
@@ -349,6 +364,9 @@ def build_materials():
         "silicate": ((181, 178, 161), 20), "frame": ((77, 89, 87), 12),
         "glass": ((132, 156, 162), 8), "glass_warm": ((200, 178, 143), 7),
         "safety": ((176, 143, 59), 13),
+        "paint_office": ((126, 145, 131), 11), "paint_home": ((89, 113, 108), 12),
+        "paint_kitchen": ((157, 145, 116), 10), "enamel": ((197, 200, 190), 7),
+        "terrazzo": ((141, 147, 142), 53), "lino": ((127, 118, 100), 23),
     }
     row, col = np.indices(noise.shape)
     for name, (tint, strength) in surfaces.items():
@@ -363,6 +381,10 @@ def build_materials():
             texture[(col % 128) < 3] *= .77
         elif name == "tile":
             texture[(row % 64 < 2) | (col % 64 < 2)] *= .72
+        elif name == "terrazzo":
+            chips = rng.random(noise.shape)
+            texture[chips < .085] += 33
+            texture[chips > .93] -= 29
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
         pixels[:, :, :3] = np.clip(texture, 0, 255)
         vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1,
@@ -609,14 +631,14 @@ def validate(x, y, z, blend, road_results):
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-v08-r1-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-v08-r2-source.zip"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
         for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
             output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r1*"))):
+        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r2*"))):
             output.write(path, path.relative_to(ROOT))
         autorun = Path("lua/autorun/server/sv_wagtail_kotun_mounts.lua")
         source = ROOT / autorun
@@ -624,7 +646,7 @@ def pack():
             source = ROOT / "garrysmod" / autorun
         output.write(source, f"garrysmod/{autorun}")
         for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py",
-                       "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "check-kotun-bsp.py"):
+                       "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "kotun_interiors.py", "check-kotun-bsp.py"):
             output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 
