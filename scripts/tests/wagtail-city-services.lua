@@ -937,3 +937,20 @@ assert(city.actions.canteenBuy.run(diner, dinerChar, "wagtail_compote", canteenS
 assert(city.state.stock.food == stockBefore - 3 and math.abs(dinerChar.money - (moneyBefore - 4.35)) < .001)
 assert(city.TerminalChoices(dinerChar, "canteen", {{"canteenBuy"}}).canteenBuy[1][2]:find("₽", 1, true))
 print("Котунь: параллельные работы, питание, остатки и продажа блюд — OK")
+
+local switches = {}
+local function testLight(id)
+	return {GetPos = function() return Vector(-7800, 4800, 64) end,
+		Fire = function(_, state) switches[id] = state end}
+end
+local lamps = {kotun_light_nkz = {testLight("regular")},
+	kotun_light_nkz_emergency = {testLight("emergency")}}
+function ents.FindByName(name) return lamps[name] or {} end
+city.state.infrastructure.power = 100
+city.state.districtPower.centre = true
+city.UpdateKotunLights()
+assert(switches.regular == "TurnOn" and switches.emergency == nil)
+city.state.districtPower.centre = false
+city.UpdateKotunLights()
+assert(switches.regular == "TurnOff" and switches.emergency == nil)
+print("Котунь: аварийный свет НКЗ отделён от районной группы — OK")

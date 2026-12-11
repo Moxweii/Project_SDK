@@ -177,7 +177,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R2"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R3"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -296,6 +296,16 @@ def render_cameras(vmf, ground):
         ("K02a", "Дом 4А · тамбур и почтовые ящики", *room("04a", 0, -270, -114, -314, -211)),
         ("K02b", "Дом 4А · выход с лестницы", *room("04a", 1, -353, 187, -247, 151)),
         ("K02c", "Дом 4А · кухня", *room("04a", 1, -467, -149, -545, -195)),
+        ("K03a", "ГИК · приёмная", *room("10", 0, -730, -70, -733, 139)),
+        ("K03b", "ГИК · вход в зал заседаний", *room("10", 1, -663, -66, -660, 157)),
+        ("K04a", "КВД · дежурная часть", *room("16", 0, -487, -74, -486, 186)),
+        ("K17a", "НКЗ · путь от входа к стационару", *room("17", 0, 0, -218, 0, 130)),
+        ("K17b", "НКЗ · палата", *room("17", 1, 453, -60, 453, 165)),
+        ("K13a", "Завод · производственный зал", *room("22", 0, -428, -139, -131, 109)),
+        ("K14a", "Столовая · обеденный зал", *room("23", 0, 74, -66, -302, 81)),
+        ("K04b", "КПГБ · кабинет регистрации", *room("09", 0, -315, -59, -332, 114)),
+        ("K09a", "Автовокзал · касса и зал", *room("13", 0, 45, -283, 327, -269)),
+        ("K18a", "ГСР · зал ведомств", *room("18", 0, -34, -222, 188, -93)),
     ]
     with CAMERA_PATH.open("w", encoding="utf-8", newline="") as file:
         rows = csv.writer(file, lineterminator="\n")
@@ -367,6 +377,10 @@ def build_materials():
         "paint_office": ((126, 145, 131), 11), "paint_home": ((89, 113, 108), 12),
         "paint_kitchen": ((157, 145, 116), 10), "enamel": ((197, 200, 190), 7),
         "terrazzo": ((141, 147, 142), 53), "lino": ((127, 118, 100), 23),
+        "paint_clinic": ((128, 155, 160), 11), "paint_kvd": ((103, 113, 120), 13),
+        "roof_clinic": ((55, 74, 91), 17),
+        "wall_r3_office": ((126, 145, 131), 11), "wall_r3_home": ((89, 113, 108), 12),
+        "wall_r3_clinic": ((128, 155, 160), 11), "wall_r3_kvd": ((103, 113, 120), 13),
     }
     row, col = np.indices(noise.shape)
     for name, (tint, strength) in surfaces.items():
@@ -374,7 +388,7 @@ def build_materials():
         if name in ("brick", "silicate"):
             mortar = (row % 16 < 2) | ((col + (row // 16 % 2) * 32) % 64 < 2)
             texture[mortar] = (157, 150, 136) if name == "brick" else (160, 157, 142)
-        elif name in ("metal", "maroon", "wood"):
+        elif name in ("metal", "maroon", "wood", "roof_clinic"):
             seams = (col % 64) < 2
             texture[seams] *= .76
         elif name == "wall":
@@ -385,10 +399,15 @@ def build_materials():
             chips = rng.random(noise.shape)
             texture[chips < .085] += 33
             texture[chips > .93] -= 29
+        elif name.startswith("wall_r3_"):
+            texture[:161] = np.array((203, 202, 189)) + noise[:161, :, None] * 13
+            texture[247:] = np.array((77, 89, 87)) + noise[247:, :, None] * 8
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
         pixels[:, :, :3] = np.clip(texture, 0, 255)
-        vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1,
-                  flags=VTFFlags.ANISOTROPIC)
+        flags = VTFFlags.ANISOTROPIC
+        if name.startswith("wall_r3_"):
+            flags |= VTFFlags.CLAMP_T
+        vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1, flags=flags)
         vtf.get().copy_from(pixels.tobytes())
         with (MATERIALS / f"{name}.vtf").open("wb") as file:
             vtf.save(file)
@@ -631,14 +650,14 @@ def validate(x, y, z, blend, road_results):
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-v08-r2-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-v08-r3-source.zip"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
         for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
             output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r2*"))):
+        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r3*"))):
             output.write(path, path.relative_to(ROOT))
         autorun = Path("lua/autorun/server/sv_wagtail_kotun_mounts.lua")
         source = ROOT / autorun
@@ -646,7 +665,8 @@ def pack():
             source = ROOT / "garrysmod" / autorun
         output.write(source, f"garrysmod/{autorun}")
         for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py",
-                       "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "kotun_interiors.py", "check-kotun-bsp.py"):
+                       "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "kotun_interiors.py",
+                       "kotun_departments.py", "check-kotun-bsp.py"):
             output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 
