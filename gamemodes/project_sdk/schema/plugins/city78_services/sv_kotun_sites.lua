@@ -1,6 +1,6 @@
 local plugin, city = PLUGIN, ix.wagtailCity
 local cfg = city.config.kotun
-local lamps = {"gik", "kvd", "factory", "canteen"}
+local lamps = {"gik", "kvd", "nkz", "factory", "canteen"}
 local lit = setmetatable({}, {__mode = "k"})
 
 local function site(id)

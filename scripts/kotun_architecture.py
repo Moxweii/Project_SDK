@@ -22,24 +22,26 @@ class Opening:
 
 
 # №10 — публичный исполком, №16 — служебный КВД. Палитра общая, ритм и входы разные.
-ART_LOTS = {"04a", "05", "10", "16", "22", "23"}
-LIGHTS = {"10": "gik", "16": "kvd", "22": "factory", "23": "canteen"}
-ROOF_ANGLE = {"04a": 28, "22": 17, "23": 22}
+SLOBODA_HOMES = {"04e", "04zh", "04z"}
+ART_LOTS = {"04a", "05", "09", "10", "13", "16", "17", "18", "22", "23"} | SLOBODA_HOMES
+LIGHTS = {"10": "gik", "16": "kvd", "17": "nkz", "22": "factory", "23": "canteen"}
+ROOF_ANGLE = {"04a": 28, "17": 24, "22": 17, "23": 22}
 SIGN_SIZE = {"05": (128, 18), "10": (115, 18), "16": (96, 18), "22": (184, 20), "23": (96, 20)}
 
 
 def front_openings(lot, half_width, story):
     half = half_width
-    if lot.id in ("05", "10", "16"):
-        center = {"05": 91, "10": 114, "16": 88}[lot.id]
-        count = 6 if lot.id == "05" else 4
+    if lot.id in ("05", "10", "16", "17"):
+        center = {"05": 91, "10": 114, "16": 88, "17": 91}[lot.id]
+        count = {"05": 6, "10": 5, "16": 4, "17": 3}[lot.id]
         wing = np.r_[np.linspace(-half + 78, -center - 53, count),
                      np.linspace(center + 53, half - 78, count)]
-        gate = {"05": 64, "10": 80, "16": 72}[lot.id]
+        gate = {"05": 64, "10": 80, "16": 72, "17": 84}[lot.id]
         openings = [Opening(0, 0, gate, 92, "door")]
         for level in range(lot.floors):
             h = level * story
-            openings.extend(Opening(u, h + 34, 56, 60 if lot.id == "16" else 54) for u in wing)
+            openings.extend(Opening(u, h + 34, 62 if lot.id == "10" else 56,
+                                    60 if lot.id in ("10", "16") else 54) for u in wing)
             if level:
                 openings.append(Opening(0, h + 14, center * 2 - 22, story - 25, "ribbon"))
         return openings
@@ -51,6 +53,24 @@ def front_openings(lot, half_width, story):
             openings.extend(Opening(float(u), k * story + 32, 48, 57, "home")
                             for i, u in enumerate(axes) if k > 0 or i not in entry)
         return openings
+    if lot.id in SLOBODA_HOMES:
+        wing = np.r_[np.linspace(-half + 81, -121, 3), np.linspace(121, half - 81, 3)]
+        width = 46 if lot.id == "04e" else 55
+        return [Opening(0, 0, 90, 100, "door"), Opening(0, story + 30, 45, 54, "window"),
+                *(Opening(float(u), k * story + 32, width, 54,
+                          "warm" if k == 0 and (i == 2 or (i == 4 and lot.id == "04zh")) else "home")
+                  for k in range(lot.floors) for i, u in enumerate(wing))]
+    if lot.id == "09":
+        axes = np.linspace(-half + 70, half - 70, 8)
+        return [Opening(-214, 0, 60, 90, "door"),
+                *(Opening(float(u), k * story + 44, 44, 50)
+                  for k in range(lot.floors) for u in axes)]
+    if lot.id == "13":
+        return [Opening(0, 0, 100, 100, "door"),
+                *(Opening(u, 31, 123, 80, "warm") for u in (-587, -394, -201, 201, 394, 587))]
+    if lot.id == "18":
+        return [Opening(0, 0, 64, 91, "door"),
+                *(Opening(u, k * story + 38, 48, 56) for k in range(lot.floors) for u in (-223, -123, 123, 223))]
     if lot.id == "22":
         positions = np.linspace(-half + 85, half - 85, 6)
         return [Opening(float(positions[0]), 0, 120, 128, "loading"),
@@ -59,6 +79,21 @@ def front_openings(lot, half_width, story):
                 Opening(float(positions[-1]), 112, 64, 56)]
     return [Opening(0, 0, 64, 88, "door"), Opening(-half * .73, 35, 76, 64, "warm"),
             Opening(-half * .35, 35, 76, 64, "warm"), Opening(half * .37, 35, 76, 64, "warm")]
+
+
+def rear_openings(lot, w, story):
+    if lot.id in SLOBODA_HOMES:
+        return [Opening(w * u, k * story + 38, 48, 52, "home")
+                for k in range(lot.floors) for u in (-.77, -.43, .22, .58, .81)]
+    if lot.id not in ("10", "13", "16", "17", "22", "23"):
+        return []
+    door_x = 126 if lot.id == "10" else 0
+    result = [Opening(door_x, 0, {"13": 96, "17": 72}.get(lot.id, 52), 89, "door")]
+    if lot.id in ("10", "16", "17"):
+        for level in range(lot.floors):
+            for u in (-w * .66, -w * .37, w * .42, w * .71):
+                result.append(Opening(u, level * story + 39, 50, 54, "window"))
+    return result
 
 
 def openings_wall(box, w, d, top, material, openings, *, rear=False):
@@ -94,28 +129,3 @@ def glazing(box, gap, d, trim, *, rear=False):
     box(u0 + 3, a + 1, u1 - 3, a + 2, z + 3, h - 3, glass)
     a, b = sorted((sign * (d - 10), sign * (d + 6)))
     box(u0 - 4, a, u1 + 4, b, z - 4, z, "concrete")
-
-
-def rooms(box, lot_id, w, d, story):
-    """Неподвижные перегородки с дверными просветами и свободным главным проходом."""
-    if lot_id in ("10", "16"):
-        for level in range(2):
-            base = level * story
-            # Коридор проходит вдоль фасада. Дверные просветы ведут в кабинеты за ним.
-            for x0, x1 in ((-w + 14, -w * .68 - 24), (-w * .68 + 24, -182),
-                           (182, w * .68 - 24), (w * .68 + 24, w - 14)):
-                if x0 < x1:
-                    box(x0, d * .12, x1, d * .12 + 6, base, base + story - 9, "plaster")
-            for u in (-w * .47, w * .47):
-                box(u - 3, d * .12, u + 3, d - 14, base, base + story - 9, "plaster")
-    elif lot_id in ("22", "23"):
-        tail = w * (.57 if lot_id == "22" else .48)
-        box(tail, -d + 14, tail + 6, -33, 0, story - 12, "plaster")
-        box(tail, 33, tail + 6, d - 14, 0, story - 12, "plaster")
-        box(tail + 6, d * .25, w - 14, d * .25 + 6, 0, story - 12, "plaster")
-        if lot_id == "23":
-            box(tail - 38, -d * .78, tail - 6, -46, 0, 39, "tile")
-        else:
-            for x in np.linspace(-w + 120, tail - 52, 4):
-                box(x - 34, d * .48, x + 34, d * .48 + 48, 0, 33, "metal")
-                box(x - 27, d * .48 + 3, x + 12, d * .48 + 45, 33, 48, "blue")

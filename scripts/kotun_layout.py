@@ -135,15 +135,25 @@ def atlas_bounds(lot, draft_size):
     return x0 * sx, y0 * sy, x1 * sx, y1 * sy
 
 
-def stations(road, world):
+JUNCTION_APRON = 142
+
+
+def stations(road, world, junctions=()):
     spacing = 176 if road.bridge else 320
     points = np.array([world(*point) for point in road.points])
     segments = np.diff(points, axis=0)
     lengths = np.linalg.norm(segments, axis=1)
     travelled = np.r_[0, np.cumsum(lengths)]
-    offsets = np.unique(np.r_[travelled, np.linspace(0, travelled[-1], int(travelled[-1] / spacing) + 2)])
+    aprons = [distance + side * JUNCTION_APRON
+              for point, distance in zip(road.points, travelled) if point in junctions
+              for side in (-1, 1) if 0 < distance + side * JUNCTION_APRON < travelled[-1]]
+    mandatory = travelled
+    for distance in sorted(aprons):
+        if np.min(abs(mandatory - distance)) >= 25:
+            mandatory = np.r_[mandatory, distance]
+    offsets = np.linspace(0, travelled[-1], int(travelled[-1] / spacing) + 2)
     # Не оставляем участков длиной в несколько единиц возле опорной точки.
-    offsets = np.sort(np.r_[travelled, offsets[np.min(abs(offsets[:, None] - travelled), axis=1) >= 56]])
+    offsets = np.sort(np.r_[mandatory, offsets[np.min(abs(offsets[:, None] - mandatory), axis=1) >= 56]])
     xy = np.column_stack([np.interp(offsets, travelled, points[:, axis]) for axis in (0, 1)])
     vectors = np.diff(xy, axis=0)
     vectors /= np.linalg.norm(vectors, axis=1)[:, None]

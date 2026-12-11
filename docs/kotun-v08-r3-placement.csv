@@ -1,0 +1,761 @@
+ID,Модель,Здание или двор,Этаж,Опора,X,Y,Ожидаемая Z в HU,Проверка модели в игре,Источник
+kotun_fixture_01_f01_c1,wagtail_kotun/fixture,01,01,ceiling,-10262.62,1910.55,133.449658,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_01_f01_c2,wagtail_kotun/fixture,01,01,ceiling,-10725.38,1673.3,133.449658,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_02_f01_c1,wagtail_kotun/fixture,02,01,ceiling,-9611.37,236.38,118.967039,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_02_f01_c2,wagtail_kotun/fixture,02,01,ceiling,-9786.22,831.62,118.967039,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_03_f01_c1,wagtail_kotun/fixture,03,01,ceiling,-11598.22,1928.07,130.130908,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_03_f01_c2,wagtail_kotun/fixture,03,01,ceiling,-12005.78,1706.42,130.130908,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_bath,wagtail_kotun/fixture,04a,01,ceiling,-5873.0,5581.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_bedroom,wagtail_kotun/fixture,04a,01,ceiling,-6026.0,5674.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_entry1,wagtail_kotun/fixture,04a,01,ceiling,-5868.0,5898.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_entry2,wagtail_kotun/fixture,04a,01,ceiling,-5868.0,6354.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_hall,wagtail_kotun/fixture,04a,01,ceiling,-5868.0,5692.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f01_kitchen,wagtail_kotun/fixture,04a,01,ceiling,-5754.0,5601.0,170.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_bath,wagtail_kotun/fixture,04a,02,ceiling,-5873.0,5581.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_bedroom,wagtail_kotun/fixture,04a,02,ceiling,-6026.0,5674.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_entry1,wagtail_kotun/fixture,04a,02,ceiling,-5868.0,5898.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_entry2,wagtail_kotun/fixture,04a,02,ceiling,-5868.0,6354.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_hall,wagtail_kotun/fixture,04a,02,ceiling,-5868.0,5692.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04a_f02_kitchen,wagtail_kotun/fixture,04a,02,ceiling,-5754.0,5601.0,285.359484,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04b_f01_c1,wagtail_kotun/fixture,04b,01,ceiling,-4141.77,6360.02,162.956734,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04b_f01_c2,wagtail_kotun/fixture,04b,01,ceiling,-3978.62,5819.98,162.956734,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04b_f02_c1,wagtail_kotun/fixture,04b,02,ceiling,-4141.77,6360.02,277.956734,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04b_f02_c2,wagtail_kotun/fixture,04b,02,ceiling,-3978.62,5819.98,277.956734,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f01_c1,wagtail_kotun/fixture,04d,01,ceiling,-5459.9,2635.17,138.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f01_c2,wagtail_kotun/fixture,04d,01,ceiling,-4572.1,2849.02,138.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f02_c1,wagtail_kotun/fixture,04d,02,ceiling,-5459.9,2635.17,256.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f02_c2,wagtail_kotun/fixture,04d,02,ceiling,-4572.1,2849.02,256.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f03_c1,wagtail_kotun/fixture,04d,03,ceiling,-5459.9,2635.17,374.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04d_f03_c2,wagtail_kotun/fixture,04d,03,ceiling,-4572.1,2849.02,374.506191,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04e_f01_c1,wagtail_kotun/fixture,04e,01,ceiling,-8524.636827,1318.607848,117.080245,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04e_f01_c2,wagtail_kotun/fixture,04e,01,ceiling,-8161.138627,1857.133795,117.080245,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04e_f02_c1,wagtail_kotun/fixture,04e,02,ceiling,-8524.636827,1318.607848,232.080245,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04e_f02_c2,wagtail_kotun/fixture,04e,02,ceiling,-8161.138627,1857.133795,232.080245,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04g_f01_c1,wagtail_kotun/fixture,04g,01,ceiling,-4136.25,4725.5,138.199466,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04g_f01_c2,wagtail_kotun/fixture,04g,01,ceiling,-3957.5,4058.5,138.199466,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04g_f02_c1,wagtail_kotun/fixture,04g,02,ceiling,-4136.25,4725.5,253.199466,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04g_f02_c2,wagtail_kotun/fixture,04g,02,ceiling,-3957.5,4058.5,253.199466,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f01_c1,wagtail_kotun/fixture,04v,01,ceiling,-5846.61,4115.26,163.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f01_c2,wagtail_kotun/fixture,04v,01,ceiling,-6013.66,4776.74,163.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f02_c1,wagtail_kotun/fixture,04v,02,ceiling,-5846.61,4115.26,281.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f02_c2,wagtail_kotun/fixture,04v,02,ceiling,-6013.66,4776.74,281.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f03_c1,wagtail_kotun/fixture,04v,03,ceiling,-5846.61,4115.26,399.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04v_f03_c2,wagtail_kotun/fixture,04v,03,ceiling,-6013.66,4776.74,399.404483,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04z_f01_c1,wagtail_kotun/fixture,04z,01,ceiling,-6001.519588,1315.376212,119.92291,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04z_f01_c2,wagtail_kotun/fixture,04z,01,ceiling,-5608.626832,1884.777429,119.92291,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04z_f02_c1,wagtail_kotun/fixture,04z,02,ceiling,-6001.519588,1315.376212,237.92291,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04z_f02_c2,wagtail_kotun/fixture,04z,02,ceiling,-5608.626832,1884.777429,237.92291,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04zh_f01_c1,wagtail_kotun/fixture,04zh,01,ceiling,-7280.693926,1308.039251,121.298579,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04zh_f01_c2,wagtail_kotun/fixture,04zh,01,ceiling,-6909.267011,1855.908391,121.298579,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04zh_f02_c1,wagtail_kotun/fixture,04zh,02,ceiling,-7280.693926,1308.039251,236.298579,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_04zh_f02_c2,wagtail_kotun/fixture,04zh,02,ceiling,-6909.267011,1855.908391,236.298579,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_corridor1,wagtail_kotun/fixture,05,01,ceiling,-8386.08,2541.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_corridor2,wagtail_kotun/fixture,05,01,ceiling,-7907.7,2541.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_corridor3,wagtail_kotun/fixture,05,01,ceiling,-7224.3,2541.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_corridor4,wagtail_kotun/fixture,05,01,ceiling,-6745.92,2541.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_workroom_nkt_help,wagtail_kotun/fixture,05,01,ceiling,-7133.5,2711.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_workroom_nkt_inspect,wagtail_kotun/fixture,05,01,ceiling,-8105.0,2711.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_workroom_nkt_jobs,wagtail_kotun/fixture,05,01,ceiling,-8423.5,2711.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_workroom_nkt_talk,wagtail_kotun/fixture,05,01,ceiling,-6662.0,2711.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f01_workroom_wc,wagtail_kotun/fixture,05,01,ceiling,-7832.0,2711.0,139.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_corridor1,wagtail_kotun/fixture,05,02,ceiling,-8386.08,2541.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_corridor2,wagtail_kotun/fixture,05,02,ceiling,-7907.7,2541.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_corridor3,wagtail_kotun/fixture,05,02,ceiling,-7224.3,2541.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_corridor4,wagtail_kotun/fixture,05,02,ceiling,-6745.92,2541.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_workroom_nkt_archive,wagtail_kotun/fixture,05,02,ceiling,-7133.5,2711.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_workroom_nkt_head,wagtail_kotun/fixture,05,02,ceiling,-8384.5,2711.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_workroom_nkt_records,wagtail_kotun/fixture,05,02,ceiling,-6662.0,2711.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_05_f02_workroom_nkt_staff,wagtail_kotun/fixture,05,02,ceiling,-7982.0,2711.0,265.574589,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_06_f01_c1,wagtail_kotun/fixture,06,01,ceiling,-8022.03,3137.26,140.684604,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_06_f01_c2,wagtail_kotun/fixture,06,01,ceiling,-8224.18,3522.74,140.684604,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_06_f02_c1,wagtail_kotun/fixture,06,02,ceiling,-8022.03,3137.26,258.684604,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_06_f02_c2,wagtail_kotun/fixture,06,02,ceiling,-8224.18,3522.74,258.684604,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_07_f01_c1,wagtail_kotun/fixture,07,01,ceiling,-8995.11,3435.26,148.795728,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_07_f01_c2,wagtail_kotun/fixture,07,01,ceiling,-8804.66,2900.74,148.795728,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_07_f02_c1,wagtail_kotun/fixture,07,02,ceiling,-8995.11,3435.26,274.795728,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_07_f02_c2,wagtail_kotun/fixture,07,02,ceiling,-8804.66,2900.74,274.795728,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_08_f01_c1,wagtail_kotun/fixture,08,01,ceiling,-8995.11,4258.94,155.714912,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_08_f01_c2,wagtail_kotun/fixture,08,01,ceiling,-8804.66,3901.06,155.714912,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_hall1,wagtail_kotun/fixture,09,01,ceiling,-6870.0,4203.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_hall2,wagtail_kotun/fixture,09,01,ceiling,-7251.18,4203.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_hall3,wagtail_kotun/fixture,09,01,ceiling,-7596.0,4203.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_hall4,wagtail_kotun/fixture,09,01,ceiling,-7940.82,4203.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_hall5,wagtail_kotun/fixture,09,01,ceiling,-8325.0,4203.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_kpgb_office,wagtail_kotun/fixture,09,01,ceiling,-7606.0,4021.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_kpgb_register,wagtail_kotun/fixture,09,01,ceiling,-7264.0,4021.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_kpgb_talk,wagtail_kotun/fixture,09,01,ceiling,-7966.5,4021.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f01_wc,wagtail_kotun/fixture,09,01,ceiling,-8276.0,4021.0,156.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_hall1,wagtail_kotun/fixture,09,02,ceiling,-6870.0,4203.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_hall2,wagtail_kotun/fixture,09,02,ceiling,-7251.18,4203.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_hall3,wagtail_kotun/fixture,09,02,ceiling,-7596.0,4203.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_hall4,wagtail_kotun/fixture,09,02,ceiling,-7940.82,4203.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_hall5,wagtail_kotun/fixture,09,02,ceiling,-8325.0,4203.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_kpgb_archive,wagtail_kotun/fixture,09,02,ceiling,-8155.0,4021.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_kpgb_head,wagtail_kotun/fixture,09,02,ceiling,-7264.0,4021.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_09_f02_kpgb_review,wagtail_kotun/fixture,09,02,ceiling,-7667.5,4021.0,274.080489,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_gik_comdt,wagtail_kotun/fixture,10,01,ceiling,-9637.0,3086.0,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_gik_front,wagtail_kotun/fixture,10,01,ceiling,-9637.0,4201.0,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_gik_office,wagtail_kotun/fixture,10,01,ceiling,-9637.0,3824.0,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_gik_records,wagtail_kotun/fixture,10,01,ceiling,-9637.0,2708.5,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_hall1,wagtail_kotun/fixture,10,01,ceiling,-9815.0,4116.04,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_hall2,wagtail_kotun/fixture,10,01,ceiling,-9815.0,3811.08,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_hall3,wagtail_kotun/fixture,10,01,ceiling,-9815.0,3468.0,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_hall4,wagtail_kotun/fixture,10,01,ceiling,-9815.0,3124.92,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f01_hall5,wagtail_kotun/fixture,10,01,ceiling,-9815.0,2819.96,163.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_gik_archive,wagtail_kotun/fixture,10,02,ceiling,-9637.0,2635.0,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_gik_chair,wagtail_kotun/fixture,10,02,ceiling,-9637.0,3138.5,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_gik_council,wagtail_kotun/fixture,10,02,ceiling,-9637.0,4030.0,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_gik_reports,wagtail_kotun/fixture,10,02,ceiling,-9637.0,2867.0,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_hall1,wagtail_kotun/fixture,10,02,ceiling,-9815.0,4116.04,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_hall2,wagtail_kotun/fixture,10,02,ceiling,-9815.0,3811.08,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_hall3,wagtail_kotun/fixture,10,02,ceiling,-9815.0,3468.0,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_hall4,wagtail_kotun/fixture,10,02,ceiling,-9815.0,3124.92,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_10_f02_hall5,wagtail_kotun/fixture,10,02,ceiling,-9815.0,2819.96,299.120832,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_11_f01_c1,wagtail_kotun/fixture,11,01,ceiling,-10783.54,2736.63,146.894503,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_11_f01_c2,wagtail_kotun/fixture,11,01,ceiling,-11704.46,2561.78,146.894503,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_12_f01_c1,wagtail_kotun/fixture,12,01,ceiling,-11571.38,4259.01,162.065222,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_12_f01_c2,wagtail_kotun/fixture,12,01,ceiling,-10832.62,4348.06,162.065222,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall1,wagtail_kotun/fixture,13,01,ceiling,-10920.0,6113.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall2,wagtail_kotun/fixture,13,01,ceiling,-11179.0,6239.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall3,wagtail_kotun/fixture,13,01,ceiling,-11142.0,6512.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall4,wagtail_kotun/fixture,13,01,ceiling,-10700.0,6212.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall5,wagtail_kotun/fixture,13,01,ceiling,-10703.0,6531.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_hall6,wagtail_kotun/fixture,13,01,ceiling,-10920.0,6666.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_station_hold,wagtail_kotun/fixture,13,01,ceiling,-10331.0,6564.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_13_f01_station_staff,wagtail_kotun/fixture,13,01,ceiling,-11513.0,6564.0,214.874702,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_14_f01_c1,wagtail_kotun/fixture,14,01,ceiling,-10010.02,5080.05,202.386413,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_14_f01_c2,wagtail_kotun/fixture,14,01,ceiling,-10941.98,4940.3,202.386413,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_14_f02_c1,wagtail_kotun/fixture,14,02,ceiling,-10010.02,5080.05,357.386413,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_14_f02_c2,wagtail_kotun/fixture,14,02,ceiling,-10941.98,4940.3,357.386413,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_15_f01_c1,wagtail_kotun/fixture,15,01,ceiling,-9604.23,6244.58,179.686545,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_15_f01_c2,wagtail_kotun/fixture,15,01,ceiling,-9507.38,5671.42,179.686545,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_hall1,wagtail_kotun/fixture,16,01,ceiling,-6914.36,5141.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_hall2,wagtail_kotun/fixture,16,01,ceiling,-7257.72,5141.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_hall3,wagtail_kotun/fixture,16,01,ceiling,-7644.0,5141.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_hall4,wagtail_kotun/fixture,16,01,ceiling,-8030.28,5141.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_hall5,wagtail_kotun/fixture,16,01,ceiling,-8373.64,5141.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_kvd_archive,wagtail_kotun/fixture,16,01,ceiling,-8456.0,4963.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_kvd_complaints,wagtail_kotun/fixture,16,01,ceiling,-6768.5,4963.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_kvd_duty,wagtail_kotun/fixture,16,01,ceiling,-7158.0,4963.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f01_kvd_watch,wagtail_kotun/fixture,16,01,ceiling,-8005.5,4963.0,187.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_hall1,wagtail_kotun/fixture,16,02,ceiling,-6914.36,5141.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_hall2,wagtail_kotun/fixture,16,02,ceiling,-7257.72,5141.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_hall3,wagtail_kotun/fixture,16,02,ceiling,-7644.0,5141.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_hall4,wagtail_kotun/fixture,16,02,ceiling,-8030.28,5141.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_hall5,wagtail_kotun/fixture,16,02,ceiling,-8373.64,5141.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_kvd_archive,wagtail_kotun/fixture,16,02,ceiling,-8448.5,4963.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_kvd_brief,wagtail_kotun/fixture,16,02,ceiling,-6840.5,4963.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_kvd_head,wagtail_kotun/fixture,16,02,ceiling,-7998.0,4963.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_16_f02_kvd_planning,wagtail_kotun/fixture,16,02,ceiling,-7230.0,4963.0,323.722931,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_emergency1,wagtail_kotun/fixture,17,01,ceiling,-8538.0,6113.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_emergency2,wagtail_kotun/fixture,17,01,ceiling,-8538.0,6747.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_hall1,wagtail_kotun/fixture,17,01,ceiling,-9011.48,6376.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_hall2,wagtail_kotun/fixture,17,01,ceiling,-8762.28,6376.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_hall3,wagtail_kotun/fixture,17,01,ceiling,-8538.0,6376.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_hall4,wagtail_kotun/fixture,17,01,ceiling,-8313.72,6376.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_hall5,wagtail_kotun/fixture,17,01,ceiling,-8064.52,6376.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_nkz_dressing,wagtail_kotun/fixture,17,01,ceiling,-8324.5,6572.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_nkz_emergency,wagtail_kotun/fixture,17,01,ceiling,-8058.0,6572.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f01_nkz_exam,wagtail_kotun/fixture,17,01,ceiling,-8746.5,6572.0,194.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_hall1,wagtail_kotun/fixture,17,02,ceiling,-9011.48,6376.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_hall2,wagtail_kotun/fixture,17,02,ceiling,-8762.28,6376.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_hall3,wagtail_kotun/fixture,17,02,ceiling,-8538.0,6376.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_hall4,wagtail_kotun/fixture,17,02,ceiling,-8313.72,6376.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_hall5,wagtail_kotun/fixture,17,02,ceiling,-8064.52,6376.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_nkz_diagnostics,wagtail_kotun/fixture,17,02,ceiling,-8352.0,6572.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_nkz_staff,wagtail_kotun/fixture,17,02,ceiling,-8744.5,6572.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_17_f02_nkz_ward,wagtail_kotun/fixture,17,02,ceiling,-8085.5,6572.0,324.639456,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f01_gsr_reports,wagtail_kotun/fixture,18,01,ceiling,-6580.0,6716.0,194.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f01_public1,wagtail_kotun/fixture,18,01,ceiling,-6738.0,6125.0,194.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f01_public2,wagtail_kotun/fixture,18,01,ceiling,-6738.0,6297.0,194.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f01_public3,wagtail_kotun/fixture,18,01,ceiling,-6738.0,6455.0,194.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f01_public4,wagtail_kotun/fixture,18,01,ceiling,-6738.0,6568.0,194.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f02_gsr_meeting,wagtail_kotun/fixture,18,02,ceiling,-6579.5,6606.0,324.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f02_public1,wagtail_kotun/fixture,18,02,ceiling,-6738.0,6125.0,324.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f02_public2,wagtail_kotun/fixture,18,02,ceiling,-6738.0,6297.0,324.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f02_public3,wagtail_kotun/fixture,18,02,ceiling,-6738.0,6455.0,324.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_18_f02_public4,wagtail_kotun/fixture,18,02,ceiling,-6738.0,6568.0,324.493701,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_19_f01_c1,wagtail_kotun/fixture,19,01,ceiling,-5408.66,7242.99,290.959664,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_19_f01_c2,wagtail_kotun/fixture,19,01,ceiling,-4515.34,7413.94,290.959664,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_20_f01_c1,wagtail_kotun/fixture,20,01,ceiling,-6023.66,8092.11,311.627073,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_20_f01_c2,wagtail_kotun/fixture,20,01,ceiling,-5544.34,8356.66,311.627073,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_21_f01_c1,wagtail_kotun/fixture,21,01,ceiling,-4647.62,8084.49,310.704293,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_21_f01_c2,wagtail_kotun/fixture,21,01,ceiling,-4052.38,8352.94,310.704293,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_bench1,wagtail_kotun/fixture,22,01,ceiling,-2312.0,7182.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_bench2,wagtail_kotun/fixture,22,01,ceiling,-2527.0,7182.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_bench3,wagtail_kotun/fixture,22,01,ceiling,-2715.0,7182.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_factory_foreman,wagtail_kotun/fixture,22,01,ceiling,-3151.0,7115.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_factory_tools,wagtail_kotun/fixture,22,01,ceiling,-2926.0,7115.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_hall1,wagtail_kotun/fixture,22,01,ceiling,-2135.0,7359.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_hall2,wagtail_kotun/fixture,22,01,ceiling,-2379.0,7359.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_hall3,wagtail_kotun/fixture,22,01,ceiling,-2652.0,7359.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_hall4,wagtail_kotun/fixture,22,01,ceiling,-2943.0,7359.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_22_f01_hall5,wagtail_kotun/fixture,22,01,ceiling,-3186.0,7359.0,261.041487,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_hall11,wagtail_kotun/fixture,23,01,ceiling,-11814.22,813.25,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_hall12,wagtail_kotun/fixture,23,01,ceiling,-11814.22,1065.6,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_hall21,wagtail_kotun/fixture,23,01,ceiling,-11613.02,813.25,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_hall22,wagtail_kotun/fixture,23,01,ceiling,-11613.02,1065.6,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_staff1,wagtail_kotun/fixture,23,01,ceiling,-11094.0,785.0,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_staff2,wagtail_kotun/fixture,23,01,ceiling,-11094.0,907.0,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_staff3,wagtail_kotun/fixture,23,01,ceiling,-11094.0,1051.0,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_23_f01_staff4,wagtail_kotun/fixture,23,01,ceiling,-11094.0,1137.0,147.796427,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad01_f01_c1,wagtail_kotun/fixture,rad01,01,ceiling,1466.42,-7790.01,247.345944,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad01_f01_c2,wagtail_kotun/fixture,rad01,01,ceiling,153.58,-8074.06,247.345944,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad01_f02_c1,wagtail_kotun/fixture,rad01,02,ceiling,1466.42,-7790.01,471.345944,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad01_f02_c2,wagtail_kotun/fixture,rad01,02,ceiling,153.58,-8074.06,471.345944,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad02_f01_c1,wagtail_kotun/fixture,rad02,01,ceiling,6505.82,-7431.09,287.157169,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad02_f01_c2,wagtail_kotun/fixture,rad02,01,ceiling,5662.18,-7972.54,287.157169,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad03_f01_c1,wagtail_kotun/fixture,rad03,01,ceiling,8687.3,-8093.85,240.035711,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad03_f01_c2,wagtail_kotun/fixture,rad03,01,ceiling,7716.7,-8253.1,240.035711,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad03_f02_c1,wagtail_kotun/fixture,rad03,02,ceiling,8687.3,-8093.85,464.035711,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_rad03_f02_c2,wagtail_kotun/fixture,rad03,02,ceiling,7716.7,-8253.1,464.035711,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st01_f01_c1,wagtail_kotun/fixture,st01,01,ceiling,3839.67,8109.58,181.569236,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st01_f01_c2,wagtail_kotun/fixture,st01,01,ceiling,3696.02,8318.42,181.569236,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st02_f01_c1,wagtail_kotun/fixture,st02,01,ceiling,4447.9,7746.03,175.772406,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st02_f01_c2,wagtail_kotun/fixture,st02,01,ceiling,4756.1,7948.18,175.772406,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st03_f01_c1,wagtail_kotun/fixture,st03,01,ceiling,3600.15,7554.62,184.488905,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st03_f01_c2,wagtail_kotun/fixture,st03,01,ceiling,3700.9,7373.38,184.488905,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st04_f01_c1,wagtail_kotun/fixture,st04,01,ceiling,5399.38,7298.25,192.263155,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st04_f01_c2,wagtail_kotun/fixture,st04,01,ceiling,5856.62,7379.5,192.263155,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st05_f01_c1,wagtail_kotun/fixture,st05,01,ceiling,4066.78,6907.77,177.330492,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st05_f01_c2,wagtail_kotun/fixture,st05,01,ceiling,4441.22,7004.62,177.330492,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st06_f01_c1,wagtail_kotun/fixture,st06,01,ceiling,4865.02,6337.47,184.673294,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_st06_f01_c2,wagtail_kotun/fixture,st06,01,ceiling,5106.98,6492.82,184.673294,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_u01_f01_c1,wagtail_kotun/fixture,u01,01,ceiling,-10909.78,-10.05,206.58188,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_u01_f01_c2,wagtail_kotun/fixture,u01,01,ceiling,-11698.22,-130.3,206.58188,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk01_f01_c1,wagtail_kotun/fixture,vdk01,01,ceiling,9374.14,4054.41,160.213794,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk01_f01_c2,wagtail_kotun/fixture,vdk01,01,ceiling,10101.86,4260.46,160.213794,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk02_f01_c1,wagtail_kotun/fixture,vdk02,01,ceiling,9187.58,3243.51,122.737928,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk02_f01_c2,wagtail_kotun/fixture,vdk02,01,ceiling,9028.42,2975.06,122.737928,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk03_f01_c1,wagtail_kotun/fixture,vdk03,01,ceiling,9714.62,3243.51,134.363272,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk03_f01_c2,wagtail_kotun/fixture,vdk03,01,ceiling,9533.38,2975.06,134.363272,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk04_f01_c1,wagtail_kotun/fixture,vdk04,01,ceiling,10251.38,3228.27,144.252064,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk04_f01_c2,wagtail_kotun/fixture,vdk04,01,ceiling,10064.62,2967.62,144.252064,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk05_f01_c1,wagtail_kotun/fixture,vdk05,01,ceiling,11457.27,3867.86,216.927662,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_fixture_vdk05_f01_c2,wagtail_kotun/fixture,vdk05,01,ceiling,11651.62,2864.14,216.927662,PASS (геометрия BSP),scripts/kotun_structures.py
+kotun_mount_floor_01_f01_p01,models/props_trainstation/bench_indoor001a.mdl,01,01,floor,-10162.02,1983.55,17.449658,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_01_f01_p02,models/props_trainstation/bench_indoor001a.mdl,01,01,floor,-10825.98,1983.55,17.449658,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_01_f01_p03,models/props_trainstation/bench_indoor001a.mdl,01,01,floor,-10846.1,1647.75,17.449658,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_01_f01_p04,models/props_c17/furnituretable001a.mdl,01,01,floor,-10810.89,1545.55,17.449658,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_01_f01_p05,models/props_c17/lockers001a.mdl,01,01,floor,-10061.42,1574.75,17.449658,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_02_f01_p01,models/props_c17/furnituretable001a.mdl,02,01,floor,-9675.93,106.98,2.967039,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_02_f01_p02,models/props_c17/furniturechair001a.mdl,02,01,floor,-9727.04,106.98,2.967039,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_02_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,02,01,floor,-9872.3,1096.89,2.967039,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_02_f01_p04,models/props_trainstation/bench_indoor001a.mdl,02,01,floor,-9476.87,935.14,2.967039,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_02_f01_p05,models/props_c17/lockers001a.mdl,02,01,floor,-9616.75,1083.95,2.967039,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_03_f01_p01,models/props_c17/furnituretable001a.mdl,03,01,floor,-11509.62,1846.23,14.130908,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_03_f01_p02,models/props_c17/furniturechair001a.mdl,03,01,floor,-11509.62,1781.44,14.130908,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_03_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,03,01,floor,-12187.41,1597.3,14.130908,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_03_f01_p04,models/props_trainstation/bench_indoor001a.mdl,03,01,floor,-12076.66,2098.57,14.130908,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_03_f01_p05,models/props_c17/lockers001a.mdl,03,01,floor,-12178.55,1921.25,14.130908,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_bed,models/props_c17/furniturebed001a.mdl,04a,01,floor,-6051.0,5583.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_dresser,models/props_c17/furnituredresser001a.mdl,04a,01,floor,-6101.0,5688.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_kitchen_chair,models/props_c17/furniturechair001a.mdl,04a,01,floor,-5770.0,5682.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_kitchen_fridge,models/props_c17/furniturefridge001a.mdl,04a,01,floor,-5767.0,5577.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_kitchen_stove,models/props_c17/furniturestove001a.mdl,04a,01,floor,-5713.0,5581.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_kitchen_table,models/props_c17/furnituretable001a.mdl,04a,01,floor,-5726.0,5678.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_radiator,models/props_c17/radiator01a.mdl,04a,01,floor,-6126.0,5603.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_room_chair,models/props_c17/furniturechair001a.mdl,04a,01,floor,-6066.0,5683.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f01_room_table,models/props_c17/furnituretable001a.mdl,04a,01,floor,-6022.0,5684.0,63.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_bed,models/props_c17/furniturebed001a.mdl,04a,02,floor,-6051.0,5583.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_dresser,models/props_c17/furnituredresser001a.mdl,04a,02,floor,-6101.0,5688.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_kitchen_chair,models/props_c17/furniturechair001a.mdl,04a,02,floor,-5770.0,5682.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_kitchen_fridge,models/props_c17/furniturefridge001a.mdl,04a,02,floor,-5767.0,5577.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_kitchen_stove,models/props_c17/furniturestove001a.mdl,04a,02,floor,-5713.0,5581.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_kitchen_table,models/props_c17/furnituretable001a.mdl,04a,02,floor,-5726.0,5678.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_radiator,models/props_c17/radiator01a.mdl,04a,02,floor,-6126.0,5603.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_room_chair,models/props_c17/furniturechair001a.mdl,04a,02,floor,-6066.0,5683.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04a_f02_room_table,models/props_c17/furnituretable001a.mdl,04a,02,floor,-6022.0,5684.0,178.359484,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f01_p01,models/props_c17/furniturebed001a.mdl,04b,01,floor,-3918.38,5714.32,55.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f01_p02,models/props_c17/furnituretable001a.mdl,04b,01,floor,-4134.24,5684.97,55.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f01_p03,models/props_c17/furniturechair001a.mdl,04b,01,floor,-4186.95,5684.97,55.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f01_p04,models/props_c17/lockers001a.mdl,04b,01,floor,-4219.58,6553.73,55.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f01_p05,models/props_c17/furniturecouch001a.mdl,04b,01,floor,-4043.88,6500.9,55.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f02_p01,models/props_c17/furniturebed001a.mdl,04b,02,floor,-3918.38,5714.32,170.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f02_p02,models/props_c17/furnituretable001a.mdl,04b,02,floor,-4134.24,5684.97,170.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f02_p03,models/props_c17/furniturechair001a.mdl,04b,02,floor,-4186.95,5684.97,170.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f02_p04,models/props_c17/lockers001a.mdl,04b,02,floor,-4219.58,6553.73,170.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04b_f02_p05,models/props_c17/furniturecouch001a.mdl,04b,02,floor,-4043.88,6500.9,170.956734,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f01_p01,models/props_c17/furniturebed001a.mdl,04d,01,floor,-4398.4,2927.98,28.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f01_p02,models/props_c17/furnituretable001a.mdl,04d,01,floor,-4350.15,2645.04,28.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f01_p03,models/props_c17/furniturechair001a.mdl,04d,01,floor,-4350.15,2575.95,28.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f01_p04,models/props_c17/lockers001a.mdl,04d,01,floor,-5778.35,2533.18,28.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f01_p05,models/props_c17/furniturecouch001a.mdl,04d,01,floor,-5691.5,2763.48,28.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f02_p01,models/props_c17/furniturebed001a.mdl,04d,02,floor,-4398.4,2927.98,146.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f02_p02,models/props_c17/furnituretable001a.mdl,04d,02,floor,-4350.15,2645.04,146.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f02_p03,models/props_c17/furniturechair001a.mdl,04d,02,floor,-4350.15,2575.95,146.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f02_p04,models/props_c17/lockers001a.mdl,04d,02,floor,-5778.35,2533.18,146.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f02_p05,models/props_c17/furniturecouch001a.mdl,04d,02,floor,-5691.5,2763.48,146.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f03_p01,models/props_c17/furniturebed001a.mdl,04d,03,floor,-4398.4,2927.98,264.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f03_p02,models/props_c17/furnituretable001a.mdl,04d,03,floor,-4350.15,2645.04,264.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f03_p03,models/props_c17/furniturechair001a.mdl,04d,03,floor,-4350.15,2575.95,264.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f03_p04,models/props_c17/lockers001a.mdl,04d,03,floor,-5778.35,2533.18,264.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04d_f03_p05,models/props_c17/furniturecouch001a.mdl,04d,03,floor,-5691.5,2763.48,264.506191,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f01_p01,models/props_c17/furniturebed001a.mdl,04e,01,floor,-8108.25155,1982.746406,10.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f01_p02,models/props_c17/furnituretable001a.mdl,04e,01,floor,-7943.815957,1851.330417,10.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f01_p03,models/props_c17/furniturechair001a.mdl,04e,01,floor,-7909.880999,1813.641827,10.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f01_p04,models/props_c17/lockers001a.mdl,04e,01,floor,-8642.603824,1111.649093,10.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f01_p05,models/props_c17/furniturecouch001a.mdl,04e,01,floor,-8709.885409,1278.547694,10.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f02_p01,models/props_c17/furniturebed001a.mdl,04e,02,floor,-8108.25155,1982.746406,125.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f02_p02,models/props_c17/furnituretable001a.mdl,04e,02,floor,-7943.815957,1851.330417,125.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f02_p03,models/props_c17/furniturechair001a.mdl,04e,02,floor,-7909.880999,1813.641827,125.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f02_p04,models/props_c17/lockers001a.mdl,04e,02,floor,-8642.603824,1111.649093,125.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04e_f02_p05,models/props_c17/furniturecouch001a.mdl,04e,02,floor,-8709.885409,1278.547694,125.080245,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f01_p01,models/props_c17/furniturebed001a.mdl,04g,01,floor,-3891.5,3928.0,31.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f01_p02,models/props_c17/furnituretable001a.mdl,04g,01,floor,-4128.0,3891.75,31.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f01_p03,models/props_c17/furniturechair001a.mdl,04g,01,floor,-4185.75,3891.75,31.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f01_p04,models/props_c17/lockers001a.mdl,04g,01,floor,-4221.5,4964.75,31.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f01_p05,models/props_c17/furniturecouch001a.mdl,04g,01,floor,-4029.0,4899.5,31.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f02_p01,models/props_c17/furniturebed001a.mdl,04g,02,floor,-3891.5,3928.0,146.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f02_p02,models/props_c17/furnituretable001a.mdl,04g,02,floor,-4128.0,3891.75,146.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f02_p03,models/props_c17/furniturechair001a.mdl,04g,02,floor,-4185.75,3891.75,146.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f02_p04,models/props_c17/lockers001a.mdl,04g,02,floor,-4221.5,4964.75,146.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04g_f02_p05,models/props_c17/furniturecouch001a.mdl,04g,02,floor,-4029.0,4899.5,146.199466,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f01_p01,models/props_c17/furniturebed001a.mdl,04v,01,floor,-6075.34,4906.16,53.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f01_p02,models/props_c17/furnituretable001a.mdl,04v,01,floor,-5854.32,4942.11,53.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f01_p03,models/props_c17/furniturechair001a.mdl,04v,01,floor,-5800.35,4942.11,53.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f01_p04,models/props_c17/lockers001a.mdl,04v,01,floor,-5766.94,3877.99,53.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f01_p05,models/props_c17/furniturecouch001a.mdl,04v,01,floor,-5946.84,3942.7,53.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f02_p01,models/props_c17/furniturebed001a.mdl,04v,02,floor,-6075.34,4906.16,171.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f02_p02,models/props_c17/furnituretable001a.mdl,04v,02,floor,-5854.32,4942.11,171.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f02_p03,models/props_c17/furniturechair001a.mdl,04v,02,floor,-5800.35,4942.11,171.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f02_p04,models/props_c17/lockers001a.mdl,04v,02,floor,-5766.94,3877.99,171.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f02_p05,models/props_c17/furniturecouch001a.mdl,04v,02,floor,-5946.84,3942.7,171.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f03_p01,models/props_c17/furniturebed001a.mdl,04v,03,floor,-6075.34,4906.16,289.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f03_p02,models/props_c17/furnituretable001a.mdl,04v,03,floor,-5854.32,4942.11,289.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f03_p03,models/props_c17/furniturechair001a.mdl,04v,03,floor,-5800.35,4942.11,289.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f03_p04,models/props_c17/lockers001a.mdl,04v,03,floor,-5766.94,3877.99,289.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04v_f03_p05,models/props_c17/furniturecouch001a.mdl,04v,03,floor,-5946.84,3942.7,289.404483,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f01_p01,models/props_c17/furniturebed001a.mdl,04z,01,floor,-5550.369144,2016.853438,9.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f01_p02,models/props_c17/furnituretable001a.mdl,04z,01,floor,-5381.316606,1883.762055,9.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f01_p03,models/props_c17/furniturechair001a.mdl,04z,01,floor,-5346.67344,1845.28692,9.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f01_p04,models/props_c17/lockers001a.mdl,04z,01,floor,-6129.771121,1097.054803,9.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f01_p05,models/props_c17/furniturecouch001a.mdl,04z,01,floor,-6196.323403,1269.357464,9.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f02_p01,models/props_c17/furniturebed001a.mdl,04z,02,floor,-5550.369144,2016.853438,127.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f02_p02,models/props_c17/furnituretable001a.mdl,04z,02,floor,-5381.316606,1883.762055,127.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f02_p03,models/props_c17/furniturechair001a.mdl,04z,02,floor,-5346.67344,1845.28692,127.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f02_p04,models/props_c17/lockers001a.mdl,04z,02,floor,-6129.771121,1097.054803,127.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04z_f02_p05,models/props_c17/furniturecouch001a.mdl,04z,02,floor,-6196.323403,1269.357464,127.92291,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f01_p01,models/props_c17/furniturebed001a.mdl,04zh,01,floor,-6855.018913,1983.56031,14.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f01_p02,models/props_c17/furnituretable001a.mdl,04zh,01,floor,-6688.642704,1850.975405,14.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f01_p03,models/props_c17/furniturechair001a.mdl,04zh,01,floor,-6654.353641,1812.893543,14.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f01_p04,models/props_c17/lockers001a.mdl,04zh,01,floor,-7401.375337,1097.585218,14.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f01_p05,models/props_c17/furniturecouch001a.mdl,04zh,01,floor,-7468.954412,1266.589654,14.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f02_p01,models/props_c17/furniturebed001a.mdl,04zh,02,floor,-6855.018913,1983.56031,129.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f02_p02,models/props_c17/furnituretable001a.mdl,04zh,02,floor,-6688.642704,1850.975405,129.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f02_p03,models/props_c17/furniturechair001a.mdl,04zh,02,floor,-6654.353641,1812.893543,129.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f02_p04,models/props_c17/lockers001a.mdl,04zh,02,floor,-7401.375337,1097.585218,129.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_04zh_f02_p05,models/props_c17/furniturecouch001a.mdl,04zh,02,floor,-7468.954412,1266.589654,129.298579,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_counter_chair1,models/props_c17/furniturechair001a.mdl,05,01,floor,-8521.0,2668.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_counter_chair2,models/props_c17/furniturechair001a.mdl,05,01,floor,-8468.0,2668.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_counter_chair3,models/props_c17/furniturechair001a.mdl,05,01,floor,-8415.0,2668.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_directions_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,05,01,floor,-8480.0,2775.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_help_bench,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-6925.0,2694.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_help_chair1,models/props_c17/furniturechair001a.mdl,05,01,floor,-7045.5,2726.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_help_desk1,models/props_c17/furnituretable001a.mdl,05,01,floor,-7045.5,2775.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_help_files,models/props_c17/lockers001a.mdl,05,01,floor,-7342.0,2720.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_inspect_bench,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-7958.0,2694.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_inspect_chair1,models/props_c17/furniturechair001a.mdl,05,01,floor,-8017.0,2726.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_inspect_desk1,models/props_c17/furnituretable001a.mdl,05,01,floor,-8017.0,2775.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_inspect_files,models/props_c17/lockers001a.mdl,05,01,floor,-8252.0,2720.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_bench,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-6483.0,2694.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_chair1,models/props_c17/furniturechair001a.mdl,05,01,floor,-6743.0,2726.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_chair2,models/props_c17/furniturechair001a.mdl,05,01,floor,-6581.0,2726.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_desk1,models/props_c17/furnituretable001a.mdl,05,01,floor,-6743.0,2775.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_desk2,models/props_c17/furnituretable001a.mdl,05,01,floor,-6581.0,2775.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_nkt_talk_files,models/props_c17/lockers001a.mdl,05,01,floor,-6841.0,2720.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_waiting_bench1,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-8497.0,2429.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_waiting_bench2,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-8390.0,2429.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f01_waiting_bench3,models/props_trainstation/bench_indoor001a.mdl,05,01,floor,-8284.0,2429.0,23.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-7341.0,2662.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-7341.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_case3,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-7341.0,2788.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_chair,models/props_c17/furniturechair001a.mdl,05,02,floor,-7063.5,2725.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_desk,models/props_c17/furnituretable001a.mdl,05,02,floor,-7063.5,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_right1,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-6936.0,2662.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_right2,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-6936.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_archive_right3,models/props_wasteland/controlroom_filecabinet001a.mdl,05,02,floor,-6936.0,2788.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_head_bench,models/props_trainstation/bench_indoor001a.mdl,05,02,floor,-8258.0,2694.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_head_chair1,models/props_c17/furniturechair001a.mdl,05,02,floor,-8296.5,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_head_desk1,models/props_c17/furnituretable001a.mdl,05,02,floor,-8296.5,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_head_files,models/props_c17/lockers001a.mdl,05,02,floor,-8511.0,2720.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_records_chair1,models/props_c17/furniturechair001a.mdl,05,02,floor,-6743.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_records_chair2,models/props_c17/furniturechair001a.mdl,05,02,floor,-6581.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_records_desk1,models/props_c17/furnituretable001a.mdl,05,02,floor,-6743.0,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_records_desk2,models/props_c17/furnituretable001a.mdl,05,02,floor,-6581.0,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_records_files,models/props_c17/lockers001a.mdl,05,02,floor,-6841.0,2720.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_staff_chair1,models/props_c17/furniturechair001a.mdl,05,02,floor,-8063.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_staff_chair2,models/props_c17/furniturechair001a.mdl,05,02,floor,-7901.0,2726.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_staff_desk1,models/props_c17/furnituretable001a.mdl,05,02,floor,-8063.0,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_staff_desk2,models/props_c17/furnituretable001a.mdl,05,02,floor,-7901.0,2775.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_05_f02_nkt_staff_files,models/props_c17/lockers001a.mdl,05,02,floor,-8174.0,2720.0,149.574589,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f01_p01,models/props_c17/furnituretable001a.mdl,06,01,floor,-8096.67,3053.46,30.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f01_p02,models/props_c17/furniturechair001a.mdl,06,01,floor,-8155.76,3053.46,30.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,06,01,floor,-8323.7,3694.53,30.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f01_p04,models/props_trainstation/bench_indoor001a.mdl,06,01,floor,-7866.53,3589.78,30.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f01_p05,models/props_c17/lockers001a.mdl,06,01,floor,-8028.25,3686.15,30.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f02_p01,models/props_c17/furnituretable001a.mdl,06,02,floor,-8096.67,3053.46,148.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f02_p02,models/props_c17/furniturechair001a.mdl,06,02,floor,-8155.76,3053.46,148.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f02_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,06,02,floor,-8323.7,3694.53,148.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f02_p04,models/props_trainstation/bench_indoor001a.mdl,06,02,floor,-7866.53,3589.78,148.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_06_f02_p05,models/props_c17/lockers001a.mdl,06,02,floor,-8028.25,3686.15,148.684604,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f01_p01,models/props_c17/furnituretable001a.mdl,07,01,floor,-8924.79,3551.46,32.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f01_p02,models/props_c17/furniturechair001a.mdl,07,01,floor,-8869.12,3551.46,32.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,07,01,floor,-8710.9,2662.53,32.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f01_p04,models/props_trainstation/bench_indoor001a.mdl,07,01,floor,-9141.61,2807.78,32.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f01_p05,models/props_c17/lockers001a.mdl,07,01,floor,-8989.25,2674.15,32.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f02_p01,models/props_c17/furnituretable001a.mdl,07,02,floor,-8924.79,3551.46,158.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f02_p02,models/props_c17/furniturechair001a.mdl,07,02,floor,-8869.12,3551.46,158.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f02_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,07,02,floor,-8710.9,2662.53,158.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f02_p04,models/props_trainstation/bench_indoor001a.mdl,07,02,floor,-9141.61,2807.78,158.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_07_f02_p05,models/props_c17/lockers001a.mdl,07,02,floor,-8989.25,2674.15,158.795728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_08_f01_p01,models/props_c17/furnituretable001a.mdl,08,01,floor,-8924.79,4336.74,39.714912,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_08_f01_p02,models/props_c17/furniturechair001a.mdl,08,01,floor,-8869.12,4336.74,39.714912,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_08_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,08,01,floor,-8734.34,3869.94,39.714912,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_08_f01_p04,models/props_trainstation/bench_indoor001a.mdl,08,01,floor,-9121.1,3943.85,39.714912,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_08_f01_p05,models/props_c17/lockers001a.mdl,08,01,floor,-8705.04,4196.7,39.714912,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_intake_lockers,models/props_c17/lockers001a.mdl,09,01,floor,-8093.0,4328.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_office_bench,models/props_trainstation/bench_indoor001a.mdl,09,01,floor,-7482.0,4043.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_office_chair,models/props_c17/furniturechair001a.mdl,09,01,floor,-7660.0,4015.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_office_table,models/props_c17/furnituretable001a.mdl,09,01,floor,-7660.0,3970.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_register_bench,models/props_trainstation/bench_indoor001a.mdl,09,01,floor,-7154.0,4043.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_register_chair,models/props_c17/furniturechair001a.mdl,09,01,floor,-7318.0,4015.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_register_table,models/props_c17/furnituretable001a.mdl,09,01,floor,-7318.0,3970.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat0_1,models/props_c17/furniturechair001a.mdl,09,01,floor,-7907.5,4010.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat0_2,models/props_c17/furniturechair001a.mdl,09,01,floor,-7953.5,4010.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat0_3,models/props_c17/furniturechair001a.mdl,09,01,floor,-7907.5,3926.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat0_4,models/props_c17/furniturechair001a.mdl,09,01,floor,-7953.5,3926.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat1_1,models/props_c17/furniturechair001a.mdl,09,01,floor,-8019.5,4010.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat1_2,models/props_c17/furniturechair001a.mdl,09,01,floor,-8065.5,4010.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat1_3,models/props_c17/furniturechair001a.mdl,09,01,floor,-8019.5,3926.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_seat1_4,models/props_c17/furniturechair001a.mdl,09,01,floor,-8065.5,3926.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_table0,models/props_c17/furnituretable001a.mdl,09,01,floor,-7930.5,3968.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_kpgb_talk_table1,models/props_c17/furnituretable001a.mdl,09,01,floor,-8042.5,3968.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f01_visitor_bench,models/props_trainstation/bench_indoor001a.mdl,09,01,floor,-6930.0,4333.0,46.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_archive_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,09,02,floor,-7945.0,4055.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_archive_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,09,02,floor,-7945.0,3998.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_archive_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,09,02,floor,-7945.0,3941.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_archive_chair,models/props_c17/furniturechair001a.mdl,09,02,floor,-8198.0,4015.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_archive_table,models/props_c17/furnituretable001a.mdl,09,02,floor,-8201.0,3969.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_head_bench,models/props_trainstation/bench_indoor001a.mdl,09,02,floor,-7154.0,4043.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_head_chair,models/props_c17/furniturechair001a.mdl,09,02,floor,-7318.0,4015.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_head_table,models/props_c17/furnituretable001a.mdl,09,02,floor,-7318.0,3970.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat0_1,models/props_c17/furniturechair001a.mdl,09,02,floor,-7608.5,4010.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat0_2,models/props_c17/furniturechair001a.mdl,09,02,floor,-7654.5,4010.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat0_3,models/props_c17/furniturechair001a.mdl,09,02,floor,-7608.5,3926.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat0_4,models/props_c17/furniturechair001a.mdl,09,02,floor,-7654.5,3926.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat1_1,models/props_c17/furniturechair001a.mdl,09,02,floor,-7720.5,4010.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat1_2,models/props_c17/furniturechair001a.mdl,09,02,floor,-7766.5,4010.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat1_3,models/props_c17/furniturechair001a.mdl,09,02,floor,-7720.5,3926.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_seat1_4,models/props_c17/furniturechair001a.mdl,09,02,floor,-7766.5,3926.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_table0,models/props_c17/furnituretable001a.mdl,09,02,floor,-7631.5,3968.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_09_f02_kpgb_review_table1,models/props_c17/furnituretable001a.mdl,09,02,floor,-7743.5,3968.0,164.080489,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_comdt_bench,models/props_trainstation/bench_indoor001a.mdl,10,01,floor,-9659.0,3230.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_comdt_chair,models/props_c17/furniturechair001a.mdl,10,01,floor,-9547.0,3032.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_comdt_table,models/props_c17/furnituretable001a.mdl,10,01,floor,-9502.0,3032.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_front_bench,models/props_trainstation/bench_indoor001a.mdl,10,01,floor,-9659.0,4353.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_front_chair,models/props_c17/furniturechair001a.mdl,10,01,floor,-9547.0,4147.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_front_table,models/props_c17/furnituretable001a.mdl,10,01,floor,-9502.0,4147.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_office_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9671.0,3957.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_office_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9614.0,3957.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_office_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9557.0,3957.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_office_chair,models/props_c17/furniturechair001a.mdl,10,01,floor,-9547.0,3781.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_office_table,models/props_c17/furnituretable001a.mdl,10,01,floor,-9501.0,3778.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_records_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9671.0,2850.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_records_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9614.0,2850.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_records_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,10,01,floor,-9557.0,2850.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_records_chair,models/props_c17/furniturechair001a.mdl,10,01,floor,-9547.0,2665.5,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_gik_records_table,models/props_c17/furnituretable001a.mdl,10,01,floor,-9501.0,2662.5,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_waiting1,models/props_trainstation/bench_indoor001a.mdl,10,01,floor,-10045.0,4304.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f01_waiting2,models/props_trainstation/bench_indoor001a.mdl,10,01,floor,-10045.0,2632.0,37.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_archive_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,10,02,floor,-9671.0,2703.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_archive_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,10,02,floor,-9614.0,2703.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_archive_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,10,02,floor,-9557.0,2703.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_archive_chair,models/props_c17/furniturechair001a.mdl,10,02,floor,-9547.0,2592.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_archive_table,models/props_c17/furnituretable001a.mdl,10,02,floor,-9501.0,2589.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_chair_bench,models/props_trainstation/bench_indoor001a.mdl,10,02,floor,-9659.0,3230.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_chair_chair,models/props_c17/furniturechair001a.mdl,10,02,floor,-9547.0,3084.5,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_chair_table,models/props_c17/furnituretable001a.mdl,10,02,floor,-9502.0,3084.5,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat0_1,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,4145.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat0_2,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,4099.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat0_3,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,4145.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat0_4,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,4099.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat1_1,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,4033.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat1_2,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,3987.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat1_3,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,4033.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat1_4,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,3987.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat2_1,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,3921.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat2_2,models/props_c17/furniturechair001a.mdl,10,02,floor,-9626.0,3875.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat2_3,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,3921.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_seat2_4,models/props_c17/furniturechair001a.mdl,10,02,floor,-9542.0,3875.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_table0,models/props_c17/furnituretable001a.mdl,10,02,floor,-9584.0,4122.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_table1,models/props_c17/furnituretable001a.mdl,10,02,floor,-9584.0,4010.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_council_table2,models/props_c17/furnituretable001a.mdl,10,02,floor,-9584.0,3898.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_reports_bench,models/props_trainstation/bench_indoor001a.mdl,10,02,floor,-9659.0,2939.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_reports_chair,models/props_c17/furniturechair001a.mdl,10,02,floor,-9547.0,2813.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_10_f02_gik_reports_table,models/props_c17/furnituretable001a.mdl,10,02,floor,-9502.0,2813.0,173.120832,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_11_f01_p01,models/props_c17/furnituretable001a.mdl,11,01,floor,-11944.7,2580.61,30.894503,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_11_f01_p03,models/props_c17/lockers001a.mdl,11,01,floor,-11964.72,2459.56,30.894503,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_11_f01_p04,models/props_junk/wood_crate001a.mdl,11,01,floor,-10473.23,2798.5,30.894503,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_11_f01_p05,models/props_c17/furniturefridge001a.mdl,11,01,floor,-10793.55,2516.05,30.894503,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_12_f01_p01,models/props_c17/furnituretable001a.mdl,12,01,floor,-11731.98,4291.89,46.065222,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_12_f01_p02,models/props_c17/furniturechair001a.mdl,12,01,floor,-11731.98,4317.92,46.065222,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_12_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,12,01,floor,-10503.39,4391.9,46.065222,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_12_f01_p04,models/props_trainstation/bench_indoor001a.mdl,12,01,floor,-10704.14,4199.0,46.065222,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_12_f01_p05,models/props_c17/lockers001a.mdl,12,01,floor,-10519.45,4261.75,46.065222,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_hold_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,13,01,floor,-10487.0,6530.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_hold_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,13,01,floor,-10487.0,6587.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_hold_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,13,01,floor,-10487.0,6644.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_hold_chair,models/props_c17/furniturechair001a.mdl,13,01,floor,-10288.0,6653.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_hold_table,models/props_c17/furnituretable001a.mdl,13,01,floor,-10285.0,6699.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_staff_bench,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11649.0,6542.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_staff_chair,models/props_c17/furniturechair001a.mdl,13,01,floor,-11459.0,6653.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_station_staff_table,models/props_c17/furnituretable001a.mdl,13,01,floor,-11459.0,6698.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_ticket_chair,models/props_c17/furniturechair001a.mdl,13,01,floor,-10598.0,6031.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting1_1,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11239.0,6235.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting1_2,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11239.0,6396.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting1_3,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11239.0,6552.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting2_1,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11089.0,6235.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting2_2,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11089.0,6396.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_13_f01_waiting2_3,models/props_trainstation/bench_indoor001a.mdl,13,01,floor,-11089.0,6552.0,67.874702,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f01_p01,models/props_c17/furnituretable001a.mdl,14,01,floor,-11185.1,4955.35,55.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f01_p03,models/props_c17/lockers001a.mdl,14,01,floor,-11205.36,4858.6,55.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f01_p04,models/props_junk/wood_crate001a.mdl,14,01,floor,-9695.99,5129.5,55.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f01_p05,models/props_c17/furniturefridge001a.mdl,14,01,floor,-10020.15,4903.75,55.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f02_p01,models/props_c17/furnituretable001a.mdl,14,02,floor,-11185.1,4955.35,210.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f02_p03,models/props_c17/lockers001a.mdl,14,02,floor,-11205.36,4858.6,210.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f02_p04,models/props_junk/wood_crate001a.mdl,14,02,floor,-9695.99,5129.5,210.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_14_f02_p05,models/props_c17/furniturefridge001a.mdl,14,02,floor,-10020.15,4903.75,210.386413,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_15_f01_p01,models/props_c17/furnituretable001a.mdl,15,01,floor,-9568.47,6369.18,63.686545,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_15_f01_p02,models/props_c17/furniturechair001a.mdl,15,01,floor,-9540.16,6369.18,63.686545,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_15_f01_p03,models/props_wasteland/controlroom_filecabinet001a.mdl,15,01,floor,-9459.7,5415.99,63.686545,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_15_f01_p04,models/props_trainstation/bench_indoor001a.mdl,15,01,floor,-9673.0,5571.74,63.686545,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_15_f01_p05,models/props_c17/lockers001a.mdl,15,01,floor,-9601.25,5428.45,63.686545,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_archive_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,16,01,floor,-8247.0,4997.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_archive_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,16,01,floor,-8247.0,4940.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_archive_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,16,01,floor,-8247.0,4883.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_archive_chair,models/props_c17/furniturechair001a.mdl,16,01,floor,-8499.0,4855.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_archive_table,models/props_c17/furnituretable001a.mdl,16,01,floor,-8502.0,4809.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_complaints_bench,models/props_trainstation/bench_indoor001a.mdl,16,01,floor,-6639.0,4985.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_complaints_chair,models/props_c17/furniturechair001a.mdl,16,01,floor,-6822.5,4855.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_complaints_table,models/props_c17/furnituretable001a.mdl,16,01,floor,-6822.5,4810.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_duty_chair1,models/props_c17/furniturechair001a.mdl,16,01,floor,-7117.0,4800.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_duty_chair2,models/props_c17/furniturechair001a.mdl,16,01,floor,-7199.0,4800.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_duty_files,models/props_c17/lockers001a.mdl,16,01,floor,-6994.0,4807.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_watch_chair1,models/props_c17/furniturechair001a.mdl,16,01,floor,-7964.5,4800.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_watch_chair2,models/props_c17/furniturechair001a.mdl,16,01,floor,-8046.5,4800.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_kvd_watch_files,models/props_c17/lockers001a.mdl,16,01,floor,-7844.0,4807.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_waiting1,models/props_trainstation/bench_indoor001a.mdl,16,01,floor,-6688.0,5389.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f01_waiting2,models/props_trainstation/bench_indoor001a.mdl,16,01,floor,-8600.0,5389.0,61.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_archive_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-8232.0,4997.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_archive_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-8232.0,4940.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_archive_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-8232.0,4883.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_archive_chair,models/props_c17/furniturechair001a.mdl,16,02,floor,-8491.5,4855.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_archive_table,models/props_c17/furnituretable001a.mdl,16,02,floor,-8494.5,4809.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat0_1,models/props_c17/furniturechair001a.mdl,16,02,floor,-6781.5,4952.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat0_2,models/props_c17/furniturechair001a.mdl,16,02,floor,-6827.5,4952.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat0_3,models/props_c17/furniturechair001a.mdl,16,02,floor,-6781.5,4868.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat0_4,models/props_c17/furniturechair001a.mdl,16,02,floor,-6827.5,4868.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat1_1,models/props_c17/furniturechair001a.mdl,16,02,floor,-6893.5,4952.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat1_2,models/props_c17/furniturechair001a.mdl,16,02,floor,-6939.5,4952.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat1_3,models/props_c17/furniturechair001a.mdl,16,02,floor,-6893.5,4868.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_seat1_4,models/props_c17/furniturechair001a.mdl,16,02,floor,-6939.5,4868.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_table0,models/props_c17/furnituretable001a.mdl,16,02,floor,-6804.5,4910.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_brief_table1,models/props_c17/furnituretable001a.mdl,16,02,floor,-6916.5,4910.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_head_bench,models/props_trainstation/bench_indoor001a.mdl,16,02,floor,-7856.0,4985.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_head_chair,models/props_c17/furniturechair001a.mdl,16,02,floor,-8052.0,4855.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_head_table,models/props_c17/furnituretable001a.mdl,16,02,floor,-8052.0,4810.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_planning_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-7134.0,4997.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_planning_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-7134.0,4940.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_planning_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,16,02,floor,-7134.0,4883.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_planning_chair,models/props_c17/furniturechair001a.mdl,16,02,floor,-7273.0,4855.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_16_f02_kvd_planning_table,models/props_c17/furnituretable001a.mdl,16,02,floor,-7276.0,4809.0,197.722931,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_dressing_bed,models/props_c17/furniturebed001a.mdl,17,01,floor,-8245.0,6728.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_dressing_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,17,01,floor,-8426.0,6766.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_emergency_bed,models/props_c17/furniturebed001a.mdl,17,01,floor,-7987.0,6728.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_emergency_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,17,01,floor,-8151.0,6766.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_exam_bed,models/props_c17/furniturebed001a.mdl,17,01,floor,-8669.0,6728.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_nkz_exam_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,17,01,floor,-8846.0,6766.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_reception_chair,models/props_c17/furniturechair001a.mdl,17,01,floor,-8813.0,6125.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_waiting1,models/props_trainstation/bench_indoor001a.mdl,17,01,floor,-8301.0,6111.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_waiting2,models/props_trainstation/bench_indoor001a.mdl,17,01,floor,-8180.0,6111.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f01_waiting3,models/props_trainstation/bench_indoor001a.mdl,17,01,floor,-8059.0,6111.0,74.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_medical_stock,models/props_c17/lockers001a.mdl,17,02,floor,-9112.0,6333.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_diagnostics_bed,models/props_c17/furniturebed001a.mdl,17,02,floor,-8300.0,6728.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_diagnostics_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,17,02,floor,-8426.0,6766.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_staff_bench,models/props_trainstation/bench_indoor001a.mdl,17,02,floor,-8828.0,6550.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_staff_chair,models/props_c17/furniturechair001a.mdl,17,02,floor,-8690.5,6725.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_staff_table,models/props_c17/furnituretable001a.mdl,17,02,floor,-8690.5,6770.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_ward_bed1_1,models/props_c17/furniturebed001a.mdl,17,02,floor,-8185.66,6557.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_ward_bed1_2,models/props_c17/furniturebed001a.mdl,17,02,floor,-7985.34,6557.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_ward_bed2_1,models/props_c17/furniturebed001a.mdl,17,02,floor,-8185.66,6742.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_ward_bed2_2,models/props_c17/furniturebed001a.mdl,17,02,floor,-7985.34,6742.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_17_f02_nkz_ward_linen,models/props_wasteland/controlroom_filecabinet001a.mdl,17,02,floor,-8137.5,6802.0,204.639456,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_gsr_reports_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,18,01,floor,-6681.0,6682.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_gsr_reports_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,18,01,floor,-6681.0,6739.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_gsr_reports_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,18,01,floor,-6681.0,6796.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_gsr_reports_chair,models/props_c17/furniturechair001a.mdl,18,01,floor,-6537.0,6737.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_gsr_reports_table,models/props_c17/furnituretable001a.mdl,18,01,floor,-6534.0,6783.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_requests_chair,models/props_c17/furniturechair001a.mdl,18,01,floor,-6543.0,6123.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_1,models/props_c17/furnituretable001a.mdl,18,01,floor,-6608.0,6324.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_2,models/props_c17/furnituretable001a.mdl,18,01,floor,-6489.0,6324.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_3,models/props_c17/furnituretable001a.mdl,18,01,floor,-6608.0,6496.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_4,models/props_c17/furnituretable001a.mdl,18,01,floor,-6489.0,6496.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_chair1,models/props_c17/furniturechair001a.mdl,18,01,floor,-6608.0,6278.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_chair2,models/props_c17/furniturechair001a.mdl,18,01,floor,-6489.0,6278.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_chair3,models/props_c17/furniturechair001a.mdl,18,01,floor,-6608.0,6450.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f01_service_chair4,models/props_c17/furniturechair001a.mdl,18,01,floor,-6489.0,6450.0,72.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat0_1,models/props_c17/furniturechair001a.mdl,18,02,floor,-6638.5,6617.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat0_2,models/props_c17/furniturechair001a.mdl,18,02,floor,-6592.5,6617.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat0_3,models/props_c17/furniturechair001a.mdl,18,02,floor,-6638.5,6701.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat0_4,models/props_c17/furniturechair001a.mdl,18,02,floor,-6592.5,6701.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat1_1,models/props_c17/furniturechair001a.mdl,18,02,floor,-6526.5,6617.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat1_2,models/props_c17/furniturechair001a.mdl,18,02,floor,-6480.5,6617.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat1_3,models/props_c17/furniturechair001a.mdl,18,02,floor,-6526.5,6701.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_seat1_4,models/props_c17/furniturechair001a.mdl,18,02,floor,-6480.5,6701.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_table0,models/props_c17/furnituretable001a.mdl,18,02,floor,-6615.5,6659.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_gsr_meeting_table1,models/props_c17/furnituretable001a.mdl,18,02,floor,-6503.5,6659.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_reports_cabinet,models/props_wasteland/controlroom_filecabinet001a.mdl,18,02,floor,-6492.0,6338.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_reports_chair,models/props_c17/furniturechair001a.mdl,18,02,floor,-6569.0,6273.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_18_f02_reports_desk,models/props_c17/furnituretable001a.mdl,18,02,floor,-6568.0,6228.0,202.493701,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_19_f01_p01,models/props_junk/wood_crate001a.mdl,19,01,floor,-5641.7,7169.35,74.959664,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_19_f01_p02,models/props_junk/wood_crate001a.mdl,19,01,floor,-5699.96,7240.36,74.959664,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_19_f01_p03,models/props_c17/furnituretable001a.mdl,19,01,floor,-4194.91,7287.7,74.959664,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_19_f01_p04,models/props_c17/lockers001a.mdl,19,01,floor,-4185.2,7503.36,74.959664,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_19_f01_p05,models/props_c17/oildrum001.mdl,19,01,floor,-4214.33,7429.72,74.959664,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_20_f01_p01,models/props_junk/wood_crate001a.mdl,20,01,floor,-6148.7,7978.15,95.627073,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_20_f01_p02,models/props_junk/wood_crate001a.mdl,20,01,floor,-6179.96,8088.04,95.627073,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_20_f01_p03,models/props_c17/furnituretable001a.mdl,20,01,floor,-5372.41,8161.3,95.627073,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_20_f01_p04,models/props_c17/lockers001a.mdl,20,01,floor,-5367.2,8495.04,95.627073,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_20_f01_p05,models/props_c17/oildrum001.mdl,20,01,floor,-5382.83,8381.08,95.627073,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_21_f01_p01,models/props_junk/wood_crate001a.mdl,21,01,floor,-4802.9,7968.85,94.704293,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_21_f01_p02,models/props_junk/wood_crate001a.mdl,21,01,floor,-4841.72,8080.36,94.704293,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_21_f01_p03,models/props_c17/furnituretable001a.mdl,21,01,floor,-3838.87,8154.7,94.704293,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_21_f01_p04,models/props_c17/lockers001a.mdl,21,01,floor,-3832.4,8493.36,94.704293,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_21_f01_p05,models/props_c17/oildrum001.mdl,21,01,floor,-3851.81,8377.72,94.704293,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_foreman_bench,models/props_trainstation/bench_indoor001a.mdl,22,01,floor,-3089.0,7137.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_foreman_chair,models/props_c17/furniturechair001a.mdl,22,01,floor,-3205.0,7111.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_foreman_table,models/props_c17/furnituretable001a.mdl,22,01,floor,-3205.0,7066.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_tools_case0,models/props_wasteland/controlroom_filecabinet001a.mdl,22,01,floor,-2855.0,7149.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_tools_case1,models/props_wasteland/controlroom_filecabinet001a.mdl,22,01,floor,-2855.0,7092.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_tools_case2,models/props_wasteland/controlroom_filecabinet001a.mdl,22,01,floor,-2855.0,7035.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_tools_chair,models/props_c17/furniturechair001a.mdl,22,01,floor,-2969.0,7111.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_factory_tools_table,models/props_c17/furnituretable001a.mdl,22,01,floor,-2972.0,7065.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_finished_crate1,models/props_junk/wood_crate001a.mdl,22,01,floor,-2094.0,7051.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_finished_crate2,models/props_junk/wood_crate001a.mdl,22,01,floor,-2164.0,7051.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_22_f01_finished_crate3,models/props_junk/wood_crate001a.mdl,22,01,floor,-2234.0,7051.0,58.041487,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_dishes,models/props_c17/furnituretable001a.mdl,23,01,floor,-10986.0,1055.0,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_fridge,models/props_c17/furniturefridge001a.mdl,23,01,floor,-10995.0,1074.0,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall11_seat1,models/props_c17/furniturechair001a.mdl,23,01,floor,-11871.22,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall11_seat2,models/props_c17/furniturechair001a.mdl,23,01,floor,-11757.22,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall11_seat3,models/props_c17/furniturechair001a.mdl,23,01,floor,-11814.22,766.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall11_seat4,models/props_c17/furniturechair001a.mdl,23,01,floor,-11814.22,860.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall11_table,models/props_c17/furnituretable001a.mdl,23,01,floor,-11814.22,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall12_seat1,models/props_c17/furniturechair001a.mdl,23,01,floor,-11871.22,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall12_seat2,models/props_c17/furniturechair001a.mdl,23,01,floor,-11757.22,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall12_seat3,models/props_c17/furniturechair001a.mdl,23,01,floor,-11814.22,1018.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall12_seat4,models/props_c17/furniturechair001a.mdl,23,01,floor,-11814.22,1112.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall12_table,models/props_c17/furnituretable001a.mdl,23,01,floor,-11814.22,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall21_seat1,models/props_c17/furniturechair001a.mdl,23,01,floor,-11670.02,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall21_seat2,models/props_c17/furniturechair001a.mdl,23,01,floor,-11556.02,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall21_seat3,models/props_c17/furniturechair001a.mdl,23,01,floor,-11613.02,766.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall21_seat4,models/props_c17/furniturechair001a.mdl,23,01,floor,-11613.02,860.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall21_table,models/props_c17/furnituretable001a.mdl,23,01,floor,-11613.02,813.25,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall22_seat1,models/props_c17/furniturechair001a.mdl,23,01,floor,-11670.02,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall22_seat2,models/props_c17/furniturechair001a.mdl,23,01,floor,-11556.02,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall22_seat3,models/props_c17/furniturechair001a.mdl,23,01,floor,-11613.02,1018.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall22_seat4,models/props_c17/furniturechair001a.mdl,23,01,floor,-11613.02,1112.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_hall22_table,models/props_c17/furnituretable001a.mdl,23,01,floor,-11613.02,1065.6,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_preparation,models/props_c17/furnituretable001a.mdl,23,01,floor,-11092.0,860.0,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_provisions,models/props_junk/wood_crate001a.mdl,23,01,floor,-11001.0,1154.0,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_23_f01_stove,models/props_c17/furniturestove001a.mdl,23,01,floor,-10992.0,760.0,7.796427,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f01_p01,models/props_junk/wood_crate001a.mdl,rad01,01,floor,1808.9,-7667.65,31.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f01_p02,models/props_junk/wood_crate001a.mdl,rad01,01,floor,1894.52,-7785.64,31.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f01_p03,models/props_c17/furnituretable001a.mdl,rad01,01,floor,-317.33,-7864.3,31.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f01_p04,models/props_c17/lockers001a.mdl,rad01,01,floor,-331.6,-8222.64,31.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f01_p05,models/props_c17/oildrum001.mdl,rad01,01,floor,-288.79,-8100.28,31.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f02_p01,models/props_junk/wood_crate001a.mdl,rad01,02,floor,1808.9,-7667.65,255.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f02_p02,models/props_junk/wood_crate001a.mdl,rad01,02,floor,1894.52,-7785.64,255.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f02_p03,models/props_c17/furnituretable001a.mdl,rad01,02,floor,-317.33,-7864.3,255.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f02_p04,models/props_c17/lockers001a.mdl,rad01,02,floor,-331.6,-8222.64,255.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad01_f02_p05,models/props_c17/oildrum001.mdl,rad01,02,floor,-288.79,-8100.28,255.345944,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad02_f01_p01,models/props_junk/wood_crate001a.mdl,rad02,01,floor,6725.9,-7197.85,71.157169,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad02_f01_p02,models/props_junk/wood_crate001a.mdl,rad02,01,floor,6780.92,-7422.76,71.157169,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad02_f01_p03,models/props_c17/furnituretable001a.mdl,rad02,01,floor,5359.57,-7572.7,71.157169,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad02_f01_p04,models/props_c17/lockers001a.mdl,rad02,01,floor,5350.4,-8255.76,71.157169,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad02_f01_p05,models/props_c17/oildrum001.mdl,rad02,01,floor,5377.91,-8022.52,71.157169,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f01_p01,models/props_junk/wood_crate001a.mdl,rad03,01,floor,8940.5,-8025.25,24.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f01_p02,models/props_junk/wood_crate001a.mdl,rad03,01,floor,9003.8,-8091.4,24.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f01_p03,models/props_c17/furnituretable001a.mdl,rad03,01,floor,7368.55,-8135.5,24.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f01_p04,models/props_c17/lockers001a.mdl,rad03,01,floor,7358.0,-8336.4,24.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f01_p05,models/props_c17/oildrum001.mdl,rad03,01,floor,7389.65,-8267.8,24.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f02_p01,models/props_junk/wood_crate001a.mdl,rad03,02,floor,8940.5,-8025.25,248.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f02_p02,models/props_junk/wood_crate001a.mdl,rad03,02,floor,9003.8,-8091.4,248.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f02_p03,models/props_c17/furnituretable001a.mdl,rad03,02,floor,7368.55,-8135.5,248.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f02_p04,models/props_c17/lockers001a.mdl,rad03,02,floor,7358.0,-8336.4,248.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad03_f02_p05,models/props_c17/oildrum001.mdl,rad03,02,floor,7389.65,-8267.8,248.035711,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad_yard_f01_pad1,models/props_wasteland/cargo_container01b.mdl,rad_yard,01,floor,6586.576271,-6631.514607,61.285037,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_rad_yard_f01_pad2,models/props_wasteland/cargo_container01.mdl,rad_yard,01,floor,7250.440678,-6605.483146,48.304033,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st01_f01_p01,models/props_c17/furniturebed001a.mdl,st01,01,floor,3642.98,8359.28,44.569236,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st01_f01_p02,models/props_c17/furnituretable001a.mdl,st01,01,floor,3833.04,8370.63,44.569236,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st01_f01_p03,models/props_c17/furniturechair001a.mdl,st01,01,floor,3879.45,8370.63,44.569236,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st01_f01_p04,models/props_c17/lockers001a.mdl,st01,01,floor,3908.18,8034.67,44.569236,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st01_f01_p05,models/props_c17/furniturecouch001a.mdl,st01,01,floor,3753.48,8055.1,44.569236,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st02_f01_p01,models/props_c17/furniturebed001a.mdl,st02,01,floor,4816.4,8022.82,38.772406,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st02_f01_p02,models/props_c17/furnituretable001a.mdl,st02,01,floor,4833.15,7755.36,38.772406,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st02_f01_p03,models/props_c17/furniturechair001a.mdl,st02,01,floor,4833.15,7690.05,38.772406,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st02_f01_p04,models/props_c17/lockers001a.mdl,st02,01,floor,4337.35,7649.62,38.772406,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st02_f01_p05,models/props_c17/furniturecouch001a.mdl,st02,01,floor,4367.5,7867.32,38.772406,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st03_f01_p01,models/props_c17/furniturebed001a.mdl,st03,01,floor,3738.1,7337.92,47.488905,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st03_f01_p02,models/props_c17/furnituretable001a.mdl,st03,01,floor,3604.8,7328.07,47.488905,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st03_f01_p03,models/props_c17/furniturechair001a.mdl,st03,01,floor,3572.25,7328.07,47.488905,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st03_f01_p04,models/props_c17/lockers001a.mdl,st03,01,floor,3552.1,7619.63,47.488905,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st03_f01_p05,models/props_c17/furniturecouch001a.mdl,st03,01,floor,3660.6,7601.9,47.488905,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st04_f01_p01,models/props_c17/furniturebed001a.mdl,st04,01,floor,5946.08,7409.5,55.263155,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st04_f01_p02,models/props_c17/furnituretable001a.mdl,st04,01,floor,5970.93,7302.0,55.263155,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st04_f01_p03,models/props_c17/furniturechair001a.mdl,st04,01,floor,5970.93,7275.75,55.263155,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st04_f01_p04,models/props_c17/lockers001a.mdl,st04,01,floor,5235.37,7259.5,55.263155,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st04_f01_p05,models/props_c17/furniturecouch001a.mdl,st04,01,floor,5280.1,7347.0,55.263155,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st05_f01_p01,models/props_c17/furniturebed001a.mdl,st05,01,floor,4514.48,7040.38,40.330492,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st05_f01_p02,models/props_c17/furnituretable001a.mdl,st05,01,floor,4534.83,6912.24,40.330492,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st05_f01_p03,models/props_c17/furniturechair001a.mdl,st05,01,floor,4534.83,6880.95,40.330492,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st05_f01_p04,models/props_c17/lockers001a.mdl,st05,01,floor,3932.47,6861.58,40.330492,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st05_f01_p05,models/props_c17/furniturecouch001a.mdl,st05,01,floor,3969.1,6965.88,40.330492,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st06_f01_p01,models/props_c17/furniturebed001a.mdl,st06,01,floor,5154.32,6550.18,47.673294,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st06_f01_p02,models/props_c17/furnituretable001a.mdl,st06,01,floor,5167.47,6344.64,47.673294,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st06_f01_p03,models/props_c17/furniturechair001a.mdl,st06,01,floor,5167.47,6294.45,47.673294,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st06_f01_p04,models/props_c17/lockers001a.mdl,st06,01,floor,4778.23,6263.38,47.673294,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_st06_f01_p05,models/props_c17/furniturecouch001a.mdl,st06,01,floor,4801.9,6430.68,47.673294,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_u01_f01_p01,models/props_junk/wood_crate001a.mdl,u01,01,floor,-10704.1,41.75,-9.41812,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_u01_f01_p02,models/props_junk/wood_crate001a.mdl,u01,01,floor,-10652.68,-8.2,-9.41812,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_u01_f01_p03,models/props_c17/furnituretable001a.mdl,u01,01,floor,-11981.03,-41.5,-9.41812,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_u01_f01_p04,models/props_c17/lockers001a.mdl,u01,01,floor,-11989.6,-193.2,-9.41812,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_u01_f01_p05,models/props_c17/oildrum001.mdl,u01,01,floor,-11963.89,-141.4,-9.41812,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk01_f01_p01,models/props_c17/furniturebed001a.mdl,vdk01,01,floor,10244.24,4336.54,23.213794,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk01_f01_p02,models/props_c17/furnituretable001a.mdl,vdk01,01,floor,10283.79,4063.92,23.213794,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk01_f01_p03,models/props_c17/furniturechair001a.mdl,vdk01,01,floor,10283.79,3997.35,23.213794,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk01_f01_p04,models/props_c17/lockers001a.mdl,vdk01,01,floor,9113.11,3956.14,23.213794,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk01_f01_p05,models/props_c17/furniturecouch001a.mdl,vdk01,01,floor,9184.3,4178.04,23.213794,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk02_f01_p01,models/props_c17/furniturebed001a.mdl,vdk02,01,floor,8997.28,2875.94,-14.262072,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk02_f01_p02,models/props_c17/furnituretable001a.mdl,vdk02,01,floor,8988.63,3231.12,-14.262072,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk02_f01_p03,models/props_c17/furniturechair001a.mdl,vdk02,01,floor,8988.63,3317.85,-14.262072,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk02_f01_p04,models/props_c17/lockers001a.mdl,vdk02,01,floor,9244.67,3371.54,-14.262072,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk02_f01_p05,models/props_c17/furniturecouch001a.mdl,vdk02,01,floor,9229.1,3082.44,-14.262072,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk03_f01_p01,models/props_c17/furniturebed001a.mdl,vdk03,01,floor,9497.92,2875.94,-2.636728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk03_f01_p02,models/props_c17/furnituretable001a.mdl,vdk03,01,floor,9488.07,3231.12,-2.636728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk03_f01_p03,models/props_c17/furniturechair001a.mdl,vdk03,01,floor,9488.07,3317.85,-2.636728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk03_f01_p04,models/props_c17/lockers001a.mdl,vdk03,01,floor,9779.63,3371.54,-2.636728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk03_f01_p05,models/props_c17/furniturecouch001a.mdl,vdk03,01,floor,9761.9,3082.44,-2.636728,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk04_f01_p01,models/props_c17/furniturebed001a.mdl,vdk04,01,floor,10028.08,2871.38,7.252064,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk04_f01_p02,models/props_c17/furnituretable001a.mdl,vdk04,01,floor,10017.93,3216.24,7.252064,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk04_f01_p03,models/props_c17/furniturechair001a.mdl,vdk04,01,floor,10017.93,3300.45,7.252064,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk04_f01_p04,models/props_c17/lockers001a.mdl,vdk04,01,floor,10318.37,3352.58,7.252064,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk04_f01_p05,models/props_c17/furniturecouch001a.mdl,vdk04,01,floor,10300.1,3071.88,7.252064,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk05_f01_p01,models/props_junk/wood_crate001a.mdl,vdk05,01,floor,11373.55,4129.7,0.927662,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk05_f01_p02,models/props_junk/wood_crate001a.mdl,vdk05,01,floor,11454.28,4195.16,0.927662,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk05_f01_p03,models/props_c17/furnituretable001a.mdl,vdk05,01,floor,11508.1,2504.11,0.927662,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk05_f01_p04,models/props_c17/lockers001a.mdl,vdk05,01,floor,11753.28,2493.2,0.927662,UNTESTED,scripts/kotun_structures.py
+kotun_mount_floor_vdk05_f01_p05,models/props_c17/oildrum001.mdl,vdk05,01,floor,11669.56,2525.93,0.927662,UNTESTED,scripts/kotun_structures.py
+kotun_mount_surface_11_f01_p02__11_f01_p01,models/props_c17/cashregister01a.mdl,11,01,surface,-11944.7,2580.61,Модель столешницы,UNTESTED,scripts/kotun_structures.py
+kotun_mount_surface_14_f01_p02__14_f01_p01,models/props_c17/cashregister01a.mdl,14,01,surface,-11185.1,4955.35,Модель столешницы,UNTESTED,scripts/kotun_structures.py
+kotun_mount_surface_14_f02_p02__14_f02_p01,models/props_c17/cashregister01a.mdl,14,02,surface,-11185.1,4955.35,Модель столешницы,UNTESTED,scripts/kotun_structures.py
