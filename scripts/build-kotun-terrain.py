@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Собирает рельеф, материалы и план Комсомольска-на-Котуне."""
-from collections import deque
+from collections import Counter, deque
 import csv
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -12,9 +12,10 @@ from srctools.vmf import VMF
 from srctools.vtf import ImageFormats, VTF, VTFFlags
 
 from kotun_layout import LANDMARKS, LOTS, ROADS, WALLS, atlas_bounds, stations
+from kotun_landscape import HILL_TRAIL, hill_relief, segment_distances
 from kotun_structures import (FACADES, FOG_COLOR, FOG_DENSITY, FOG_END, FOG_START, SIGNS, building_frame, displacement, foundation,
                               render_buildings, render_forest, render_landmarks, render_roads,
-                              render_skybox, render_wall)
+                              render_shore_ice, render_skybox, render_wall, road_surfaces)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +99,7 @@ def terrain(x, y):
     ground += 163 * footprint(u, v, RIDGE, (288, 81), 10)
     ground += 114 * footprint(u, v, (1364, 882), (159, 72), 5)
     ground += 115 * footprint(u, v, (789, 802), (133, 63), 9)
+    ground += hill_relief(u, v, HILL, RIDGE, footprint, smoothstep)
 
     distance = river_distance(x, y)
     join_x, join_y = world(*JUNCTION)
@@ -112,8 +114,9 @@ def terrain(x, y):
 
 def road_layout():
     result = []
+    junctions = {point for point, count in Counter(point for road in ROADS for point in road.points).items() if count > 1}
     for road in ROADS:
-        xy, offsets, transverse = stations(road, world)
+        xy, offsets, transverse = stations(road, world, junctions)
         height = terrain(xy[:, 0], xy[:, 1])[0] + 8
         span = None
         if road.bridge:
@@ -168,6 +171,8 @@ def mesh(routes):
     shore = (1 - smoothstep(120, 450, distance)) * smoothstep(WATER_Z - 15, WATER_Z + 45, z)
     rubble = 0.7 * smoothstep(0.10, 0.57, slope)
     rubble += 0.34 * shore
+    track = segment_distances(x[None, :], y[:, None], np.array([world(*point) for point in HILL_TRAIL]))
+    rubble = np.maximum(rubble, .62 * (1 - smoothstep(19, 85, track)))
     return x, y, np.round(z, 3), np.round(np.clip(rubble, 0, 1) * 255)
 
 
@@ -177,7 +182,7 @@ def build_vmf(x, y, z, blend, routes):
     vmf.spawn["maxpropscreenwidth"] = -1
     vmf.spawn["detailvbsp"] = "detail.vbsp"
     vmf.spawn["detailmaterial"] = "detail/detailsprites"
-    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R3"
+    vmf.spawn["comment"] = "Project Wagtail / Kotun / city v0.8 R4"
 
     # Displacement не герметизирует карту. Геометрия неба закрывает её со всех сторон.
     for low, high in (
@@ -218,15 +223,16 @@ def build_vmf(x, y, z, blend, routes):
         return sample_mesh(z, *draft(px, py))
 
     road_results = list(render_roads(vmf, routes, ground))
+    render_shore_ice(vmf, RIVER, world, ground, WATER_Z, routes, X_LIMIT, Y_LIMIT)
     render_wall(vmf, world, ground)
     render_buildings(vmf, world, ground, (DRAFT_WIDTH, DRAFT_HEIGHT))
     render_landmarks(vmf, world, ground)
     render_forest(vmf, world, ground, routes, (DRAFT_WIDTH, DRAFT_HEIGHT), WATER_Z)
-    render_cameras(vmf, ground)
+    render_cameras(vmf, ground, routes)
     outgoing_rivers = ((world(*RIVER[0][0]), (449, 1688), 49),
                        (world(*RIVER[1][-1]), (-1686, -983), 55),
                        (world(*RIVER[2][-1]), (1686, -262), 52))
-    render_skybox(vmf, ground, X_LIMIT, Y_LIMIT, outgoing_rivers, WATER_Z)
+    render_skybox(vmf, ground, X_LIMIT, Y_LIMIT, outgoing_rivers, WATER_Z, world)
 
     vmf.create_ent("light_environment", origin="256 2048 1400", angles="0 210 0", pitch=-28,
                    _light="222 220 208 210", _ambient="161 183 211 115",
@@ -249,7 +255,7 @@ def build_vmf(x, y, z, blend, routes):
     return road_results
 
 
-def render_cameras(vmf, ground):
+def render_cameras(vmf, ground, routes):
     outline = {lot.id: building_frame(lot, (DRAFT_WIDTH, DRAFT_HEIGHT), world) for lot in LOTS}
     kinds = {lot.id: lot.kind for lot in LOTS}
 
@@ -272,6 +278,10 @@ def render_cameras(vmf, ground):
         return (Vec(*(center + tangent * u + normal * v), floor + 62),
                 Vec(*(center + tangent * look_u + normal * look_v), floor + 57))
 
+    crossing, deck = next((route, surface[2]) for route, surface in zip(routes, road_surfaces(routes, ground))
+                          if route[0].bridge == "B01")
+    _, points, _, _, _, (first, last) = crossing
+    crossing_view = Vec(*points[(first + last) // 2], deck[first] + 63)
     cameras = [
         ("K01", "Биржа труда", *facade("05", across=154, approach=165)),
         ("K02", "Двор ПР-92", at(556, 223), at(511, 196, 89)),
@@ -306,6 +316,12 @@ def render_cameras(vmf, ground):
         ("K04b", "КПГБ · кабинет регистрации", *room("09", 0, -315, -59, -332, 114)),
         ("K09a", "Автовокзал · касса и зал", *room("13", 0, 45, -283, 327, -269)),
         ("K18a", "ГСР · зал ведомств", *room("18", 0, -34, -222, 188, -93)),
+        ("R4A", "Двор ПР-92", at(544, 226), at(505, 207, 89)),
+        ("R4B", "Улица от биржи труда", at(455, 474), at(265, 490, 73)),
+        ("R4C", "Восточный мост · высота 210", crossing_view, at(*HILL, 31)),
+        ("R4D", "Лесной подход к Стае", at(1517, 222), at(1378, 166, 68)),
+        ("R4E", "Хозяйственный подъезд к заводу", at(755, 73), at(754, 113, 93)),
+        ("R4F", "У столовой", at(139, 662), at(79, 592, 67)),
     ]
     with CAMERA_PATH.open("w", encoding="utf-8", newline="") as file:
         rows = csv.writer(file, lineterminator="\n")
@@ -362,14 +378,15 @@ def build_materials():
             du, dv = rng.integers(-frequency, frequency + 1, size=2)
             noise += np.cos(du * u + dv * v + rng.uniform(0, np.pi * 2)) / count
     surfaces = {
-        "snow": ((185, 194, 198), 28), "stone": ((124, 129, 126), 42),
+        "snow": ((202, 211, 217), 24), "stone": ((124, 129, 126), 42),
         "asphalt": ((77, 82, 82), 23), "gravel": ((131, 128, 118), 34),
         "concrete": ((143, 149, 147), 29), "wall": ((130, 137, 132), 35),
         "plaster": ((184, 183, 166), 22), "brick": ((153, 94, 77), 25),
         "metal": ((84, 97, 101), 24), "maroon": ((113, 66, 64), 21),
         "wood": ((107, 86, 70), 28), "window": ((52, 70, 80), 12),
         "blue": ((86, 131, 133), 21), "horizon": ((145, 161, 166), 18),
-        "horizon_water": ((73, 96, 106), 12), "horizon_industry": ((104, 119, 124), 15),
+        "horizon_water": ((92, 116, 128), 12), "horizon_industry": ((115, 130, 137), 15),
+        "horizon_housing": ((149, 158, 157), 11), "horizon_roof": ((101, 114, 122), 14),
         "tile": ((159, 164, 151), 10), "fixture": ((220, 228, 199), 5), "door": ((90, 112, 111), 16),
         "silicate": ((181, 178, 161), 20), "frame": ((77, 89, 87), 12),
         "glass": ((132, 156, 162), 8), "glass_warm": ((200, 178, 143), 7),
@@ -381,6 +398,10 @@ def build_materials():
         "roof_clinic": ((55, 74, 91), 17),
         "wall_r3_office": ((126, 145, 131), 11), "wall_r3_home": ((89, 113, 108), 12),
         "wall_r3_clinic": ((128, 155, 160), 11), "wall_r3_kvd": ((103, 113, 120), 13),
+        "road_slush": ((72, 78, 80), 22), "road_packed": ((164, 170, 169), 32),
+        "road_joint": ((79, 84, 85), 22), "road_bridge": ((108, 116, 120), 20),
+        "ice_edge": ((171, 196, 209), 25), "snow_roof": ((213, 221, 225), 15),
+        "granite": ((90, 101, 104), 50),
     }
     row, col = np.indices(noise.shape)
     for name, (tint, strength) in surfaces.items():
@@ -402,27 +423,41 @@ def build_materials():
         elif name.startswith("wall_r3_"):
             texture[:161] = np.array((203, 202, 189)) + noise[:161, :, None] * 13
             texture[247:] = np.array((77, 89, 87)) + noise[247:, :, None] * 8
+        elif name in ("road_slush", "road_packed", "road_bridge"):
+            cross = (col - 127.5) / 127.5
+            edge = smoothstep(.58, .98, abs(cross) + .21 * noise)
+            grooves = np.exp(-((abs(cross) - .37) / .084) ** 2) + .64 * np.exp(-((abs(cross) - .16) / .067) ** 2)
+            slush = np.array((140, 147, 147) if name != "road_packed" else (196, 202, 205))
+            texture = texture * (1 - edge[:, :, None]) + slush * edge[:, :, None]
+            texture -= (grooves * (1 - edge))[:, :, None] * (16 if name != "road_bridge" else 8)
+        elif name == "ice_edge":
+            pattern = noise + .15 * np.sin(u * 29 + v * 3)
+            texture[np.abs(pattern + .12) < .024] += 18
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
         pixels[:, :, :3] = np.clip(texture, 0, 255)
         flags = VTFFlags.ANISOTROPIC
         if name.startswith("wall_r3_"):
             flags |= VTFFlags.CLAMP_T
+        elif name in ("road_slush", "road_packed", "road_bridge"):
+            flags |= VTFFlags.CLAMP_S
         vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.DXT1, flags=flags)
         vtf.get().copy_from(pixels.tobytes())
         with (MATERIALS / f"{name}.vtf").open("wb") as file:
             vtf.save(file)
-        if name in ("snow", "stone"):
+        if name in ("snow", "stone", "snow_roof"):
             continue
         shader = "UnlitGeneric" if name.startswith("horizon") else "LightmappedGeneric"
         glass = name in ("glass", "glass_warm")
         surface = "glass" if glass else "metal" if name in ("metal", "maroon", "frame") else "wood" if name == "wood" else "concrete"
+        surface = {"road_packed": "snow", "ice_edge": "ice"}.get(name, surface)
         transparency = '\t"$translucent" "1"\n\t"%compileTranslucent" "1"\n\t"$alpha" "0.38"\n\t"$nocull" "1"\n' if glass else ""
         (MATERIALS / f"{name}.vmt").write_text(
-            f'"{shader}"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n\t"$surfaceprop" "{surface}"\n{transparency}}}\n',
+            f'"{shader}"\n{{\n\t"$basetexture" "wagtail_kotun/{name}"\n'
+            f'\t"$surfaceprop" "{surface}"\n{transparency}}}\n',
             encoding="ascii",
         )
     (MATERIALS / "roof_snow.vmt").write_text(
-        '"LightmappedGeneric"\n{\n\t"$basetexture" "wagtail_kotun/snow"\n\t"$surfaceprop" "snow"\n}\n',
+        '"LightmappedGeneric"\n{\n\t"$basetexture" "wagtail_kotun/snow_roof"\n\t"$surfaceprop" "snow"\n}\n',
         encoding="ascii",
     )
     bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -450,10 +485,10 @@ def build_materials():
 def build_sky_materials():
     """Мягкое пасмурное небо с непрерывным градиентом на рёбрах куба."""
     SKY_MATERIALS.mkdir(parents=True, exist_ok=True)
-    size = 256
+    size = 512
     u, v = np.meshgrid(np.linspace(-1, 1, size), np.linspace(1, -1, size))
     radius = np.sqrt(1 + u * u + v * v)
-    horizon = np.array([161, 174, 178])
+    horizon = np.array([163, 177, 186])
     rng = np.random.default_rng(108)
     for face in ("ft", "lf", "bk", "rt", "up", "dn"):
         height = (1 if face == "up" else -1 if face == "dn" else v) / radius
@@ -467,6 +502,12 @@ def build_sky_materials():
             cloud += np.sin(wave[0] * u + wave[1] * v + rng.uniform(0, 6.28))
         fade = (1 - u * u) * (1 - v * v) * smoothstep(-.2, .4, height)
         rgb += (cloud * fade * 2.75)[:, :, None]
+        if face not in ("up", "dn"):
+            # Пояс леса остаётся видимым и при выключенном 3D-заднике.
+            rim = 1 - u * u
+            ridges = .010 + rim * (.013 + .008 * np.sin(12 * u) + .003 * np.sin(111 * u))
+            grove = (1 - smoothstep(ridges - .005, ridges + .006, height)) * smoothstep(-.17, -.045, height)
+            rgb -= grove[:, :, None] * np.array([19, 16, 14])
         pixels = np.full((size, size, 4), 255, dtype=np.uint8)
         pixels[:, :, :3] = np.clip(rgb, 0, 255)
         vtf = VTF(size, size, version=(7, 2), fmt=ImageFormats.BGR888,
@@ -515,7 +556,7 @@ def build_plan(z, routes):
     ink, sand, faint = "#eee9d9", "#d9c292", "#a9b5b1"
     draw.text((margin, 24), "КОМСОМОЛЬСК-НА-КОТУНЕ", font=title, fill=ink)
     draw.text((margin, 72), "ГОРОДСКИЕ КВАРТАЛЫ И ОКРАИНЫ", font=small, fill=faint)
-    draw.text((width + margin, 70), "614 × 434 м   /   ВЕРСИЯ 0.7", font=medium, fill=sand, anchor="ra")
+    draw.text((width + margin, 70), "614 × 434 м   /   v0.8 R4", font=medium, fill=sand, anchor="ra")
     draw.rectangle((margin - 1, top - 1, width + margin, top + height), outline="#6d7972")
 
     def canvas(u, v):
@@ -524,6 +565,7 @@ def build_plan(z, routes):
     for road in ROADS:
         draw.line([canvas(*point) for point in road.points], fill="#e1d6b8" if road.urban else "#b8a88a",
                   width=max(2, round(road.width * width / (2 * X_LIMIT))), joint="curve")
+    draw.line([canvas(*point) for point in HILL_TRAIL], fill="#d0a852", width=2, joint="curve")
     for chain in WALLS:
         draw.line([canvas(*point) for point in chain], fill="#484c4b", width=5, joint="curve")
     for lot in LOTS:
@@ -650,14 +692,14 @@ def validate(x, y, z, blend, road_results):
 
 
 def pack():
-    archive = ROOT / "downloads" / f"{NAME}-v08-r3-source.zip"
+    archive = ROOT / "downloads" / f"{NAME}-v08-r4-source.zip"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(archive, "w", ZIP_DEFLATED) as output:
         output.write(VMF_PATH, f"mapsrc/{VMF_PATH.name}")
         for path in sorted([*MATERIALS.iterdir(), *SKY_MATERIALS.glob(SKY_NAME + "*")]):
             output.write(path, f"garrysmod/{path.relative_to(ROOT)}")
         output.write(PLAN_PATH, PLAN_PATH.relative_to(ROOT))
-        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r3*"))):
+        for path in (CAMERA_PATH, ATLAS_PATH, *sorted((ROOT / "docs").glob("kotun-v08-r4*"))):
             output.write(path, path.relative_to(ROOT))
         autorun = Path("lua/autorun/server/sv_wagtail_kotun_mounts.lua")
         source = ROOT / autorun
@@ -666,7 +708,7 @@ def pack():
         output.write(source, f"garrysmod/{autorun}")
         for script in ("build-kotun-terrain.py", "kotun_layout.py", "kotun_structures.py",
                        "kotun_props.py", "kotun_architecture.py", "kotun_storeys.py", "kotun_interiors.py",
-                       "kotun_departments.py", "check-kotun-bsp.py"):
+                       "kotun_departments.py", "kotun_landscape.py", "check-kotun-bsp.py"):
             output.write(ROOT / "scripts" / script, f"scripts/{script}")
     print(archive.relative_to(ROOT))
 

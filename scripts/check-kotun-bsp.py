@@ -12,9 +12,11 @@ import runpy
 from srctools import Vec
 from srctools.bsp import BSP, BSP_LUMPS as L, BrushContents as C, VisLeaf
 from kotun_interiors import HOME_PATHS
+from kotun_landscape import HILL_TRAIL
 from kotun_layout import LOTS
 from kotun_storeys import Storeys
-from kotun_structures import FACADES, building_frame, building_stairs, foundation, road_surfaces
+from kotun_structures import (FACADES, FOG_DENSITY, FOG_END, FOG_START, SKY_SCALE, building_frame,
+                              building_stairs, foundation, junction_bands, road_surfaces)
 
 m = runpy.run_path(str(Path(__file__).with_name('build-kotun-terrain.py')))
 routes = m['road_layout']()
@@ -42,7 +44,7 @@ assert counts['lot'] == 45 and counts['reserve'] == 1 and counts['bridge'] == 3 
 assert counts['service'] == 14 and counts['registry'] == 9
 assert {'kotun_node_m09', 'kotun_node_m10', 'kotun_service_factoryworks', 'kotun_service_canteen'} <= ents.keys()
 assert counts['entry'] == 45
-assert sum(name.startswith('kotun_camera_') for name in ents) == 33
+assert sum(name.startswith('kotun_camera_') for name in ents) == 39
 assert sum(name.startswith('kotun_r2door_') for name in ents) == 17
 assert sum(name.startswith('kotun_r3door_') for name in ents) == 38
 assert {"kotun_entry_10_r1", "kotun_entry_16_r1", "kotun_entry_17_r1",
@@ -51,7 +53,8 @@ props = list(bsp.ents.by_class['prop_dynamic_override'])
 print('Моделей HL2:', len(props), flush=True)
 assert len(props) > 400 and all(e['model'].startswith('models/props_') for e in props)
 sky = [e for e in props if e['targetname'] == 'kotun_horizon']
-assert len(sky) >= 200 and all(0 < float(e['modelscale']) < .2 for e in sky)
+assert len(sky) >= 130 and all(0 < float(e['modelscale']) < .2 for e in sky)
+assert all(not e["model"].startswith("models/props_buildings/") for e in sky)
 assert all(f.compress_type == 0 for f in bsp.pakfile.infolist()) and bsp.pakfile.testzip() is None
 contents = {name.casefold() for name in bsp.pakfile.namelist()}
 material_dir = Path(__file__).resolve().parents[1] / "materials"
@@ -113,6 +116,32 @@ def actual_area(v):
 world_area, sky_area = actual_area(leaf(Vec(-4500,32,500))), actual_area(area)
 print('World area', world_area, 'sky area', sky_area, area.contents, Counter(actual_area(leaf(Vec.from_str(e['origin']))) for e in sky), flush=True)
 assert sky_area != world_area and all(actual_area(leaf(Vec.from_str(e['origin'])))==sky_area for e in sky)
+camera, = bsp.ents.by_class["sky_camera"]
+fog, = bsp.ents.by_class["env_fog_controller"]
+assert float(camera["scale"]) == SKY_SCALE
+for key, wanted in (("fogstart", FOG_START), ("fogend", FOG_END), ("fogmaxdensity", FOG_DENSITY)):
+    assert abs(float(fog[key]) - wanted) < .02
+    ratio = SKY_SCALE if key != "fogmaxdensity" else 1
+    assert abs(float(camera[key]) * ratio - wanted) < .02
+silhouettes = []
+for name, roof in ents.items():
+    if not name.startswith("kotun_r4sky_roof_"):
+        continue
+    p = Vec.from_str(roof["origin"])
+    base = Vec.from_str(ents[name.replace("_roof_", "_base_")]["origin"])
+    assert actual_area(leaf(p + Vec(0, 0, 1))) == sky_area
+    assert embedded(p - Vec(0, 0, .8), False)
+    assert not embedded(p + Vec(0, 0, .8), False)
+    silhouettes.append((p.z - base.z) * SKY_SCALE / m["UNITS_PER_METRE"])
+assert len(silhouettes) >= 32 and 6.9 <= min(silhouettes) <= max(silhouettes) <= 11
+ice = [e for name, e in ents.items() if name.startswith("kotun_r4ice_")]
+assert len(ice) >= 12 and all(e["classname"] == "func_brush" and e["solidity"] == "1" for e in ice)
+assert sum(name.startswith("kotun_r4pier_") for name in ents) == 5
+for name, pier in ents.items():
+    if name.startswith("kotun_r4pier_"):
+        assert embedded(Vec.from_str(pier["origin"]), False)
+print("Задник:", len(silhouettes), "корпусов", round(min(silhouettes), 2), "–", round(max(silhouettes), 2),
+      "м. Фрагменты наледи:", len(ice), flush=True)
 for e in bsp.ents.entities:
     if e['classname'].startswith('info_player_') or e['targetname'].startswith(
         ('kotun_service_', 'kotun_registry_', 'kotun_winter_', 'kotun_camera_')
@@ -123,7 +152,13 @@ for e in bsp.ents.entities:
 samples=0
 route_errors=[]
 unsupported=[]
-for (road,xy,offsets,transverse,_,span),(_,_,deck) in zip(routes,road_surfaces(routes,ground)):
+surface = road_surfaces(routes, ground)
+bands = list(junction_bands(routes))
+join_errors = [np.ptp(np.concatenate([surface[route_id][2][indices] for route_id, indices in points]))
+               for points in bands]
+assert len(bands) == 15 and max(join_errors) <= 1
+bridge_probes = 0
+for (road,xy,offsets,transverse,_,span),(_,_,deck) in zip(routes,surface):
     assert np.max(abs(np.diff(deck)/np.diff(offsets)))<=.171
     if span: assert np.ptp(deck[span[0]:span[1]+1])<.02
     for i,(a,b) in enumerate(zip(xy,xy[1:])):
@@ -140,7 +175,26 @@ for (road,xy,offsets,transverse,_,span),(_,_,deck) in zip(routes,road_surfaces(r
                         if not embedded(Vec(*mid_xy,test),False):
                             unsupported.append((road.name, tuple(round(float(a),1) for a in m['draft'](*mid_xy))))
                 samples+=1
+            if span and span[0] - 1 <= i <= span[1]:
+                for lateral in (-57, -29, 0, 29, 57):
+                    mid_xy = a * (1 - t) + b * t + lateral * (transverse[i] * (1 - t) + transverse[i + 1] * t)
+                    h = (1 - t) * deck[i] + t * deck[i + 1]
+                    bridge_probes += 1
+                    if not embedded(Vec(*mid_xy, h - 1.5), False) or any(
+                        embedded(Vec(*mid_xy, h + level), False) for level in (4, 28, 57, 91)
+                    ):
+                        route_errors.append((road.name, "габарит", i, lateral))
 print('roads', samples,'blocked',len(route_errors),route_errors[:22], 'unsupported', len(unsupported),unsupported[:12],flush=True)
+print("Узлы дорог:", len(bands), "максимальный перепад", max(join_errors),
+      "HU. Проезд по мостам:", bridge_probes, "точек", flush=True)
+trail_peak = 0
+for first, last in zip(HILL_TRAIL, HILL_TRAIL[1:]):
+    line = np.linspace(m["world"](*first), m["world"](*last), 40)
+    heights = ground(*line.T)
+    slope = np.max(abs(np.diff(heights)) / np.linalg.norm(np.diff(line, axis=0), axis=1))
+    trail_peak = max(trail_peak, slope)
+assert trail_peak <= .3
+print("Максимальный продольный уклон тропы:", round(float(trail_peak) * 100, 1), "%", flush=True)
 
 interior_errors = []
 paths = [entity for name, entity in ents.items() if name.startswith("kotun_r2path_")]

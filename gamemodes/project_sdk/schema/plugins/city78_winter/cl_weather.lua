@@ -16,7 +16,7 @@ local styles = {
 	squall = {wind = 160, fall = -87, density = 0.54, tint = Color(156, 176, 195)},
 	ground = {wind = 228, fall = -12, density = 0.55, tint = Color(169, 187, 200)},
 	drift = {wind = 86, fall = -40, density = 0.37, tint = Color(157, 181, 200)},
-	overcast = {wind = 40, fall = -60, density = 0.88, fogStart = 3000, tint = Color(163, 177, 186)},
+	overcast = {wind = 40, fall = -60, density = 0.76, fogStart = 7200, tint = Color(163, 177, 186)},
 	snowfall = {wind = 74, fall = -73, density = 0.70, tint = Color(166, 185, 202)},
 	coldWave = {wind = 105, fall = -49, density = 0.50, tint = Color(173, 194, 215)},
 	whiteWall = {wind = 310, fall = -22, density = 0.95, tint = Color(201, 214, 224)}

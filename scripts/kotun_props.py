@@ -1,6 +1,5 @@
 """Штатные модели HL2 для городской обстановки и миниатюры горизонта."""
 
-BUILDINGS = "models/props_buildings/"
 C17 = "models/props_c17/"
 FOLIAGE = "models/props_foliage/"
 JUNK = "models/props_junk/"

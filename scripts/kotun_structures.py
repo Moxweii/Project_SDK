@@ -9,9 +9,10 @@ from srctools.vmf import DispFlag, Side, Solid, UVAxis
 from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, Opening,
                                 front_openings, glazing, openings_wall, rear_openings)
 from kotun_departments import DEPARTMENT_PLANS, DEPARTMENT_SIGNS
-from kotun_layout import LANDMARKS, LOTS, WALLS, atlas_bounds
+from kotun_layout import JUNCTION_APRON, LANDMARKS, LOTS, WALLS, atlas_bounds
+from kotun_landscape import HILL_TRAIL, outside_convex, segment_distances, shore_sections
 from kotun_interiors import HOME_PATHS, REFERENCE_LOTS, ROOM_SIGNS, floor_patches, render_home, render_office
-from kotun_props import (BUILDINGS, CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST,
+from kotun_props import (CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST,
                          OUTSIDE_BENCH, TREES, TRUCK, interior_layout, mounted_prop, prop)
 from kotun_storeys import Storeys
 
@@ -21,9 +22,9 @@ NO_DRAW = "tools/toolsnodraw"
 SKY_ORIGIN = Vec(14500, 0, 0)
 SKY_SCALE = 16
 FOG_COLOR = "163 177 186"
-FOG_START = 3000
-FOG_END = 22000
-FOG_DENSITY = .88
+FOG_START = 7200
+FOG_END = 32800
+FOG_DENSITY = .76
 
 
 def convex(vmf, polygons):
@@ -87,10 +88,20 @@ def displacement(vmf, x, y, base, heights, material, power, blend=None):
     vmf.add_brush(terrain.solid)
 
 
+def junction_bands(routes):
+    junctions = {}
+    for route_id, (_, xy, offsets, _, _, _) in enumerate(routes):
+        for i, point in enumerate(xy):
+            junctions.setdefault(tuple(np.round(point, 2)), []).append((route_id, i))
+    for matches in junctions.values():
+        if len(matches) > 1:
+            yield [(route_id, np.flatnonzero(abs(routes[route_id][2] - routes[route_id][2][i]) <= JUNCTION_APRON + .01))
+                   for route_id, i in matches]
+
+
 def road_surfaces(routes, ground):
     surfaces = []
-    junctions = {}
-    for road, xy, offsets, transverse, height, span in routes:
+    for road, xy, _, transverse, height, _ in routes:
         left = xy + transverse * road.width / 2
         right = xy - transverse * road.width / 2
         # Учитываем реальную сетку рельефа и поперечник, чтобы не было снежных ступеней на настиле.
@@ -99,14 +110,13 @@ def road_surfaces(routes, ground):
         rise = np.maximum(rise, ground(middle[:, 0], middle[:, 1]) + 2)
         deck = np.maximum(height, rise)
         surfaces.append((left, right, deck))
-        for i, point in enumerate(xy):
-            junctions.setdefault(tuple(np.round(point, 2)), []).append((deck, i))
-    for _ in range(3):
-        for connections in junctions.values():
-            if len(connections) > 1:
-                level = max(deck[i] for deck, i in connections)
-                for deck, i in connections:
-                    deck[i] = level
+    bands = list(junction_bands(routes))
+    for _ in range(len(bands) + 2):
+        previous = [deck.copy() for _, _, deck in surfaces]
+        for connections in bands:
+            level = max(surfaces[route_id][2][indices].max() for route_id, indices in connections)
+            for route_id, indices in connections:
+                surfaces[route_id][2][indices] = level
         for (_, _, offsets, _, _, span), (_, _, deck) in zip(routes, surfaces):
             if span:
                 first, last = span
@@ -117,11 +127,22 @@ def road_surfaces(routes, ground):
                 deck[i + 1] = max(deck[i + 1], deck[i] - limit)
             for i in range(len(limits) - 1, -1, -1):
                 deck[i] = max(deck[i], deck[i + 1] - limits[i])
+        if all(np.array_equal(before, deck) for before, (_, _, deck) in zip(previous, surfaces)):
+            break
+    else:
+        raise ValueError("Отметки дорожных стыков не сошлись")
     return surfaces
 
 
 def render_roads(vmf, routes, ground):
-    for (road, xy, offsets, _, _, span), (left, right, deck) in zip(routes, road_surfaces(routes, ground)):
+    aprons = set()
+    existing = {}
+    for bands in junction_bands(routes):
+        for route_id, indices in bands:
+            aprons.update((route_id, int(i)) for i in indices[:-1])
+    for route_id, ((road, xy, offsets, _, _, span), (left, right, deck)) in enumerate(
+        zip(routes, road_surfaces(routes, ground))
+    ):
         detail = vmf.create_ent("func_detail")
         if span:
             first, last = span
@@ -137,6 +158,23 @@ def render_roads(vmf, routes, ground):
                                for s, t in ((-38, -road.width / 2), (-38, road.width / 2),
                                             (38, road.width / 2), (38, -road.width / 2))]
                 detail.solids.append(prism(vmf, deck_points, 160, "concrete"))
+            length = offsets[last] - offsets[first]
+            count = 2 if length > 1200 else 1
+            for pier in range(1, count + 1):
+                distance = offsets[first] + length * pier / (count + 1)
+                index = int(np.searchsorted(offsets, distance))
+                tangent = (xy[index] - xy[index - 1]) / (offsets[index] - offsets[index - 1])
+                normal = np.array([-tangent[1], tangent[0]])
+                p = xy[index - 1] + tangent * (distance - offsets[index - 1])
+                points = [p + u * tangent + v * normal for u, v in
+                          ((-28, -34), (-28, 34), (-14, 53), (14, 53), (28, 34), (28, -34), (14, -53), (-14, -53))]
+                cap = bridge_deck - 25
+                bottom = min(ground(*q) for q in points) - 18
+                detail.solids.append(prism(vmf, [Vec(*q, cap) for q in points], cap - bottom, "concrete", visible=True))
+                support = [Vec(*(p + u * tangent + v * normal), bridge_deck - 19)
+                           for u, v in ((-33, -76), (33, -76), (33, 76), (-33, 76))]
+                detail.solids.append(prism(vmf, support, 14, "concrete", visible=True))
+                mark(vmf, f"r4pier_{road.bridge.lower()}_{pier}", p, cap - 32)
             # Бетонный борт и стальные перила по краям пролёта.
             for edge in (left, right):
                 a, b = first, last
@@ -151,20 +189,60 @@ def render_roads(vmf, routes, ground):
             a, b = Vec(*left[index], deck[index]), Vec(*right[index], deck[index])
             c, d = Vec(*right[index + 1], deck[index + 1]), Vec(*left[index + 1], deck[index + 1])
             is_bridge = span and span[0] <= index < span[1]
-            pavement = "concrete" if is_bridge else "asphalt" if road.urban else "gravel"
+            is_apron = (route_id, index) in aprons and not is_bridge
+            pavement = "road_joint" if is_apron else "road_bridge" if is_bridge else (
+                "road_slush" if road.urban else "road_packed")
             corners = np.array([(p.x, p.y) for p in (a, b, c, d)])
             # Сплошное основание до грунта по всему поперечнику. Пролёт остаётся пустым.
             across = (corners[[0, 3]] + corners[[1, 2]]) / 2
             probes = np.concatenate([corners, across, (corners + corners[[3, 2, 1, 0]]) / 2])
             depth = 22 if is_bridge else max(36, max(p.z for p in (a, b, c, d)) - min(ground(*probes.T)) + 24)
             crust = "concrete" if is_bridge else "gravel"
+            if is_apron:
+                # Срезаем общий плоский участок по уже выпущенным полигонам.
+                assert abs(deck[index] - deck[index + 1]) < .02
+                key = round(float(deck[index]), 3)
+                emitted = existing.setdefault(key, [])
+                pieces = [corners]
+                for cutter in emitted:
+                    if np.any(corners.min(axis=0) >= cutter.max(axis=0)) or np.any(corners.max(axis=0) <= cutter.min(axis=0)):
+                        continue
+                    pieces = [piece for polygon in pieces for piece in outside_convex(polygon, cutter)]
+                for polygon in pieces:
+                    polygon = np.asarray([q for i, q in enumerate(polygon)
+                                          if np.linalg.norm(q - polygon[i - 1]) > .05])
+                    if len(polygon) < 3:
+                        continue
+                    area = polygon[:, 0] @ np.roll(polygon[:, 1], -1) - polygon[:, 1] @ np.roll(polygon[:, 0], -1)
+                    if area > 1:
+                        detail.solids.append(prism(vmf, [Vec(*q, deck[index]) for q in polygon], depth, pavement, skirt=crust))
+                emitted.append(corners)
+                continue
             normal = (b - a).cross(c - a).norm()
-            if abs(normal.dot(d - a)) < .01:
-                detail.solids.append(prism(vmf, [a, b, c, d], depth, pavement, skirt=crust))
-            else:
-                detail.solids.extend([prism(vmf, [a, b, c], depth, pavement, skirt=crust),
-                                      prism(vmf, [a, c, d], depth, pavement, skirt=crust)])
+            polygons = ([a, b, c, d],) if abs(normal.dot(d - a)) < .01 else ([a, b, c], [a, c, d])
+            forward = (xy[index + 1] - xy[index]) / (offsets[index + 1] - offsets[index])
+            side = np.array([-forward[1], forward[0]])
+            scale = road.width / 256
+            for polygon in polygons:
+                brush = prism(vmf, polygon, depth, pavement, skirt=crust)
+                brush.sides[0].uaxis = UVAxis(*side, 0, 128 - (xy[index] @ side) / scale, scale)
+                brush.sides[0].vaxis = UVAxis(*forward, 0, offsets[index] - xy[index] @ forward, 1)
+                detail.solids.append(brush)
         yield road, offsets, deck
+
+
+def render_shore_ice(vmf, river, world, ground, water_z, routes, x_limit, y_limit):
+    for index, (inner, outer) in enumerate(shore_sections(
+        river, world, ground, water_z, [(xy, road.width) for road, xy, *_ in routes]
+    ), 1):
+        bounds = np.concatenate((inner, outer))
+        if np.any(abs(bounds[:, 0]) >= x_limit - 4) or np.any(abs(bounds[:, 1]) >= y_limit - 4):
+            continue
+        shelf = vmf.create_ent("func_brush", targetname=f"kotun_r4ice_{index:02d}", Solidity=1, disableshadows=1)
+        for a, b, c, d in zip(inner, inner[1:], outer[1:], outer):
+            points = [Vec(*q, water_z + .62) for q in (a, b, c, d)]
+            for triangle in (points[:3], (points[0], points[2], points[3])):
+                shelf.solids.append(prism(vmf, triangle, 1.8, "ice_edge"))
 
 
 def beam(vmf, a, b, low, width, height, material):
@@ -229,6 +307,7 @@ SIGNS = {
     "20": "КОТЕЛЬНАЯ ГПХ", "22": "ГПХ · ЦЕХ ГРАЖДАНСКИХ ИЗДЕЛИЙ", "23": "СТОЛОВАЯ №1",
 }
 SIGNS.update(ROOM_SIGNS | DEPARTMENT_SIGNS)
+SIGNS["m04"] = "ПЕРВОСТРОИТЕЛЯМ КОТУНИ"
 REGISTRIES = {"01": "ors", "05": "nkt", "10": "gik", "16": "kvd", "17": "nkz", "18": "gsr", "19": "gph",
               "st02": "pack", "vdk01": "vdk"}
 
@@ -734,15 +813,38 @@ def render_landmarks(vmf, world, ground):
                 detail.solids.append(rect(vmf, x + offset - 2, y - 2, x + offset + 2, y + 2, z - 10, z + 49, "blue"))
             for h in (13, 43):
                 detail.solids.append(rect(vmf, x - 5, y - 2, x + 245, y + 2, z + h, z + h + 4, "blue"))
+            # Дворовая ракета опирается на расчищенную площадку.
+            rx, ry = x - 22, y - 105
+            rz = ground(rx, ry)
+            detail.solids.append(rect(vmf, rx - 58, ry - 39, rx + 59, ry + 43, rz - 13, rz + 2, "road_packed"))
+            ring = [Vec(rx + 15 * cos(i * 6.283 / 8), ry + 15 * sin(i * 6.283 / 8), rz + 57)
+                    for i in range(8)]
+            detail.solids.append(prism(vmf, ring, 43, "blue", visible=True))
+            crown = Vec(rx, ry, rz + 78)
+            detail.solids.append(convex(vmf, [(ring, NO_DRAW),
+                *(([a, b, crown], PREFIX + "maroon") for a, b in zip(ring, ring[1:] + ring[:1]))]))
+            for dx, dy in ((11, 0), (-11, 0), (0, 11), (0, -11)):
+                detail.solids.append(rect(vmf, rx + dx - 4, ry + dy - 4, rx + dx + 4, ry + dy + 4,
+                                          rz + 1, rz + 17, "metal"))
+            mark(vmf, "r4playground", (rx, ry), rz + 3)
         elif landmark == "m02":
             prop(vmf, OUTSIDE_BENCH, Vec(x, y, z + 1), 0, collision=True)
             prop(vmf, DRUM, Vec(x - 70, y + 12, ground(x - 70, y + 12)), 15,
                  scale=.72, tint="152 172 179")
         elif landmark == "m04":
-            detail.solids.append(rect(vmf, x - 37, y - 37, x + 37, y + 37, z - 10, z + 8, "concrete"))
-            detail.solids.append(rect(vmf, x - 16, y - 16, x + 16, y + 16, z + 8, z + 97, "wall"))
-            for dx in (-84, 84):
-                prop(vmf, OUTSIDE_BENCH, Vec(x + dx, y, ground(x + dx, y)), 90, collision=True)
+            detail.solids.append(rect(vmf, x - 105, y - 69, x + 103, y + 82, z - 16, z + 3, "concrete"))
+            detail.solids.append(rect(vmf, x - 28, y - 28, x + 28, y + 28, z + 3, z + 12, "granite"))
+            crown = [Vec(x + a, y + b, z + h) for a, b, h in
+                     ((-16, -14, 86), (16, -14, 95), (16, 14, 95), (-16, 14, 86))]
+            detail.solids.append(prism(vmf, crown, 83, "granite", visible=True))
+            plaque = prism(vmf, [Vec(x + a, y + b, z + 55) for a, b in
+                                ((-15, -16), (15, -16), (15, -14), (-15, -14))], 12, "metal", visible=True)
+            plaque.sides[2].mat = PREFIX + "sign_m04"
+            plaque.sides[2].uaxis = UVAxis(1, 0, 0, -(x - 15) * 512 / 30, 30 / 512)
+            plaque.sides[2].vaxis = UVAxis(0, 0, -1, (z + 55) * 128 / 12, 12 / 128)
+            detail.solids.append(plaque)
+            for dx, dy, yaw in ((-73, 21, 86), (75, -16, -9)):
+                prop(vmf, OUTSIDE_BENCH, Vec(x + dx, y + dy, z + 3), yaw, collision=True)
         elif landmark == "m05":
             for offset in (-24, 24):
                 detail.solids.append(rect(vmf, x + offset - 6, y - 6, x + offset + 6, y + 6, z - 10, z + 41, "metal"))
@@ -787,26 +889,38 @@ def render_landmarks(vmf, world, ground):
 
 def render_forest(vmf, world, ground, routes, draft_size, water_z):
     rng = Random(7833)
-    road_points = np.concatenate([route[1] for route in routes])
     reserves = [atlas_bounds(lot, draft_size) for lot in LOTS]
+    lanes = [(path, road.width) for road, path, *_ in routes]
+    trail = np.array([world(*point) for point in HILL_TRAIL])
     accepted = []
+
+    def plant(u, v, size):
+        if any(a - 12 < u < c + 12 and b - 12 < v < d + 12 for a, b, c, d in reserves):
+            return
+        xy = np.array(world(u, v))
+        height = ground(*xy)
+        if height < water_z + 66 or segment_distances(*xy, trail) < 121:
+            return
+        if any(segment_distances(*xy, path) < width / 2 + 105 for path, width in lanes):
+            return
+        if any(np.linalg.norm(xy - p) < 162 for p in accepted):
+            return
+        accepted.append(xy)
+        tree = rng.choice(TREES)
+        prop(vmf, tree, Vec(*xy, height - 4), rng.uniform(0, 360),
+             scale=size / 380, collision=True, tint="194 205 208")
+
+    for cu, cv, count in ((994, 378, 6), (1099, 404, 5), (1189, 278, 7), (1117, 170, 6),
+                          (1385, 897, 7), (1284, 908, 5), (1539, 134, 6), (1325, 113, 6),
+                          (1840, 365, 6), (34, 960, 7), (1310, 1299, 6), (475, 45, 5)):
+        for i in range(count):
+            angle = i * 6.283 / count + rng.uniform(-.22, .22)
+            radius = rng.uniform(18, 30)
+            plant(cu + cos(angle) * radius, cv + sin(angle) * radius, rng.uniform(245, 460))
     for u0, v0, u1, v1, count in ((1200, 14, 1861, 299, 56), (1255, 245, 1580, 520, 29),
                                    (600, 1019, 1870, 1320, 60), (25, 790, 191, 922, 14)):
         for _ in range(count):
-            u, v = rng.uniform(u0, u1), rng.uniform(v0, v1)
-            if any(a - 12 < u < c + 12 and b - 12 < v < d + 12 for a, b, c, d in reserves):
-                continue
-            xy = np.array(world(u, v))
-            height = ground(*xy)
-            if height < water_z + 80 or np.min(np.linalg.norm(road_points - xy, axis=1)) < 265:
-                continue
-            size = rng.uniform(270, 460)
-            if any(np.linalg.norm(xy - p) < 198 for p in accepted):
-                continue
-            accepted.append(xy)
-            tree = rng.choice(TREES)
-            prop(vmf, tree, Vec(*xy, height - 4), rng.uniform(0, 360),
-                 scale=size / 380, collision=True, tint="194 205 208")
+            plant(rng.uniform(u0, u1), rng.uniform(v0, v1), rng.uniform(270, 460))
 
 
 def horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z):
@@ -835,7 +949,7 @@ def horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z):
             riverbed = water_z / SKY_SCALE - 5.2
             valley = riverbed + (result - riverbed) * bank
             result = np.minimum(result, valley * mix + result * (1 - mix))
-        return result - 1.6
+        return result - .22 - 1.38 * mix
 
     def boundaries(half_extent):
         near = half_extent * .977
@@ -854,12 +968,14 @@ def horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z):
             displacement(vmf, x + SKY_ORIGIN.x, y, -80, height, "horizon", 3)
     detail = vmf.create_ent("func_detail")
     for start, finish, width in offsets:
-        a, b = start + np.array([SKY_ORIGIN.x, 0]), finish + np.array([SKY_ORIGIN.x, 0])
-        detail.solids.append(beam(vmf, a, b, water_z / SKY_SCALE - .8, width, .8, "horizon_water"))
+        tangent = (finish - start) / np.linalg.norm(finish - start)
+        a = start - tangent * 12 + np.array([SKY_ORIGIN.x, 0])
+        b = finish + np.array([SKY_ORIGIN.x, 0])
+        detail.solids.append(beam(vmf, a, b, water_z / SKY_SCALE - .82, width, .8, "horizon_water"))
     return heights
 
 
-def render_skybox(vmf, ground, x_limit, y_limit, rivers, water_z):
+def render_skybox(vmf, ground, x_limit, y_limit, rivers, water_z, world):
     """Отдельная камера с лесом, кварталами и промышленной окраиной."""
     west, east, south, north = 12780, 16220, -1720, 1720
     for low, high in (
@@ -876,6 +992,10 @@ def render_skybox(vmf, ground, x_limit, y_limit, rivers, water_z):
                    fogend=FOG_END / SKY_SCALE, fogmaxdensity=FOG_DENSITY)
     backdrop = horizon_relief(vmf, ground, x_limit, y_limit, rivers, water_z)
     rng = Random(7817)
+    silhouette = vmf.create_ent("func_detail")
+
+    def local(xy, z):
+        return SKY_ORIGIN + Vec(float(xy[0]), float(xy[1]), float(z))
 
     def skyline(model, x, y, yaw, scale, *, tint="200 212 215"):
         z = backdrop(np.array([[x, y]]))[0]
@@ -885,31 +1005,69 @@ def render_skybox(vmf, ground, x_limit, y_limit, rivers, water_z):
         entity = prop(vmf, model, origin, yaw, scale=scale / SKY_SCALE, tint=tint)
         entity["targetname"] = "kotun_horizon"
 
-    # Нерегулярные группы домов по двум сторонам, с улицами и разной глубиной.
-    buildings = (BUILDINGS + "project_building01.mdl", BUILDINGS + "building_002a.mdl")
+    def house(index, x, y, yaw, width, depth, crown, industry=False):
+        center = np.array([x, y])
+        base = backdrop(center[None, :])[0]
+        if base < water_z / SKY_SCALE + .6:
+            return
+        direction = np.array([cos(radians(yaw)), sin(radians(yaw))])
+        across = np.array([-direction[1], direction[0]])
+        ring = [center + direction * u + across * v for u, v in
+                ((-width, -depth), (width, -depth), (width, depth), (-width, depth))]
+        top = base + crown - 3
+        sill = min(backdrop(np.array(ring)).min() - 1, base - 1)
+        walls = "horizon_industry" if industry else "horizon_housing"
+        corners = [local(p, top) for p in ring]
+        silhouette.solids.append(prism(vmf, corners, top - sill, walls, visible=True))
+        if industry:
+            silhouette.solids.append(prism(vmf, [local(p, top + 3) for p in ring], 3, "horizon_roof", visible=True))
+        else:
+            a, b = (local(center + i * direction * width, top + 3) for i in (-1, 1))
+            silhouette.solids.append(convex(vmf, [(corners, NO_DRAW),
+                ([corners[0], corners[1], b, a], PREFIX + "horizon_roof"),
+                ([corners[3], corners[2], b, a], PREFIX + "horizon_roof"),
+                ([corners[0], corners[3], a], PREFIX + walls),
+                ([corners[1], corners[2], b], PREFIX + walls)]))
+        roof = local(center, top + 3)
+        mark(vmf, f"r4sky_roof_{index}", (roof.x, roof.y), roof.z)
+        floor = local(center, base)
+        mark(vmf, f"r4sky_base_{index}", (floor.x, floor.y), floor.z)
+
+    # Кварталы высотой 7–10 м после перевода из масштаба 1:16.
     clusters = ((-690, 810, 0), (-355, 930, 0), (90, 753, 90), (414, 920, 180), (660, 1140, 90),
                 (-1020, -235, 90), (-1135, 95, 0), (-1040, 453, 90), (-1175, 656, 180))
     for index, (cx, cy, angle) in enumerate(clusters):
         for i, (ox, oy) in enumerate(((-94, -83), (39, -31), (-34, 96), (118, 102))):
-            skyline(buildings[(index + i) % 2], cx + ox, cy + oy, angle + (i % 2) * 90,
-                    rng.uniform(.72, 1.04))
+            house(f"h{index}_{i}", cx + ox, cy + oy, angle + (i % 2) * 90,
+                  rng.uniform(27, 38), rng.uniform(12, 17), rng.uniform(17.5, 25))
 
     # Площадка у промзоны читается как контейнерный двор с техникой и трубами.
     for index, x in enumerate((-795, -490, -115, 224, 505, 777)):
         y = rng.uniform(-1140, -902)
-        skyline(buildings[index % 2], x, y, index % 2 * 90, rng.uniform(.74, .94),
-                tint="159 172 175")
+        house(f"p{index}", x, y, index % 2 * 90, 36, 21, rng.uniform(19, 27), industry=True)
         for j in range(3):
             skyline((CONTAINER, CONTAINER_DARK)[j % 2], x + j * 28 - 28, y + 100 + j * 9, 0,
                     rng.uniform(.8, 1.18), tint="151 174 175")
         skyline(TRUCK, x + 24, y + 122, 85, 1.08)
     industry = vmf.create_ent("func_detail")
-    for x, y, height in ((-411, -1060, 61), (360, -1120, 74), (545, -1150, 49)):
+    for x, y, height in ((-411, -1060, 43), (360, -1120, 48), (545, -1150, 37)):
         z = backdrop(np.array([[x, y]]))[0]
         cx = SKY_ORIGIN.x + x
         industry.solids.append(rect(vmf, cx - 3, y - 3, cx + 3, y + 3, z - 3, z + height, "horizon_industry"))
         industry.solids.append(rect(vmf, cx - 3.8, y - 3.8, cx + 3.8, y + 3.8,
                                     z + height - 6, z + height, "horizon"))
+    for chain in WALLS:
+        for end, neighbor in ((chain[0], chain[1]), (chain[-1], chain[-2])):
+            if end[0] != 0 and end[1] != 0:
+                continue
+            start = np.array(world(*end)) / SKY_SCALE
+            toward = start - np.array(world(*neighbor)) / SKY_SCALE
+            toward /= np.linalg.norm(toward)
+            nodes = np.array([start + toward * n for n in (0, 34, 68, 105, 148)])
+            for a, b in zip(nodes, nodes[1:]):
+                z = min(backdrop(np.array([a, b])))
+                industry.solids.append(beam(vmf, a + np.array([SKY_ORIGIN.x, 0]),
+                                            b + np.array([SKY_ORIGIN.x, 0]), z - 1, 1.8, 9.2, "horizon_housing"))
 
     groves = ((1070, -480, 28), (1110, 90, 28), (1100, 700, 32), (1440, -520, 20),
               (1490, 510, 21), (-1000, 825, 19), (-1250, -610, 21), (325, -801, 23))
