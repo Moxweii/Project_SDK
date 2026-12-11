@@ -7,10 +7,11 @@ from srctools import Vec
 from srctools.vmf import DispFlag, Side, Solid, UVAxis
 
 from kotun_architecture import (ART_LOTS, LIGHTS, ROOF_ANGLE, SIGN_SIZE, Opening,
-                                front_openings, glazing, openings_wall, rooms)
+                                front_openings, glazing, openings_wall, rear_openings)
+from kotun_departments import DEPARTMENT_PLANS, DEPARTMENT_SIGNS
 from kotun_layout import LANDMARKS, LOTS, WALLS, atlas_bounds
 from kotun_interiors import HOME_PATHS, REFERENCE_LOTS, ROOM_SIGNS, floor_patches, render_home, render_office
-from kotun_props import (BUILDINGS, C17, CHAIR, CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST, TABLE,
+from kotun_props import (BUILDINGS, CONTAINER, CONTAINER_DARK, CRATE, DRUM, LAMPPOST,
                          OUTSIDE_BENCH, TREES, TRUCK, interior_layout, mounted_prop, prop)
 from kotun_storeys import Storeys
 
@@ -227,7 +228,7 @@ SIGNS = {
     "18": "ГРАЖДАНСКИЙ СОЮЗ РАБОЧИХ", "19": "РЕМОНТНЫЙ ЦЕХ ГПХ",
     "20": "КОТЕЛЬНАЯ ГПХ", "22": "ГПХ · ЦЕХ ГРАЖДАНСКИХ ИЗДЕЛИЙ", "23": "СТОЛОВАЯ №1",
 }
-SIGNS.update(ROOM_SIGNS)
+SIGNS.update(ROOM_SIGNS | DEPARTMENT_SIGNS)
 REGISTRIES = {"01": "ors", "05": "nkt", "10": "gik", "16": "kvd", "17": "nkz", "18": "gsr", "19": "gph",
               "st02": "pack", "vdk01": "vdk"}
 
@@ -280,6 +281,10 @@ def building_stairs(lot_id, w, d, story):
         return tuple((u - 72, u + 60, u + 116, d - 164, d - 14) for u in (-228, 228))
     stair = stairwell(w, d, story, lot_id in ("05", "10", "16"))
     assert stair is not None, lot_id
+    if lot_id == "16":
+        left, right, landing, front, back = stair
+        # Задняя дверь КВД остаётся на прежней оси. Марш сдвинут влево от прохода.
+        return ((left - 110, right - 110, landing - 110, front, back),)
     return (stair,)
 
 
@@ -324,8 +329,14 @@ def render_buildings(vmf, world, ground, draft_size):
         wall, band, roof, story, bays = FACADES[lot.kind]
         art = lot.id in ART_LOTS
         reference = lot.id in REFERENCE_LOTS
+        department = DEPARTMENT_PLANS.get(lot.id)
+        designed = reference or department is not None
         if lot.id in ("04a", "05"):
             wall, band = "silicate", "frame"
+        elif lot.id == "09":
+            wall, band, roof = "silicate", "frame", "metal"
+        elif lot.id == "17":
+            wall, band, roof = "silicate", "paint_clinic", "roof_clinic"
         thickness = 14 if art else 9
         storeys = Storeys(floor, story, 10 if lot.kind in ("civic", "kvd", "utility", "clinic") else 8, lot.floors)
         top = storeys.floor(storeys.count)
@@ -367,13 +378,14 @@ def render_buildings(vmf, world, ground, draft_size):
             "wood" if lot.kind in ("pr", "wood") or lot.id.startswith("04") else "concrete"
         )
         patches = floor_patches(lot.id, w, d)
-        if reference:
+        if reference or lot.id in ("10", "13", "16", "18"):
             finish = "terrazzo"
+        elif lot.id == "09":
+            finish = "lino"
         floor_panel(box, -w, -d, w, d, -2, 0, finish, patches, False)
-        rear = [Opening(0, 0, 52, 89, "door")] if lot.id in ("16", "22", "23") else []
+        rear = rear_openings(lot, w, story)
         if rear:
             openings_wall(box, w, d, top, wall, rear, rear=True)
-            sliding(0, 52, 89, rear=True)
         else:
             box(-w, d - thickness, w, d, 0, top, wall)
         box(-w, -d + thickness, -w + thickness, d - thickness, 0, top, wall)
@@ -391,7 +403,7 @@ def render_buildings(vmf, world, ground, draft_size):
         # Низкий пандус выводит на открытый, освещённый первый этаж.
         for index, gap in enumerate(entries, 1):
             span = gap.width / 2 + (9 if art else 0)
-            ramp_distance = 58 if lot.id == "05" else 88
+            ramp_distance = {"05": 58, "17": 128}.get(lot.id, 88)
             left, right = gap.x - span, gap.x + span
             ramp_tips = [center - normal * (d + ramp_distance) + tangent * u for u in (left, right)]
             tip_a, tip_b = (min(floor - .5, ground(*tip) + 1) - floor for tip in ramp_tips)
@@ -411,18 +423,23 @@ def render_buildings(vmf, world, ground, draft_size):
                 box(left - 17, -d - canopy, right + 17, -d + 1, gap.height + 8, gap.height + 15, trim)
                 if lot.id == "04a":
                     plaque(gap.x, -d - canopy, gap.height + 8, f"house{index}", 76, 8)
-            if art and lot.id in ("05", "10", "16", "23") and gap.kind == "door":
+            if art and lot.id in ("05", "09", "10", "13", "16", "17", "23") and gap.kind == "door":
                 # Тамбур с боковыми стенками и свободным внутренним выходом.
                 for u in (left - 3, right + 3):
                     box(u - 3, -d + thickness, u + 3, -d + 79, 0, gap.height + 5, "plaster")
         for gap in rear:
-            far = center + normal * (d + 75)
+            if gap.kind != "door":
+                glazing(box, gap, d, band, rear=True)
+                continue
+            sliding(gap.x, gap.width, gap.height, rear=True)
+            approach = 126 if lot.id == "17" else 75
+            far = center + normal * (d + approach) + tangent * gap.x
             at = min(ground(*far) + 1, floor - .5) - floor
             ramp = [point(gap.left, d, 0), point(gap.right, d, 0),
-                    point(gap.right, d + 75, at), point(gap.left, d + 75, at)]
+                    point(gap.right, d + approach, at), point(gap.left, d + approach, at)]
             detail.solids.extend([prism(vmf, ramp[:3], 40, "concrete", skirt="concrete"),
                                   prism(vmf, [ramp[0], ramp[2], ramp[3]], 40, "concrete", skirt="concrete")])
-            box(-39, d - 2, 39, d + 49, 99, 105, "metal")
+            box(gap.left - 13, d - 2, gap.right + 13, d + 49, 99, 105, "metal")
         stairs = building_stairs(lot.id, w, d, story) if lot.floors > 1 else ()
         stair = stairs[0] if stairs else None
         roof_slab = box(-w - 5, -d - 5, w + 5, d + 5, storeys.ceiling(storeys.count - 1), top, roof)
@@ -490,8 +507,6 @@ def render_buildings(vmf, world, ground, draft_size):
                         box(u - 34, -d - 37, u + 34, -d, h + 72, h + 75, "frame")
             for u in (-w * .61, w * .54):
                 box(u - 17, d * .43, u + 17, d * .43 + 29, top, top + 16, "metal")
-            if not reference:
-                rooms(box, lot.id, w, d, story)
         for level in range(storeys.count):
             h = storeys.floor(level)
             ceiling = storeys.ceiling(level)
@@ -502,7 +517,7 @@ def render_buildings(vmf, world, ground, draft_size):
                 for shaft in stairs:
                     build_stairs(box, shaft, level, storeys)
                     left, right, landing, front, back = shaft
-                    if reference:
+                    if designed:
                         _, steps, rise = storeys.flight(level)
                         stride = (right - left) / steps
                         half = story / 2
@@ -531,7 +546,7 @@ def render_buildings(vmf, world, ground, draft_size):
                 # На задней стороне сплошной переплёт в одном элементе вместо двух наложенных рам.
                 for u in np.linspace(-w + span * 2, w - span * 2, min(3, max(2, bays // 2))):
                     box(u - span, d - .8, u + span, d + 2.2, h + 43, h + story - 28, "window")
-            if d > 148 and lot.id in ("04b", "04v", "04g", "04d", "13", "17"):
+            if d > 148 and lot.id in ("04b", "04v", "04g", "04d"):
                 for u, sign in ((-w, -1), (w, 1)):
                     x0, x1 = sorted((u - sign, u + 3 * sign))
                     box(x0, -d * .36, x1, -d * .05, h + 44, h + story - 29, "window")
@@ -541,14 +556,17 @@ def render_buildings(vmf, world, ground, draft_size):
                 placement = point(u, v, ceiling)
                 mark(vmf, f"fixture_{lot.id}_f{level + 1:02d}_{name}", (placement.x, placement.y), placement.z)
                 lamp = vmf.create_ent("light", origin=point(u, v, ceiling - 10),
-                                      _light=tint, _distance=380 if reference else 460, _lightHDR="-1 -1 -1 1")
-                if lot.id in LIGHTS:
+                                      _light=tint, _distance=380 if designed else 460, _lightHDR="-1 -1 -1 1")
+                if lot.id == "17" and name.startswith("emergency"):
+                    lamp["targetname"] = "kotun_light_nkz_emergency"
+                elif lot.id in LIGHTS:
                     lamp["targetname"] = "kotun_light_" + LIGHTS[lot.id]
                 elif lot.id == "05":
                     group = "corridor" if name.startswith("corridor") else "rooms"
                     lamp["targetname"] = "kotun_light_nkt_" + group
             angle = np.degrees(np.arctan2(tangent[1], tangent[0]))
-            if reference:
+            if designed:
+                phase = "r2" if reference else "r3"
                 def partition(axis, at, lo, hi, gates, paint):
                     vertical = axis == "y"
 
@@ -557,9 +575,16 @@ def render_buildings(vmf, world, ground, draft_size):
                             return
                         a, b = at + offset - depth, at + offset + depth
                         bounds = (a, start, b, end) if vertical else (start, a, end, b)
-                        box(*bounds, h + bottom, h + top, material, owner=owner)
+                        return box(*bounds, h + bottom, h + top, material, owner=owner)
 
                     def wall(start, end, bottom, top):
+                        if department:
+                            solid = segment(start, end, bottom, top, paint.replace("paint_", "wall_r3_"))
+                            if solid:
+                                # Плинтус и крашеный пояс идут одной облицовкой по отметке чистого пола.
+                                for side in solid.sides[2:]:
+                                    side.vaxis = UVAxis(0, 0, -1, 2 * (floor + h) + 255, .5)
+                            return
                         segment(start, end, bottom, min(top, 4), "frame")
                         segment(start, end, max(bottom, 4), min(top, 47), paint)
                         segment(start, end, max(bottom, 47), top, "plaster")
@@ -574,7 +599,7 @@ def render_buildings(vmf, world, ground, draft_size):
                         wall(left, right, bottom + height, clear_top)
                         if id:
                             motion = angle + (90 if vertical else 0)
-                            name = f"kotun_r2door_{lot.id}_f{level + 1:02d}_{id}"
+                            name = f"kotun_{phase}door_{lot.id}_f{level + 1:02d}_{id}"
                             # Створка движется вдоль поверхности перегородки.
                             leaf = vmf.create_ent("func_door", targetname=name, speed=94, wait=5, lip=-3,
                                                   movedir=f"0 {motion:g} 0", spawnflags=1024)
@@ -591,39 +616,35 @@ def render_buildings(vmf, world, ground, draft_size):
 
                 def sample(id, u, v):
                     p = point(u, v, h + 48)
-                    mark(vmf, f"r2path_{lot.id}_f{level + 1:02d}_{id}", (p.x, p.y), p.z)
+                    mark(vmf, f"{phase}path_{lot.id}_f{level + 1:02d}_{id}", (p.x, p.y), p.z)
 
-                design = render_home if lot.id == "04a" else render_office
-                design(box, partition, lambda u, v, z, key, width: plaque(u, v, h + z, key, width),
+                design = department or (render_home if lot.id == "04a" else render_office)
+                design(box, partition, lambda u, v, z, key, width, height=16: plaque(u, v, h + z, key, width, height),
                        furnish, lamp, sample, w, d, h, level)
                 continue
             for index, (u, v) in enumerate(((-w * .46, -d * .27), (w * .46, d * .38)), 1):
-                lamp(u, v, f"c{index}", "240 194 147 200" if lot.id == "23" else "228 220 202 156")
-            furnishings = () if lot.id in ("22", "23") else interior_layout(lot.kind, lot.id)
+                lamp(u, v, f"c{index}", "228 220 202 156")
+            furnishings = interior_layout(lot.kind, lot.id)
             for slot, (model, x, y, yaw, *tabletop) in enumerate(furnishings, 1):
                 u, v = np.clip(w * x, -w + 34, w - 34), np.clip(d * y, -d + 40, d - 40)
                 if stair and stair[0] - 25 < u < stair[2] + 25 and stair[3] - 28 < v < stair[4] + 18:
                     raise ValueError(f"{lot.id} · этаж {level + 1} · {model}: установка в лестничной шахте")
                 mounted_prop(vmf, model, point(u, v, h), angle + yaw, lot.id, level, f"p{slot:02d}",
                              tabletop=tabletop[0] if tabletop else None)
-        if lot.id == "23":
-            # Столы стоят двумя группами по сторонам прохода от входа к кухне.
-            for col, u in enumerate((-w * .72, -w * .34), 1):
-                for row, v in enumerate((-d * .55, d * .48), 1):
-                    group = f"hall{col}{row}"
-                    mounted_prop(vmf, TABLE, point(u, v, 0), angle, lot.id, 0, group + "_table")
-                    for seat, (dx, dy, yaw) in enumerate(((-57, 0, 0), (57, 0, 180), (0, -47, 90), (0, 47, -90)), 1):
-                        mounted_prop(vmf, CHAIR, point(u + dx, v + dy, 0), angle + yaw, lot.id, 0, f"{group}_seat{seat}")
-            mounted_prop(vmf, C17 + "furniturefridge001a.mdl", point(w - 43, -d * .52, 0),
-                         angle + 90, lot.id, 0, "kitchen_fridge")
-            mounted_prop(vmf, TABLE, point(w - 88, d * .61, 0), angle, lot.id, 0, "kitchen_table")
-        elif lot.id == "22":
-            for index, u in enumerate((-w * .50, -w * .34, w * .51), 1):
-                mounted_prop(vmf, CRATE, point(u, d - 39, 0), angle, lot.id, 0, f"workshop_crate{index}")
-            for v in (-d * .14, d * .27):
-                box(-w + 35, v, w * .43, v + 3, 1, 1.4, "safety")
         if not art:
             box(-door - 8, -d - 31, door + 8, -d + 2, door_top + 9, door_top + 15, band)
+        if lot.id in ("10", "16"):
+            for side in (-1, 1):
+                # Ограждения отнесены к краям, с широким незагороженным входом.
+                u0, u1 = sorted((side * (w - 40), side * (w - 203)))
+                v = -d - (27 if lot.id == "16" else 23)
+                edge = [point(u, v, 0) for u in (u0, u1)]
+                z = min(ground(p.x, p.y) for p in edge) - floor
+                trim = "frame" if lot.id == "16" else "blue"
+                for u in np.linspace(u0, u1, 8):
+                    box(u - 1.65, v - 1.65, u + 1.65, v + 1.65, z - 7, z + 42, trim)
+                for h in (12, 36):
+                    box(u0, v - 1.5, u1, v + 1.5, z + h, z + h + 3, trim)
         if lot.id in SIGNS:
             width, sign_height = SIGN_SIZE.get(lot.id, (246, 26))
             sign_half, sign_low, sign_high = min(w - 18, width / 2), door_top + 19, door_top + 19 + sign_height
@@ -631,13 +652,15 @@ def render_buildings(vmf, world, ground, draft_size):
                 # У одноэтажных зданий табличка под карнизом, у остальных — между рядами окон.
                 sign_high = min(top - 3, sign_high) if lot.floors == 1 else sign_high
                 sign_low = sign_high - 25
-            sign = box(-sign_half, -d - 4, sign_half, -d - 2, sign_low, sign_high, "metal").sides[2]
+            sign_center = -214 if lot.id == "09" else 0
+            sign = box(sign_center - sign_half, -d - 4, sign_center + sign_half, -d - 2,
+                       sign_low, sign_high, "metal").sides[2]
             sx, sy = 2 * sign_half / 512, (sign_high - sign_low) / 128
             sign.mat = PREFIX + "sign_" + lot.id
-            sign.uaxis = UVAxis(*tangent, 0, -(center @ tangent - sign_half) / sx, sx)
+            sign.uaxis = UVAxis(*tangent, 0, -(center @ tangent + sign_center - sign_half) / sx, sx)
             sign.vaxis = UVAxis(0, 0, -1, (floor + sign_high) / sy, sy)
         # Перегородки выделяют служебные карманы, оставляя центральный проход сквозным.
-        if not art and lot.kind not in ("pr", "wood") and w > 166:
+        if not art and not designed and lot.kind not in ("pr", "wood") and w > 166:
             cut = min(w * .52, w - 95)
             if stair is None or d * .26 < stair[3] - 20:
                 box(-w + 9, d * .26, -cut, d * .26 + 8, 0, min(story - 10, 112), "plaster")
@@ -650,7 +673,8 @@ def render_buildings(vmf, world, ground, draft_size):
             marker = "m09" if lot.id == "22" else "m10"
             mark(vmf, "node_" + marker, (front[0], front[1]), floor + 24)
         if lot.id in REGISTRIES:
-            terminal = point(-min(w * .54, 220), -d * .47 if lot.id == "05" else d * .24, 1)
+            terminal = point(-min(w * .54, 220),
+                             -d * .47 if lot.id in ("05", "10", "16", "17") else d * .24, 1)
             angle = np.degrees(np.arctan2(-normal[1], -normal[0]))
             mark(vmf, "registry_" + REGISTRIES[lot.id], (terminal.x, terminal.y), terminal.z, angle)
         if lot.id == "19":

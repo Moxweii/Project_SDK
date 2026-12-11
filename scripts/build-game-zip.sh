@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# -ne 1 || "${1:-}" != *.zip ]]; then
-    printf 'Использование: bash %s /путь/к/Project_SDK-game.zip\n' "$0" >&2
+if [[ $# -lt 1 || $# -gt 2 || "${1:-}" != *.zip ]]; then
+    printf 'Использование: bash %s /путь/к/Project_SDK-game.zip [архив_карты.zip]\n' "$0" >&2
     exit 1
 fi
 
@@ -16,11 +16,15 @@ output_dir=$(cd -- "$(dirname -- "$1")" && pwd)
 output="$output_dir/$(basename -- "$1")"
 staging=$(mktemp -d)
 trap 'rm -rf -- "$staging"' EXIT
+map_archive="${2:-$script_dir/../downloads/rp_komsomolsk_kotun.zip}"
+if [[ $# -eq 2 && ! -f "$map_archive" ]]; then
+    printf 'Архив карты не найден: %s\n' "$map_archive" >&2
+    exit 1
+fi
 
 mkdir -- "$staging/garrysmod"
 bash "$script_dir/install-gamemodes.sh" "$staging"
 
-map_archive="$script_dir/../downloads/rp_komsomolsk_kotun.zip"
 if [[ -f "$map_archive" ]]; then
     map_path="garrysmod/maps/rp_komsomolsk_kotun.bsp"
     mkdir -p -- "$staging/garrysmod/maps"

@@ -41,9 +41,12 @@ print('counts', counts, flush=True)
 assert counts['lot'] == 45 and counts['reserve'] == 1 and counts['bridge'] == 3 and counts['gate'] == 2
 assert counts['service'] == 14 and counts['registry'] == 9
 assert {'kotun_node_m09', 'kotun_node_m10', 'kotun_service_factoryworks', 'kotun_service_canteen'} <= ents.keys()
-assert counts['entry'] == 42
-assert sum(name.startswith('kotun_camera_') for name in ents) == 23
+assert counts['entry'] == 45
+assert sum(name.startswith('kotun_camera_') for name in ents) == 33
 assert sum(name.startswith('kotun_r2door_') for name in ents) == 17
+assert sum(name.startswith('kotun_r3door_') for name in ents) == 38
+assert {"kotun_entry_10_r1", "kotun_entry_16_r1", "kotun_entry_17_r1",
+        "kotun_light_nkz", "kotun_light_nkz_emergency"} <= ents.keys()
 props = list(bsp.ents.by_class['prop_dynamic_override'])
 print('Моделей HL2:', len(props), flush=True)
 assert len(props) > 400 and all(e['model'].startswith('models/props_') for e in props)
@@ -147,6 +150,33 @@ for entity in paths:
     if any(embedded(center + Vec(0, 0, dz), False) for dz in (-47, -28, 0, 23, 36)):
         interior_errors.append(entity["targetname"])
 print("Контрольные точки помещений R2:", len(paths), "препятствия:", interior_errors, flush=True)
+
+departments = {}
+for name, entity in ents.items():
+    if not name.startswith("kotun_r3path_"):
+        continue
+    lot = name.split("_")[2]
+    center = Vec.from_str(entity["origin"])
+    departments[lot] = departments.get(lot, 0) + 1
+    if any(embedded(center + Vec(0, 0, dz), False) for dz in (-47, -28, 0, 23, 36)):
+        interior_errors.append(name)
+assert set(departments) == {"09", "10", "13", "16", "17", "18", "22", "23"}
+print("Контрольные точки R3 по корпусам:", departments, "препятствия:", interior_errors, flush=True)
+
+clinic = next(lot for lot in LOTS if lot.id == "17")
+center, tangent, w, d = building_frame(clinic, (m["DRAFT_WIDTH"], m["DRAFT_HEIGHT"]), m["world"])
+normal = np.array([-tangent[1], tangent[0]])
+floor, _ = foundation(center, tangent, w, d, ground)
+clinic_points = 0
+for v in np.linspace(-d + 24, d - 25, 27):
+    for u in (-42, 0, 42):
+        x, y = center + u * tangent + v * normal
+        clinic_points += 1
+        if not embedded(Vec(x, y, floor - .35), False) or any(
+            embedded(Vec(x, y, floor + dz), False) for dz in (3, 32, 58, 84)
+        ):
+            interior_errors.append(("17", round(v), u))
+print("Ось прохода НКЗ:", clinic_points, "точек, препятствия:", interior_errors, flush=True)
 yard_errors = []
 yard_points = 0
 for first, last in HOME_PATHS:
